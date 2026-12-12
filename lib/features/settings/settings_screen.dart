@@ -121,7 +121,10 @@ class SettingsSheet extends ConsumerWidget {
                     Expanded(
                       child: Text(
                         context.s.settings,
-                        style: Theme.of(routeContext).textTheme.titleLarge,
+                        // 5.6 diseño propio: título grande con aire,
+                        // jerarquía PocoyiTUBE (no la hoja de Mornye).
+                        style: Theme.of(routeContext).textTheme.headlineMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
                     Material(
@@ -295,89 +298,108 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
       AppLanguage.spanish => context.s.spanish,
       AppLanguage.english => context.s.english,
     };
-    final groups = <List<_Category>>[
-      <_Category>[
-        _Category(
-          icon: CupertinoIcons.globe,
-          color: Colors.blue,
-          title: context.s.language,
-          subtitle: languageLabel,
-          page: const _LanguageSettingsPage(),
-        ),
-        _Category(
-          icon: CupertinoIcons.arrow_down_circle,
-          color: Colors.green,
-          title: context.s.downloads,
-          subtitle: context.s.downloadSettingsSubtitle,
-          page: const _DownloadSettingsPage(),
-        ),
-        _Category(
-          icon: CupertinoIcons.paintbrush,
-          color: Colors.purple,
-          title: context.s.appearance,
-          subtitle: context.s.appearanceSubtitle,
-          page: const AppearanceScreen(),
-        ),
-        _Category(
-          icon: CupertinoIcons.play_circle,
-          color: Colors.indigo,
-          title: context.s.playback,
-          subtitle: context.s.playbackSubtitle,
-          page: const _PlaybackSettingsPage(),
-        ),
-        _Category(
-          icon: CupertinoIcons.quote_bubble,
-          color: Colors.cyan,
-          title: context.s.lyrics,
-          subtitle: context.s.lyricsSubtitle,
-          page: const _LyricsSettingsPage(),
-        ),
-        _Category(
-          icon: CupertinoIcons.lock_shield,
-          color: Colors.orange,
-          title: context.s.permissions,
-          subtitle: context.s.permissionsSubtitle,
-          page: const _PermissionsSettingsPage(),
-        ),
-      ],
-      <_Category>[
-        _Category(
-          icon: CupertinoIcons.archivebox,
-          color: Colors.indigo,
-          title: context.s.storageAndCache,
-          subtitle: context.s.storageSubtitle,
-          page: const _StorageSettingsPage(),
-        ),
-        _Category(
-          icon: CupertinoIcons.doc_text,
-          color: Colors.brown,
-          title: context.s.logs,
-          subtitle: context.s.logsSubtitle,
-          page: const _LogsSettingsPage(),
-        ),
-        _Category(
-          icon: CupertinoIcons.arrow_2_circlepath,
-          color: Colors.teal,
-          title: context.s.updates,
-          subtitle: installedLabel,
-          page: const _UpdatesSettingsPage(),
-        ),
-        _Category(
-          icon: CupertinoIcons.info_circle,
-          color: Colors.grey,
-          title: context.s.about,
-          subtitle: context.s.versionLabel(
-            updateState.installedVersionName ?? '2.0.0',
+    // 5.6 diseño propio: tres secciones con título y aire entre
+    // ellas (Personaliza / Tu música / La app), no una lista
+    // amontonada copiada de Mornye. Solo ajustes reales.
+    final groups = <({String title, List<_Category> categories})>[
+      (
+        title: context.s.settingsSectionPersonalize,
+        categories: <_Category>[
+          _Category(
+            icon: CupertinoIcons.globe,
+            color: Colors.blue,
+            title: context.s.language,
+            subtitle: languageLabel,
+            page: const _LanguageSettingsPage(),
           ),
-          page: const _AboutSettingsPage(),
-        ),
-      ],
+          _Category(
+            icon: CupertinoIcons.paintbrush,
+            color: Colors.purple,
+            title: context.s.appearance,
+            subtitle: context.s.appearanceSubtitle,
+            page: const AppearanceScreen(),
+          ),
+        ],
+      ),
+      (
+        title: context.s.settingsSectionYourMusic,
+        categories: <_Category>[
+          _Category(
+            icon: CupertinoIcons.arrow_down_circle,
+            color: Colors.green,
+            title: context.s.downloads,
+            subtitle: context.s.downloadSettingsSubtitle,
+            page: const _DownloadSettingsPage(),
+          ),
+          _Category(
+            icon: CupertinoIcons.play_circle,
+            color: Colors.indigo,
+            title: context.s.playback,
+            subtitle: context.s.playbackSubtitle,
+            page: const _PlaybackSettingsPage(),
+          ),
+          _Category(
+            icon: CupertinoIcons.quote_bubble,
+            color: Colors.cyan,
+            title: context.s.lyrics,
+            subtitle: context.s.lyricsSubtitle,
+            page: const _LyricsSettingsPage(),
+          ),
+        ],
+      ),
+      (
+        title: context.s.settingsSectionApp,
+        categories: <_Category>[
+          _Category(
+            icon: CupertinoIcons.lock_shield,
+            color: Colors.orange,
+            title: context.s.permissions,
+            subtitle: context.s.permissionsSubtitle,
+            page: const _PermissionsSettingsPage(),
+          ),
+          _Category(
+            icon: CupertinoIcons.archivebox,
+            color: Colors.indigo,
+            title: context.s.storageAndCache,
+            subtitle: context.s.storageSubtitle,
+            page: const _StorageSettingsPage(),
+          ),
+          _Category(
+            icon: CupertinoIcons.doc_text,
+            color: Colors.brown,
+            title: context.s.logs,
+            subtitle: context.s.logsSubtitle,
+            page: const _LogsSettingsPage(),
+          ),
+          _Category(
+            icon: CupertinoIcons.arrow_2_circlepath,
+            color: Colors.teal,
+            title: context.s.updates,
+            subtitle: installedLabel,
+            page: const _UpdatesSettingsPage(),
+          ),
+          _Category(
+            icon: CupertinoIcons.info_circle,
+            color: Colors.grey,
+            title: context.s.about,
+            subtitle: context.s.versionLabel(
+              updateState.installedVersionName ?? '2.0.0',
+            ),
+            page: const _AboutSettingsPage(),
+          ),
+        ],
+      ),
     ];
     final visibleGroups = groups
         .map(
-          (group) => group.where((c) => _matches(c.title, c.subtitle)).toList(),
+          (group) => (
+            title: group.title,
+            categories: group.categories
+                .where((c) => _matches(c.title, c.subtitle))
+                .toList(),
+          ),
         )
-        .where((group) => group.isNotEmpty)
+        .where((group) => group.categories.isNotEmpty)
         .toList();
     final showProfile =
         _query.isEmpty ||
@@ -390,9 +412,9 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
       // El buscador, la tarjeta de perfil y los grupos heredan este
       // margen: ninguno trae su propio padding horizontal.
       padding: const EdgeInsets.fromLTRB(
-        SettingsLayout.pageMargin,
-        8,
-        SettingsLayout.pageMargin,
+        0,
+        12,
+        0,
         // 4.2: 96 (antes 32) para que la deslizada se extienda hasta
         // abajo y la última fila ("Buscar actualizaciones") pueda
         // subir hasta verse completa: en la 4.1 quedaba justo fuera
@@ -401,7 +423,12 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
       ),
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.fromLTRB(
+            SettingsLayout.pageMargin,
+            0,
+            SettingsLayout.pageMargin,
+            20,
+          ),
           child: MornyeGlass.navigation(
             radius: 28,
             blurEnabled: glassEnabled,
@@ -463,68 +490,73 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
           // padding interno es 16h/16v, igual que las filas, para
           // que el nombre arranque donde arrancan los títulos de
           // las categorías (16 de página + 16 de fila = 32).
-          Material(
-            color: scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => _openSettingsPage(context, const ProfileScreen()),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 16,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    // Como en la captura del Mornye original: círculo
-                    // oscuro con la personita en rojo. Sin foto real
-                    // que mostrar (no hay selector de foto en la app).
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest,
-                        shape: BoxShape.circle,
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: SettingsLayout.pageMargin,
+            ),
+            child: Material(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _openSettingsPage(context, const ProfileScreen()),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      // Como en la captura del Mornye original: círculo
+                      // oscuro con la personita en rojo. Sin foto real
+                      // que mostrar (no hay selector de foto en la app).
+                      Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHighest,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          CupertinoIcons.person,
+                          size: 35,
+                          color: Colors.red,
+                        ),
                       ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        CupertinoIcons.person,
-                        size: 35,
-                        color: Colors.red,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            profileName.isEmpty
-                                ? context.s.setUpProfile
-                                : profileName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleLarge,
-                          ),
-                          Text(
-                            completedCount > 0
-                                ? context.s.downloadedCount(completedCount)
-                                : context.s.editNameAndPhoto,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              profileName.isEmpty
+                                  ? context.s.setUpProfile
+                                  : profileName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleLarge,
                             ),
-                          ),
-                        ],
+                            Text(
+                              completedCount > 0
+                                  ? context.s.downloadedCount(completedCount)
+                                  : context.s.editNameAndPhoto,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    Icon(
-                      CupertinoIcons.forward,
-                      size: 20,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ],
+                      Icon(
+                        CupertinoIcons.forward,
+                        size: 20,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -532,9 +564,10 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
         if (showProfile) const SizedBox(height: SettingsLayout.groupGap),
         for (var g = 0; g < visibleGroups.length; g++) ...<Widget>[
           if (g > 0) const SizedBox(height: SettingsLayout.groupGap),
+          SettingsSectionHeader(title: visibleGroups[g].title),
           SettingsGroupCard(
             children: <Widget>[
-              for (final category in visibleGroups[g])
+              for (final category in visibleGroups[g].categories)
                 _CategoryRow(
                   category: category,
                   onTap: () => _openSettingsPage(context, category.page),

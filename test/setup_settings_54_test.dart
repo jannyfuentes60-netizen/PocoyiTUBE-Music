@@ -179,6 +179,12 @@ void main() {
     '5.4 configuración inicial: permisos separados, denegados no bloquean '
     'y termina en bienvenida vacilona',
     (tester) async {
+      // 5.6: filas de ajustes con más aire; se prueba en una
+      // pantalla alta tipo teléfono (360x800), no en la corta
+      // por defecto del test.
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
       final host = _FakeHost();
       final container = _container(host);
       await _pumpLocalized(tester, container, const InitialSetupScreen());
@@ -206,7 +212,8 @@ void main() {
 
       expect(find.text('Paso 4 de 5'), findsOneWidget);
       expect(find.text('Carpeta de descargas'), findsOneWidget);
-      expect(find.text('Formato por defecto'), findsOneWidget);
+      // 5.6: encabezados de sección en mayúsculas pequeñas.
+      expect(find.text('FORMATO POR DEFECTO'), findsOneWidget);
       await _tapText(tester, 'Continuar');
 
       expect(find.text('Paso 5 de 5'), findsOneWidget);

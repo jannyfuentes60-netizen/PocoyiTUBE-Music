@@ -20,6 +20,9 @@ class AppStrings {
   String get library => _t('Biblioteca', 'Library');
   String get search => _t('Buscar', 'Search');
   String get settings => _t('Ajustes', 'Settings');
+  String get settingsSectionPersonalize => _t('Personaliza', 'Personalize');
+  String get settingsSectionYourMusic => _t('Tu música', 'Your music');
+  String get settingsSectionApp => _t('La app', 'The app');
   String get close => _t('Cerrar', 'Close');
   String get back => _t('Atrás', 'Back');
   String get clear => _t('Limpiar', 'Clear');

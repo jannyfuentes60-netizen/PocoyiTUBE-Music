@@ -176,8 +176,20 @@ class CoverImage extends StatelessWidget {
     // nuevo, la imagen se recargaba y el placeholder parpadeaba
     // (desaparecía y reaparecía). En cubetas el proveedor solo
     // cambia unas pocas veces y el frame anterior se conserva.
-    final cacheWidth = decodeBucket((displayW * dpr).ceil());
-    final cacheHeight = decodeBucket((displayH * dpr).ceil());
+    //
+    // 5.6 portada estrecha: se decodifica con UNA sola dimensión
+    // (el lado mayor). Pasar cacheWidth Y cacheHeight a la vez es
+    // ResizeImagePolicy.exact: la imagen se decodifica al tamaño
+    // exacto pedido deformando su aspecto (como BoxFit.fill), así
+    // que una miniatura 16:9 con franjas laterales quedaba
+    // apretada dentro del cuadrado y el BoxFit.cover ya no tenía
+    // nada que recortar: la portada se veía estrecha en filas,
+    // mini-reproductor y header compacto. Con una dimensión el
+    // aspecto real se conserva y cover recorta las franjas: la
+    // portada llena su cuadrado sin deformarse en todo tamaño y
+    // durante todo el morph/vuelo.
+    final longestSide = displayW > displayH ? displayW : displayH;
+    final cacheWidth = decodeBucket((longestSide * dpr).ceil());
     final resolved = _resolvedUrl;
     Widget child;
     if (resolved == null) {
@@ -189,7 +201,6 @@ class CoverImage extends StatelessWidget {
         height: height,
         fit: fit,
         cacheWidth: cacheWidth,
-        cacheHeight: cacheHeight,
         // Al cambiar de rola se conserva el frame anterior hasta
         // que la nueva portada decodifica: sin hueco en blanco.
         gaplessPlayback: true,
@@ -207,7 +218,6 @@ class CoverImage extends StatelessWidget {
         fit: fit,
         placeholder: _placeholder(context),
         memCacheWidth: cacheWidth,
-        memCacheHeight: cacheHeight,
       );
     }
     if (borderRadius != BorderRadius.zero) {
@@ -238,7 +248,6 @@ class _NetworkCoverImage extends StatefulWidget {
     required this.fit,
     required this.placeholder,
     required this.memCacheWidth,
-    required this.memCacheHeight,
   });
 
   final String url;
@@ -251,7 +260,6 @@ class _NetworkCoverImage extends StatefulWidget {
   /// Tamaño de decodificación en memoria (5.0): el mostrado x
   /// densidad, no la resolución completa de la fuente.
   final int memCacheWidth;
-  final int memCacheHeight;
 
   @override
   State<_NetworkCoverImage> createState() => _NetworkCoverImageState();
@@ -279,7 +287,6 @@ class _NetworkCoverImageState extends State<_NetworkCoverImage> {
       height: widget.height,
       fit: widget.fit,
       memCacheWidth: widget.memCacheWidth,
-      memCacheHeight: widget.memCacheHeight,
       // 5.5 anti-parpadeo: el default del paquete es fade-in de
       // 500 ms desde el placeholder en CADA carga (cambio de rola,
       // de cubeta de decodificación, reintento hq): la portada se

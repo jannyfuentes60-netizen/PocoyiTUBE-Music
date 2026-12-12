@@ -3,8 +3,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 
 import '../core/models/media.dart';
-
-import 'dart:io';
+import 'cover_image.dart';
 
 /// Tag Hero único y estable para una portada (5.5).
 ///
@@ -96,11 +95,16 @@ class CoverHero extends StatelessWidget {
   }
 }
 
-/// La imagen en vuelo, decodificada a un tamaño FIJO: si el tamaño
-/// de decodificación siguiera al rectángulo que crece, la imagen se
-/// re-decodificaría en cada frame del vuelo (tirones en gama baja).
-/// 720 px cubre la portada grande del detalle en pantallas típicas
-/// sin cargar la fuente completa.
+/// La imagen en vuelo: la MISMA [CoverImage] cacheada del origen y
+/// del destino (5.6, vuelo continuo). Antes el shuttle cargaba con
+/// `Image.network` directo a 720 px: otro proveedor, otra
+/// decodificación y otro recorte que la portada de destino, así
+/// que al aterrizar la imagen cambiaba de golpe (el
+/// "teletransporte" al final del vuelo). Con CoverImage el vuelo
+/// pinta la imagen ya cacheada, con el mismo BoxFit.cover y el
+/// mismo recorte cuadrado que el destino: lo que vuela es
+/// exactamente lo que aterriza, sin salto de escala ni de recorte.
+/// La decodificación va en cubetas estables (5.5), no por frame.
 class _FlightCover extends StatelessWidget {
   const _FlightCover({required this.imageUrl, this.videoId, required this.fit});
 
@@ -110,37 +114,6 @@ class _FlightCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final placeholder = ColoredBox(
-      color: theme.colorScheme.surfaceContainerHigh,
-      child: Center(
-        child: Icon(
-          Icons.music_note,
-          size: 48,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-    var url = imageUrl?.trim();
-    if ((url == null || url.isEmpty) &&
-        videoId != null &&
-        looksLikeYoutubeVideoId(videoId!)) {
-      url = 'https://i.ytimg.com/vi/$videoId/maxresdefault.jpg';
-    }
-    if (url == null || url.isEmpty) return placeholder;
-    if (url.startsWith('/') || url.startsWith('file://')) {
-      return Image.file(
-        File(url.replaceFirst('file://', '')),
-        fit: fit,
-        cacheWidth: 720,
-        errorBuilder: (_, _, _) => placeholder,
-      );
-    }
-    return Image.network(
-      url,
-      fit: fit,
-      cacheWidth: 720,
-      errorBuilder: (_, _, _) => placeholder,
-    );
+    return CoverImage(url: imageUrl, videoId: videoId, fit: fit, iconSize: 48);
   }
 }

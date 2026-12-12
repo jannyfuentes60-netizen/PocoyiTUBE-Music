@@ -33,43 +33,43 @@ import 'package:flutter/material.dart';
 /// secciones se dibujan dentro del mismo menú (Navigator anidado).
 abstract final class SettingsLayout {
   /// Margen horizontal de la página (16): nada pegado al borde.
-  static const double pageMargin = 16;
+  static const double pageMargin = 20;
 
   /// Radio de las tarjetas de grupo (Mornye `SettingsGroup`).
-  static const double groupRadius = 28;
+  static const double groupRadius = 24;
 
   /// Gap entre grupos de la lista principal.
-  static const double groupGap = 16;
+  static const double groupGap = 28;
 
   /// Padding interno de cada fila (16h/12v): todas las filas miden
   /// lo mismo (título `bodyLarge` + subtítulo `bodySmall`).
   static const EdgeInsets rowPadding = EdgeInsets.symmetric(
-    horizontal: 16,
-    vertical: 12,
+    horizontal: 18,
+    vertical: 16,
   );
 
   /// Tamaño del icono de fila (24, Mornye `SettingsItem`).
   static const double rowIconSize = 24;
 
   /// Gap entre el icono y el texto de la fila.
-  static const double rowIconGap = 12;
+  static const double rowIconGap = 14;
 
   /// Tamaño del chevron de fila (`CupertinoIcons.forward`).
   static const double chevronSize = 20;
 
   /// Indent del divisor entre filas (= padding 16 + icono 24 +
   /// gap 12): el divisor empieza donde empieza el texto.
-  static const double dividerIndent = 52;
+  static const double dividerIndent = 70;
 
   /// End indent del divisor entre filas.
-  static const double dividerEndIndent = 16;
+  static const double dividerEndIndent = 18;
 
   /// Padding del encabezado de sección (16/20/16/8).
   static const EdgeInsets sectionHeaderPadding = EdgeInsets.fromLTRB(
-    16,
-    20,
-    16,
-    8,
+    24,
+    4,
+    24,
+    12,
   );
 
   /// Padding de la nota al pie de página (16/12/16/32).
@@ -110,7 +110,15 @@ class SettingsGroupCard extends StatelessWidget {
         color: theme.colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
         clipBehavior: Clip.antiAlias,
-        child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
+            border: Border.all(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.07),
+            ),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+        ),
       ),
     );
   }
@@ -149,10 +157,11 @@ class SettingsSectionHeader extends StatelessWidget {
       child: Semantics(
         header: true,
         child: Text(
-          title,
-          style: theme.textTheme.titleMedium?.copyWith(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w600,
+          title.toUpperCase(),
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.2,
           ),
         ),
       ),
@@ -252,10 +261,15 @@ class SettingsRow extends StatelessWidget {
             leading!,
             const SizedBox(width: SettingsLayout.rowIconGap),
           ] else if (icon != null) ...<Widget>[
-            Icon(
-              icon,
-              size: SettingsLayout.rowIconSize,
-              color: iconColor ?? scheme.onSurface,
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: (iconColor ?? scheme.onSurface).withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: Icon(icon, size: 21, color: iconColor ?? scheme.onSurface),
             ),
             const SizedBox(width: SettingsLayout.rowIconGap),
           ],

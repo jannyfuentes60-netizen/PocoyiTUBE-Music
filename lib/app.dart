@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +29,40 @@ import 'features/update/update_ui.dart';
 import 'widgets/mornye_bottom_bar.dart';
 import 'widgets/mornye_sheet.dart';
 import 'widgets/section_fade_veil.dart';
+
+/// Scroll tipo iPhone/Samsung gama alta en TODA la app (5.6):
+/// física elástica iOS (`BouncingScrollPhysics` con desaceleración
+/// rápida) en menús, listas y hojas, sin el glow de overscroll de
+/// Android y sin tope de fps (manda el vsync de la pantalla:
+/// 90/120/144 Hz). La fluidez se sostiene con listas perezosas +
+/// cacheExtent, portadas cacheadas decodificadas a su tamaño y el
+/// vidrio degradado a blur agrupado mientras se desliza (5.5), sin
+/// recalcular blur por frame ni trabajo pesado en el hilo de UI.
+class PocoyiScrollBehavior extends MaterialScrollBehavior {
+  const PocoyiScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+        decelerationRate: ScrollDecelerationRate.fast,
+      );
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => <PointerDeviceKind>{
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+  };
+}
 
 /// App raíz: tema PocoyiTUBE (paleta exacta del Kotlin) + navegación.
 ///
@@ -67,7 +102,7 @@ class PocoyiTubeApp extends ConsumerWidget {
               GoRoute(
                 path: '/downloads',
                 pageBuilder: (context, state) =>
-                    _detailPage(context, state, const DownloadsPage()),
+                    _libraryPage(context, state, const DownloadsPage()),
               ),
               GoRoute(
                 path: '/library-song',
@@ -134,27 +169,33 @@ class PocoyiTubeApp extends ConsumerWidget {
       ),
       GoRoute(
         path: '/playlists',
-        builder: (context, state) => const UserPlaylistsPage(),
+        pageBuilder: (context, state) =>
+            _libraryPage(context, state, const UserPlaylistsPage()),
       ),
       GoRoute(
         path: '/favorites',
-        builder: (context, state) => const SavedItemsPage(wishlist: false),
+        pageBuilder: (context, state) =>
+            _libraryPage(context, state, const SavedItemsPage(wishlist: false)),
       ),
       GoRoute(
         path: '/wishlist',
-        builder: (context, state) => const SavedItemsPage(wishlist: true),
+        pageBuilder: (context, state) =>
+            _libraryPage(context, state, const SavedItemsPage(wishlist: true)),
       ),
       GoRoute(
         path: '/library-artists',
-        builder: (context, state) => const LibraryArtistsPage(),
+        pageBuilder: (context, state) =>
+            _libraryPage(context, state, const LibraryArtistsPage()),
       ),
       GoRoute(
         path: '/library-albums',
-        builder: (context, state) => const LibraryAlbumsPage(),
+        pageBuilder: (context, state) =>
+            _libraryPage(context, state, const LibraryAlbumsPage()),
       ),
       GoRoute(
         path: '/library-songs',
-        builder: (context, state) => const LibrarySongsPage(),
+        pageBuilder: (context, state) =>
+            _libraryPage(context, state, const LibrarySongsPage()),
       ),
       GoRoute(
         path: '/player',
@@ -195,10 +236,17 @@ class PocoyiTubeApp extends ConsumerWidget {
     ],
   );
 
-  /// Transición de detalle (álbum/artista/rola/Descargas): la
-  /// portada vuela con Hero mientras la pantalla entra con un
-  /// desvanecido + subida corta. Sin blur nuevo durante el vuelo.
-  /// Con "reducir animaciones", duración cero (sin vuelo ni fade).
+  /// Transición de detalle (álbum/playlist/artista/rola de
+  /// Biblioteca): la portada vuela con Hero y la pantalla SOLO se
+  /// desvanece, sin desplazarse (5.6, vuelo continuo). Antes la
+  /// página subía 0.035 mientras la portada volaba: el rectángulo
+  /// destino se movía durante el vuelo y al aterrizar la portada
+  /// saltaba a su sitio final (el "teletransporte"). Sin
+  /// desplazamiento el destino está quieto desde el primer frame,
+  /// el vuelo aterriza exacto en tamaño y posición, y al volver
+  /// hace el camino inverso igual de continuo. Sin blur nuevo
+  /// durante el vuelo. Con "reducir animaciones", duración cero
+  /// (sin vuelo ni fade).
   static Page<void> _detailPage(
     BuildContext context,
     GoRouterState state,
@@ -219,11 +267,44 @@ class PocoyiTubeApp extends ConsumerWidget {
           curve: Curves.easeOutCubic,
           reverseCurve: Curves.easeInOutCubic,
         );
+        return FadeTransition(opacity: curved, child: child);
+      },
+      child: child,
+    );
+  }
+
+  /// Transición de las pantallas del menú de Biblioteca (Listas,
+  /// Artistas, Álbumes, Canciones, Descargas, Favoritos, Lista de
+  /// deseos): entran de derecha a izquierda (5.6), deslizamiento
+  /// profesional con fade corto y easeOutCubic; al volver salen
+  /// hacia la derecha. Sin Hero en estas rutas, así que el
+  /// desplazamiento no pelea con ningún vuelo. Con "reducir
+  /// animaciones", duración cero.
+  static Page<void> _libraryPage(
+    BuildContext context,
+    GoRouterState state,
+    Widget child,
+  ) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return CustomTransitionPage<void>(
+      key: state.pageKey,
+      transitionDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 380),
+      reverseTransitionDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 320),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInOutCubic,
+        );
         return FadeTransition(
-          opacity: curved,
+          opacity: Tween<double>(begin: 0.35, end: 1).animate(curved),
           child: SlideTransition(
             position: Tween<Offset>(
-              begin: const Offset(0, 0.035),
+              begin: const Offset(0.22, 0),
               end: Offset.zero,
             ).animate(curved),
             child: child,
@@ -272,6 +353,7 @@ class PocoyiTubeApp extends ConsumerWidget {
     // bandera y entra Inicio; nunca vuelve a salir.
     if (!setupCompleted) {
       return MaterialApp(
+        scrollBehavior: const PocoyiScrollBehavior(),
         title: 'PocoyiTUBE Music',
         debugShowCheckedModeBanner: false,
         theme: PocoyiTheme.light,
@@ -286,6 +368,7 @@ class PocoyiTubeApp extends ConsumerWidget {
       );
     }
     return MaterialApp.router(
+      scrollBehavior: const PocoyiScrollBehavior(),
       title: 'PocoyiTUBE Music',
       debugShowCheckedModeBanner: false,
       theme: PocoyiTheme.light,

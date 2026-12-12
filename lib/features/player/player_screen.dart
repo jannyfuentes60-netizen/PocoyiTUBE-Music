@@ -479,7 +479,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   child: IgnorePointer(
                     ignoring: p < 0.5,
                     child: Opacity(
-                      opacity: morph,
+                      // 5.6: el panel entra con retraso suave para
+                      // no encimarse con el título/artista mientras
+                      // el header todavía viaja a su sitio compacto
+                      // (se veían duplicados/encimados a mitad del
+                      // morph).
+                      opacity: ((morph - 0.35) / 0.65).clamp(0.0, 1.0),
                       child: Transform.translate(
                         offset: Offset(0, 24 * (1 - morph)),
                         child: Stack(

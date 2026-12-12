@@ -221,7 +221,6 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        physics: const ClampingScrollPhysics(),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

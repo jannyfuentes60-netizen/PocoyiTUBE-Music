@@ -370,6 +370,10 @@ bool _canDownload(MediaItem item) =>
 /// (5.5): Descargar / Favorito / Compartir; Ir al álbum, Añadir a
 /// la lista, Añadir a la lista de deseos, Copiar el nombre de la
 /// pista, Ir al artista, Copiar canción y artista, Copiar enlace.
+/// En canciones ya descargadas (Biblioteca, 5.6) Descargar NO
+/// sale: ya está en el teléfono. El resto queda igual y en el
+/// mismo orden; en streaming (Inicio, Buscar, álbum, artista)
+/// Descargar sigue saliendo.
 Future<void> showSongContextMenu(
   BuildContext context,
   WidgetRef ref,
@@ -388,20 +392,21 @@ Future<void> showSongContextMenu(
     anchor: anchor,
     width: 320,
     quickActions: <MornyeMenuAction>[
-      MornyeMenuAction(
-        icon: CupertinoIcons.arrow_down_circle,
-        label: strings.download,
-        onPressed: _canDownload(item)
-            ? () {
-                final callback = onDownload;
-                if (callback != null) {
-                  callback(item);
-                } else {
-                  showDownloadSheet(context, ref, track: item);
+      if (!item.isLocal)
+        MornyeMenuAction(
+          icon: CupertinoIcons.arrow_down_circle,
+          label: strings.download,
+          onPressed: _canDownload(item)
+              ? () {
+                  final callback = onDownload;
+                  if (callback != null) {
+                    callback(item);
+                  } else {
+                    showDownloadSheet(context, ref, track: item);
+                  }
                 }
-              }
-            : null,
-      ),
+              : null,
+        ),
       MornyeMenuAction(
         icon: isFavorite ? CupertinoIcons.star_fill : CupertinoIcons.star,
         label: strings.favorite,

@@ -180,10 +180,85 @@ class _EmptyDownloads extends StatelessWidget {
 
 /// Filas de sección reales de Biblioteca. Todas abren su página;
 /// Descargas abre `/downloads` dentro de la misma rama.
-class _LibraryOverviewRows extends ConsumerWidget {
+///
+/// 5.6: al abrir Biblioteca las entradas entran deslizándose de
+/// derecha a izquierda con un stagger suave (cada fila arranca un
+/// poco después de la anterior, fade + desplazamiento corto con
+/// easeOutCubic). La pestaña vive en un IndexedStack: el ticker se
+/// pausa mientras Biblioteca no se ve, así que la animación corre
+/// al entrar y se repite al volver a la pestaña. Con "reducir
+/// animaciones" las filas salen directas, sin desplazamiento.
+class _LibraryOverviewRows extends ConsumerStatefulWidget {
   const _LibraryOverviewRows({required this.activeDownloads});
 
   final int activeDownloads;
+
+  @override
+  ConsumerState<_LibraryOverviewRows> createState() =>
+      _LibraryOverviewRowsState();
+}
+
+class _LibraryOverviewRowsState extends ConsumerState<_LibraryOverviewRows>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _enter;
+  bool _wasVisible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _enter = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 620),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // TickerMode apagado = otra pestaña visible (IndexedStack).
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && !_wasVisible) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _enter.value = 1;
+      } else {
+        _enter.forward(from: 0);
+      }
+    }
+    _wasVisible = visible;
+  }
+
+  @override
+  void dispose() {
+    _enter.dispose();
+    super.dispose();
+  }
+
+  /// Fila [index] de [count] con su tramo del stagger: entra de
+  /// derecha a izquierda (desplazamiento corto, no desde fuera de
+  /// pantalla) desvaneciéndose, sin tirones (solo transform+opacity
+  /// sobre una fila ya construida).
+  Widget _staggered(int index, int count, Widget child) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final start = count <= 1 ? 0.0 : (index / count) * 0.45;
+    final animation = CurvedAnimation(
+      parent: _enter,
+      curve: Interval(start, start + 0.55, curve: Curves.easeOutCubic),
+    );
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) {
+        final t = animation.value;
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(36 * (1 - t), 0),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
 
   List<({IconData icon, String label, String? route, int badge})> _rows(
     BuildContext context,
@@ -215,45 +290,49 @@ class _LibraryOverviewRows extends ConsumerWidget {
     ),
   ];
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final library = ref.watch(userLibraryProvider);
+    final rows = <Widget>[
+      for (final row in _rows(context, library))
+        _LibrarySectionRow(
+          icon: row.icon,
+          label: row.label,
+          badge: row.badge,
+          onOpen: () {
+            HapticFeedback.selectionClick();
+            final route = row.route;
+            if (route != null) context.push(route);
+          },
+        ),
+      _LibrarySectionRow(
+        icon: CupertinoIcons.arrow_down_circle,
+        label: context.s.downloads,
+        badge: widget.activeDownloads,
+        onOpen: () {
+          HapticFeedback.selectionClick();
+          context.push('/downloads');
+        },
+      ),
+      _LibrarySectionRow(
+        icon: CupertinoIcons.star,
+        label: context.s.favorites,
+        badge: library.favorites.length,
+        onOpen: () => context.push('/favorites'),
+      ),
+      _LibrarySectionRow(
+        icon: CupertinoIcons.heart,
+        label: context.s.wishlist,
+        badge: library.wishlist.length,
+        onOpen: () => context.push('/wishlist'),
+      ),
+    ];
     return Padding(
       // Padding exterior 8: 8 + padding interno 12 = margen 20 (Mornye).
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Column(
         children: <Widget>[
-          for (final row in _rows(context, library))
-            _LibrarySectionRow(
-              icon: row.icon,
-              label: row.label,
-              badge: row.badge,
-              onOpen: () {
-                HapticFeedback.selectionClick();
-                final route = row.route;
-                if (route != null) context.push(route);
-              },
-            ),
-          _LibrarySectionRow(
-            icon: CupertinoIcons.arrow_down_circle,
-            label: context.s.downloads,
-            badge: activeDownloads,
-            onOpen: () {
-              HapticFeedback.selectionClick();
-              context.push('/downloads');
-            },
-          ),
-          _LibrarySectionRow(
-            icon: CupertinoIcons.star,
-            label: context.s.favorites,
-            badge: library.favorites.length,
-            onOpen: () => context.push('/favorites'),
-          ),
-          _LibrarySectionRow(
-            icon: CupertinoIcons.heart,
-            label: context.s.wishlist,
-            badge: library.wishlist.length,
-            onOpen: () => context.push('/wishlist'),
-          ),
+          for (var i = 0; i < rows.length; i++)
+            _staggered(i, rows.length, rows[i]),
         ],
       ),
     );
