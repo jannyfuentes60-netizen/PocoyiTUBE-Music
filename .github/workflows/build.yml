@@ -123,9 +123,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          gh release create "$TAG" dist/*.apk dist/SHA256SUMS.txt \
-            --title "PocoyiTUBE Music ${{ steps.apks.outputs.version }}" \
-            --notes "Versión oficial de PocoyiTUBE Music. Descarga el APK de tu arquitectura o el universal (pocoyitube_v${{ steps.apks.outputs.version }}.apk)."
+          # Idempotente: el tag puede venir de publicar el release
+          # a mano en GitHub web (release oficial vacío que dispara
+          # este workflow) o de crear el tag suelto. Si el release
+          # ya existe, se le suben los APK y se deja oficial; si
+          # no, se crea. Re-correr el workflow no choca.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS.txt --clobber
+            gh release edit "$TAG" \
+              --title "PocoyiTUBE Music ${{ steps.apks.outputs.version }}" \
+              --notes "Versión oficial de PocoyiTUBE Music. Descarga el APK de tu arquitectura o el universal (pocoyitube_v${{ steps.apks.outputs.version }}.apk)." \
+              --prerelease=false
+          else
+            gh release create "$TAG" dist/*.apk dist/SHA256SUMS.txt \
+              --title "PocoyiTUBE Music ${{ steps.apks.outputs.version }}" \
+              --notes "Versión oficial de PocoyiTUBE Music. Descarga el APK de tu arquitectura o el universal (pocoyitube_v${{ steps.apks.outputs.version }}.apk)."
+          fi
           for old in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
             if [ "$old" != "$TAG" ]; then
               echo "Borrando release anterior: $old"
