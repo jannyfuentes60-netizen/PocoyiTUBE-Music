@@ -17,7 +17,9 @@ void main() {
       final tier = RuntimeTier.forRamMb(4096);
       expect(tier.lowEnd, isFalse);
       expect(tier.initialGlassMode, GlassMode.frost);
-      expect(tier.imageCacheMaximumSizeBytes, 32 << 20);
+      // 5.10: caché que retiene el recorrido de Inicio.
+      expect(tier.imageCacheMaximumSize, 320);
+      expect(tier.imageCacheMaximumSizeBytes, 48 << 20);
     });
     test('alta (>=6 GB) full; sin dato, estándar seguro', () {
       expect(RuntimeTier.forRamMb(8192).initialGlassMode, GlassMode.full);

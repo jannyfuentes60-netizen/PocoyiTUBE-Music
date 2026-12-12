@@ -113,7 +113,17 @@ class _EditHomeScreenState extends ConsumerState<EditHomeScreen> {
             // dentro de una hoja usa `MornyePageSheetHeader` (botón
             // redondo de vidrio + título centrado 17 w600).
             SliverToBoxAdapter(
-              child: MornyeSheetPageHeader(title: context.s.editHome),
+              // 5.10: área segura superior como las demás
+              // pantallas. El encabezado de hoja no trae el inset
+              // de la barra de estado (en una hoja lo pone la
+              // hoja): aquí la página es ruta completa y el
+              // contenido quedaba debajo de las notificaciones.
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.paddingOf(context).top,
+                ),
+                child: MornyeSheetPageHeader(title: context.s.editHome),
+              ),
             ),
             if (_loading || _layout == null)
               const SliverFillRemaining(

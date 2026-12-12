@@ -96,8 +96,11 @@ class CoverImage extends StatelessWidget {
     return null;
   }
 
-  static String _ytimgSize(int bucket) =>
-      bucket <= 320 ? 'mqdefault' : bucket <= 512 ? 'hqdefault' : 'maxresdefault';
+  static String _ytimgSize(int bucket) => bucket <= 320
+      ? 'mqdefault'
+      : bucket <= 512
+      ? 'hqdefault'
+      : 'maxresdefault';
 
   /// Ajusta una URL de portada de red a la cubeta de tamaño
   /// mostrado. URLs que no se reconocen se dejan como están.
@@ -247,6 +250,14 @@ class CoverImage extends StatelessWidget {
         fit: fit,
         placeholder: _placeholder(context),
         memCacheWidth: cacheWidth,
+        // 5.10: en tarjetas/filas chicas no hay fade-in. Cada
+        // portada que entraba al scroll animaba su opacidad 180 ms
+        // (repintado por frame, decenas traslapadas en el medio de
+        // la lista). La grande del reproductor conserva el
+        // crossfade anti-parpadeo de la 5.5 al cambiar de rola.
+        fadeInDuration: longestSide <= 160
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
       );
     }
     if (borderRadius != BorderRadius.zero) {
@@ -277,6 +288,7 @@ class _NetworkCoverImage extends StatefulWidget {
     required this.fit,
     required this.placeholder,
     required this.memCacheWidth,
+    required this.fadeInDuration,
   });
 
   final String url;
@@ -289,6 +301,10 @@ class _NetworkCoverImage extends StatefulWidget {
   /// Tamaño de decodificación en memoria (5.0): el mostrado x
   /// densidad, no la resolución completa de la fuente.
   final int memCacheWidth;
+
+  /// Fade-in al cargar: cero en tarjetas/filas (5.10), 180 ms en
+  /// la portada grande del reproductor (5.5).
+  final Duration fadeInDuration;
 
   @override
   State<_NetworkCoverImage> createState() => _NetworkCoverImageState();
@@ -323,8 +339,8 @@ class _NetworkCoverImageState extends State<_NetworkCoverImage> {
       // crossfade corto, la imagen ya cargada nunca desaparece y
       // el cambio de rola es suave sin blanco.
       useOldImageOnUrlChange: true,
-      fadeInDuration: const Duration(milliseconds: 180),
-      fadeOutDuration: const Duration(milliseconds: 180),
+      fadeInDuration: widget.fadeInDuration,
+      fadeOutDuration: widget.fadeInDuration,
       placeholderFadeInDuration: Duration.zero,
       placeholder: (_, _) => widget.placeholder,
       errorWidget: (_, _, _) => widget.placeholder,

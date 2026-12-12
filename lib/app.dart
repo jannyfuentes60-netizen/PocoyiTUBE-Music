@@ -27,6 +27,7 @@ import 'features/player/player_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/update/update_controller.dart';
 import 'features/update/update_ui.dart';
+
 import 'package:cached_network_image/cached_network_image.dart';
 
 import 'widgets/cover_image.dart';
@@ -139,7 +140,12 @@ class PocoyiTubeApp extends ConsumerWidget {
       ),
       GoRoute(
         path: '/edit-home',
-        builder: (context, state) => const EditHomeScreen(),
+        // 5.10: misma animación de entrada que los demás menús
+        // (derecha a izquierda con su fondo, _libraryPage); antes
+        // era la transición por defecto y entraba sin el
+        // movimiento del resto de la app.
+        pageBuilder: (context, state) =>
+            _libraryPage(context, state, const EditHomeScreen()),
       ),
       GoRoute(
         path: '/player',
@@ -284,7 +290,20 @@ class PocoyiTubeApp extends ConsumerWidget {
           curve: Curves.easeOutCubic,
           reverseCurve: Curves.easeInOutCubic,
         );
-        return FadeTransition(opacity: curved, child: child);
+        return FadeTransition(
+          opacity: curved,
+          // 5.10: el fondo viaja CON el contenido. Las páginas de
+          // detalle/Biblioteca no traen fondo opaco propio (su
+          // CustomScrollView es transparente sobre el Scaffold del
+          // shell): en la transición los elementos se deslizaban
+          // sobre el menú anterior y el fondo "llegaba" al final.
+          // Con el ColoredBox dentro de la transición, todo entra
+          // junto, fondo incluido, como los demás menús.
+          child: ColoredBox(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            child: child,
+          ),
+        );
       },
       child: child,
     );
@@ -324,7 +343,15 @@ class PocoyiTubeApp extends ConsumerWidget {
               begin: const Offset(0.22, 0),
               end: Offset.zero,
             ).animate(curved),
-            child: child,
+            // 5.10: fondo opaco dentro de la transición (ver
+            // _detailPage). Descargas y demás pantallas del menú
+            // de Biblioteca no traen fondo propio: primero salían
+            // los elementos sobre el menú anterior y luego el
+            // fondo. Ahora entra todo junto.
+            child: ColoredBox(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: child,
+            ),
           ),
         );
       },

@@ -352,7 +352,21 @@ class MornyeGlass extends ConsumerWidget {
     // Durante el scroll se usa el blur simple de sigma bajo
     // (BackdropFilter.grouped, índice 0) y al parar vuelve la lente
     // completa: en reposo se ve exactamente igual.
-    final scrolling = ref.watch(scrollingProvider);
+    // 5.10: solo las superficies que muestrean el fondo reaccionan
+    // al scroll. Antes TODA superficie de vidrio observaba
+    // scrollingProvider: el botón de 3 puntos de cada tarjeta
+    // (samplesBackdrop: false, 5.9) se reconstruía al empezar a
+    // deslizar y otra vez al parar, decenas de widgets en el frame
+    // del gesto — el trabón en el medio de la lista que reportó el
+    // usuario ("como que cada vez que deslizas estuviera cargando
+    // todo otra vez"; en el rebote de los extremos no entra nada
+    // nuevo y se veía fluido). Con select, el valor para una
+    // superficie que no muestrea es siempre false y nunca la
+    // reconstruye; barra/mini-reproductor/hojas se degradan igual
+    // que antes, con los valores exactos de Mornye.
+    final scrolling = ref.watch(
+      scrollingProvider.select((value) => samplesBackdrop && value),
+    );
     final useLens =
         !scrolling &&
         refracts &&

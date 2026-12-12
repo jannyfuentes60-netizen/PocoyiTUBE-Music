@@ -122,8 +122,14 @@ class RuntimeTier {
     lowEnd: false,
     enableBackdropBlur: false,
     initialGlassMode: GlassMode.frost,
-    imageCacheMaximumSize: 160,
-    imageCacheMaximumSizeBytes: 32 << 20,
+    // 5.10: 160 entradas expulsaban portadas ya vistas al deslizar
+    // Inicio (cada sección trae ~10 y hay muchas secciones): al
+    // volver, la portada se re-decodificaba como si cargara otra
+    // vez, el trabón en el medio de la lista. 320 entradas / 48 MB
+    // retienen el recorrido completo de Inicio en un A07 (4 GB)
+    // sin competir con el resto de la app.
+    imageCacheMaximumSize: 320,
+    imageCacheMaximumSizeBytes: 48 << 20,
   );
   static const high = RuntimeTier(
     lowEnd: false,

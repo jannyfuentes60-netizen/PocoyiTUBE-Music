@@ -268,29 +268,43 @@ class HomeScreen extends ConsumerWidget {
               );
             }
             return SliverList(
-              delegate: SliverChildBuilderDelegate((context, index) {
-                if (index == widgets.length) {
-                  // Pie: gap 16 sobre el botón (4.1: antes 28) + 16 de
-                  // respiro debajo (antes 24) + el despeje del cromo
-                  // real (4.2, `bottomClearance`): el despeje vive
-                  // AQUÍ, dentro de la deslizada, no en un padding
-                  // exterior — la deslizada se extiende hasta abajo y
-                  // el botón sube por encima de la pastilla/barra.
-                  return const Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Padding(
-                        padding: EdgeInsets.only(top: 16, bottom: 16),
-                        child: _EditHomeButton(),
-                      ),
-                      BottomClearanceSpace(),
-                    ],
-                  );
-                }
-                // Cada sección lleva su propio margen superior y su
-                // AnimatedSize (ver el doc de la clase).
-                return widgets[index];
-              }, childCount: widgets.length + 1),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  if (index == widgets.length) {
+                    // Pie: gap 16 sobre el botón (4.1: antes 28) + 16 de
+                    // respiro debajo (antes 24) + el despeje del cromo
+                    // real (4.2, `bottomClearance`): el despeje vive
+                    // AQUÍ, dentro de la deslizada, no en un padding
+                    // exterior — la deslizada se extiende hasta abajo y
+                    // el botón sube por encima de la pastilla/barra.
+                    return const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Padding(
+                          padding: EdgeInsets.only(top: 16, bottom: 16),
+                          child: _EditHomeButton(),
+                        ),
+                        BottomClearanceSpace(),
+                      ],
+                    );
+                  }
+                  // Cada sección lleva su propio margen superior y su
+                  // AnimatedSize (ver el doc de la clase).
+                  return widgets[index];
+                },
+                childCount: widgets.length + 1,
+                // 5.10: reubicar hijos por su ValueKey cuando la
+                // lista de secciones cambia (llegan datos, cambia el
+                // conteo de descargas): sin esto el sliver empareja
+                // por índice y reconstruye secciones enteras que no
+                // cambiaron, como si cargara todo otra vez.
+                findChildIndexCallback: (key) {
+                  for (var i = 0; i < widgets.length; i++) {
+                    if (widgets[i].key == key) return i;
+                  }
+                  return null;
+                },
+              ),
             );
           },
           loading: () => const SliverFillRemaining(
@@ -308,6 +322,17 @@ class HomeScreen extends ConsumerWidget {
 
   static List<({String id, bool visible})> get _factoryLayout =>
       _factoryOrder.map((id) => (id: id, visible: true)).toList();
+
+  /// Título visible de una sección compuesta del host.
+  static String _sectionTitle(BuildContext context, HomeSection section) =>
+      switch (section.kind) {
+        'topPicks' => context.s.topPicks,
+        'recentlyPlayed' => context.s.recentlyPlayed,
+        'quickPlay' => context.s.quickPlay,
+        'recentlyAdded' => context.s.recentlyAdded,
+        'recommended' => context.s.recommendedForYou,
+        _ => section.title,
+      };
 
   /// Secciones compuestas del host, renderizadas por `kind` en el
   /// orden del servidor (4.1).
@@ -363,12 +388,64 @@ class HomeScreen extends ConsumerWidget {
         );
         continue;
       }
+      final origin = 'home:$currentSectionIndex:${section.kind}';
+      final isListSection =
+          section.kind == 'ytmList' ||
+          (section.isList &&
+              section.kind != 'topPicks' &&
+              section.kind != 'quickPlay');
+      if (isListSection) {
+        // 5.10: las secciones de lista se aplanan en el sliver:
+        // encabezado + una fila por hijo. Antes la sección era una
+        // Column con TODAS sus filas: al entrar en el cacheExtent
+        // (600 px antes de verse) se construían de golpe decenas
+        // de SongRow con su portada y menú en un solo frame — el
+        // trabón en el medio de la lista que reportó el usuario
+        // ("como que cada vez que deslizas estuviera cargando todo
+        // otra vez"; en el rebote de los extremos no entra nada
+        // nuevo y va fluido). Aplanadas, cada fila se construye
+        // cuando le toca entrar, como en Mornye.
+        widgets.add(
+          _SectionHeader(
+            key: ValueKey<String>('home:${section.kind}:${section.title}'),
+            title: _sectionTitle(context, section),
+            top: topForNext(),
+          ),
+        );
+        for (var index = 0; index < section.items.length; index++) {
+          final item = section.items[index];
+          widgets.add(
+            RepaintBoundary(
+              key: ValueKey<String>('$origin:row:$index:${item.id}'),
+              child: SongRow(
+                item: item,
+                heroTag: item.browseId == null
+                    ? null
+                    : coverHeroTag('$origin:$index', item),
+                queue: section.items,
+                subtitle: item.year == null
+                    ? item.channel
+                    : '${item.channel} • ${item.year}',
+                onTap: () => HomeScreen._play(
+                  context,
+                  ref,
+                  item,
+                  section.items,
+                  heroTag: coverHeroTag('$origin:$index', item),
+                  heroFromRadius: item.isArtist ? 26 : 8,
+                ),
+              ),
+            ),
+          );
+        }
+        continue;
+      }
       widgets.add(
         _HomeSectionView(
           key: ValueKey<String>('home:${section.kind}:${section.title}'),
           section: section,
           top: topForNext(),
-          origin: 'home:$currentSectionIndex:${section.kind}',
+          origin: origin,
         ),
       );
     }
@@ -425,6 +502,40 @@ class HomeScreen extends ConsumerWidget {
         fullScreen: true,
         child: const SettingsSheet(fullScreen: true),
       ).then((_) => settingsOpen.set(false)),
+    );
+  }
+}
+
+/// Encabezado de una sección de lista aplanada en el sliver
+/// (5.10): mismo título y margen que [_HomeSectionView], sin
+/// AnimatedSize ni Column de filas — las filas son hijos
+/// perezosos del sliver, una por una.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({super.key, required this.title, this.top = 16});
+
+  final String title;
+
+  /// Margen superior (8 la primera sección, 16 el resto).
+  final double top;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(top: top),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        child: Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -646,14 +757,7 @@ class _HomeSectionView extends ConsumerWidget {
               child: Semantics(
                 header: true,
                 child: Text(
-                  switch (section.kind) {
-                    'topPicks' => context.s.topPicks,
-                    'recentlyPlayed' => context.s.recentlyPlayed,
-                    'quickPlay' => context.s.quickPlay,
-                    'recentlyAdded' => context.s.recentlyAdded,
-                    'recommended' => context.s.recommendedForYou,
-                    _ => section.title,
-                  },
+                  HomeScreen._sectionTitle(context, section),
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
@@ -691,7 +795,11 @@ class _HomeSectionView extends ConsumerWidget {
                 onLongPress: (item, anchor) =>
                     _showItemMenu(context, ref, item, anchor, section.items),
               ),
-              'ytmList' => _YtmList(
+              // 'recentlyPlayed', 'recentlyAdded', 'recommended',
+              // 'ytmShelf' y cualquier kind desconocido: estantería
+              // horizontal. Las secciones de lista ya no llegan
+              // aquí: se aplanan en el sliver (5.10).
+              _ => _ShelfRow(
                 items: section.items,
                 origin: origin,
                 onTap: (item, heroTag, heroRadius) => HomeScreen._play(
@@ -705,50 +813,6 @@ class _HomeSectionView extends ConsumerWidget {
                 onLongPress: (item, anchor) =>
                     _showItemMenu(context, ref, item, anchor, section.items),
               ),
-              // 'recentlyPlayed', 'recentlyAdded', 'recommended',
-              // 'ytmShelf' y cualquier kind desconocido: estantería
-              // horizontal. Si el host marcó la sección como lista,
-              // también va en vertical.
-              _ =>
-                section.isList
-                    ? _YtmList(
-                        items: section.items,
-                        origin: origin,
-                        onTap: (item, heroTag, heroRadius) => HomeScreen._play(
-                          context,
-                          ref,
-                          item,
-                          section.items,
-                          heroTag: heroTag,
-                          heroFromRadius: heroRadius,
-                        ),
-                        onLongPress: (item, anchor) => _showItemMenu(
-                          context,
-                          ref,
-                          item,
-                          anchor,
-                          section.items,
-                        ),
-                      )
-                    : _ShelfRow(
-                        items: section.items,
-                        origin: origin,
-                        onTap: (item, heroTag, heroRadius) => HomeScreen._play(
-                          context,
-                          ref,
-                          item,
-                          section.items,
-                          heroTag: heroTag,
-                          heroFromRadius: heroRadius,
-                        ),
-                        onLongPress: (item, anchor) => _showItemMenu(
-                          context,
-                          ref,
-                          item,
-                          anchor,
-                          section.items,
-                        ),
-                      ),
             },
           ],
         ),
@@ -1043,42 +1107,48 @@ class _ShelfRow extends StatelessWidget {
           return _withSongMenu(
             item,
             onLongPress,
-            child: SizedBox(
-              width: 120,
-              child: InkWell(
-                onTap: () =>
-                    onTap(item, coverHeroTag('$origin:$index', item), 10),
-                borderRadius: BorderRadius.circular(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    // Portada con el botón de descarga VISIBLE arriba a
-                    // la derecha (4.1): abre la hoja directo.
-                    Stack(
-                      children: <Widget>[
-                        _coverImage(
-                          item,
-                          width: 120,
-                          height: 120,
-                          radius: 10,
-                          heroTag: coverHeroTag('$origin:$index', item),
-                        ),
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: _HomeMenuButton(item: item),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    _titleText(context, item),
-                    _artistText(
-                      context,
-                      item.year == null
-                          ? item.channel
-                          : '${item.channel} • ${item.year}',
-                    ),
-                  ],
+            // 5.10: la tarjeta entera en su propio RepaintBoundary
+            // (como Top Picks y Quick play): al deslizar se mueve
+            // como una pieza ya pintada, sin repintar portada,
+            // botón y textos con cada frame.
+            child: RepaintBoundary(
+              child: SizedBox(
+                width: 120,
+                child: InkWell(
+                  onTap: () =>
+                      onTap(item, coverHeroTag('$origin:$index', item), 10),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      // Portada con el botón de descarga VISIBLE arriba a
+                      // la derecha (4.1): abre la hoja directo.
+                      Stack(
+                        children: <Widget>[
+                          _coverImage(
+                            item,
+                            width: 120,
+                            height: 120,
+                            radius: 10,
+                            heroTag: coverHeroTag('$origin:$index', item),
+                          ),
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: _HomeMenuButton(item: item),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      _titleText(context, item),
+                      _artistText(
+                        context,
+                        item.year == null
+                            ? item.channel
+                            : '${item.channel} • ${item.year}',
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1207,45 +1277,6 @@ class _QuickPlayGrid extends StatelessWidget {
             }(),
         ],
       ),
-    );
-  }
-}
-
-/// 'ytmList': filas de canción como la captura (5.5).
-class _YtmList extends StatelessWidget {
-  const _YtmList({
-    required this.items,
-    required this.onTap,
-    required this.onLongPress,
-    required this.origin,
-  });
-
-  final List<MediaItem> items;
-  final String origin;
-  final void Function(MediaItem item, String heroTag, double heroRadius) onTap;
-  final void Function(MediaItem item, Offset anchor) onLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        for (var index = 0; index < items.length; index++)
-          SongRow(
-            item: items[index],
-            heroTag: items[index].browseId == null
-                ? null
-                : coverHeroTag('$origin:$index', items[index]),
-            queue: items,
-            subtitle: items[index].year == null
-                ? items[index].channel
-                : '${items[index].channel} • ${items[index].year}',
-            onTap: () => onTap(
-              items[index],
-              coverHeroTag('$origin:$index', items[index]),
-              items[index].isArtist ? 26 : 8,
-            ),
-          ),
-      ],
     );
   }
 }
