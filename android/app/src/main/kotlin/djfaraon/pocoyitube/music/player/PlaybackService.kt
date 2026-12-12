@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Rating
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -83,7 +84,7 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE
         )
-        mediaSession = MediaSession.Builder(this, player)
+        mediaSession = MediaSession.Builder(this, ExternalControlsPlayer(playerManager))
             .setSessionActivity(sessionActivity)
             .setCallback(PocoyiSessionCallback(playerManager))
             .build()
@@ -213,5 +214,100 @@ private class PocoyiSessionCallback(
         val result = SettableFuture.create<SessionResult>()
         result.set(SessionResult(SessionResult.RESULT_SUCCESS))
         return result
+    }
+}
+
+/**
+ * 1.0 oficial: controles de dispositivos externos (botones de
+ * audífonos/bocinas con cable y Bluetooth, AVRCP de bocina/carro,
+ * pantalla de bloqueo y notificación multimedia).
+ *
+ * En local todo se delega al ExoPlayer de siempre: la sesión ya
+ * publica título, artista, portada, posición y cola reales desde su
+ * timeline. Al castear, el ExoPlayer local está pausado y los
+ * comandos externos deben mandar sobre el receptor, no sobre el
+ * teléfono: por eso play/pausa/seek/siguiente/anterior se desvían
+ * al PlayerManager, que ya sabe hablar con el sink remoto. Sin
+ * esto, picarle play a la bocina mientras se castea arrancaba la
+ * rola en el teléfono a la vez que en el TV.
+ */
+@OptIn(UnstableApi::class)
+private class ExternalControlsPlayer(
+    private val playerManager: PlayerManager,
+) : ForwardingPlayer(playerManager.player) {
+
+    override fun play() {
+        if (playerManager.isCasting) playerManager.playExternal() else super.play()
+    }
+
+    override fun pause() {
+        if (playerManager.isCasting) playerManager.pauseExternal() else super.pause()
+    }
+
+    override fun setPlayWhenReady(playWhenReady: Boolean) {
+        if (!playerManager.isCasting) {
+            super.setPlayWhenReady(playWhenReady)
+        } else if (playWhenReady) {
+            playerManager.playExternal()
+        } else {
+            playerManager.pauseExternal()
+        }
+    }
+
+    override fun seekTo(positionMs: Long) {
+        if (playerManager.isCasting) playerManager.seekTo(positionMs)
+        else super.seekTo(positionMs)
+    }
+
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        if (!playerManager.isCasting) {
+            super.seekTo(mediaItemIndex, positionMs)
+            return
+        }
+        if (mediaItemIndex == playerManager.state.value.currentIndex) {
+            playerManager.seekTo(positionMs)
+        } else {
+            playerManager.playAt(mediaItemIndex)
+            if (positionMs > 0L) playerManager.seekTo(positionMs)
+        }
+    }
+
+    override fun seekBack() {
+        if (playerManager.isCasting) playerManager.seekRelative(-10)
+        else super.seekBack()
+    }
+
+    override fun seekForward() {
+        if (playerManager.isCasting) playerManager.seekRelative(10)
+        else super.seekForward()
+    }
+
+    override fun seekToNext() {
+        if (playerManager.isCasting) playerManager.next() else super.seekToNext()
+    }
+
+    override fun seekToNextMediaItem() {
+        if (playerManager.isCasting) playerManager.next()
+        else super.seekToNextMediaItem()
+    }
+
+    override fun seekToPrevious() {
+        if (!playerManager.isCasting) {
+            super.seekToPrevious()
+            return
+        }
+        // Como el botón anterior de siempre: si ya avanzó la rola,
+        // regresa a su inicio; si va empezando, a la anterior.
+        if (playerManager.positionMs.value > 3_000L) playerManager.seekTo(0L)
+        else playerManager.previous()
+    }
+
+    override fun seekToPreviousMediaItem() {
+        if (playerManager.isCasting) playerManager.previous()
+        else super.seekToPreviousMediaItem()
+    }
+
+    override fun stop() {
+        if (playerManager.isCasting) playerManager.pauseExternal() else super.stop()
     }
 }

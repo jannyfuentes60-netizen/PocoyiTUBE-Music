@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.HeartRating
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -175,6 +176,14 @@ class PlayerManager(private val context: Context) {
     // reproductor que la sesión envuelve.
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setWakeMode(C.WAKE_MODE_LOCAL)
+        // 1.0 oficial: controles externos (audífonos/bocinas/carro).
+        // Al desconectar audífonos o bocina, pausa en vez de seguir
+        // sonando por el altavoz del teléfono (becoming noisy).
+        .setHandleAudioBecomingNoisy(true)
+        // Adelantar/retroceder de dispositivos externos: 10 s, el
+        // mismo salto que usa la app.
+        .setSeekBackIncrementMs(10_000)
+        .setSeekForwardIncrementMs(10_000)
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -259,7 +268,7 @@ class PlayerManager(private val context: Context) {
      * (remota tal cual, local por el servidor HTTP embebido). */
     var remoteUrlResolver: ((String) -> String?)? = null
 
-    private val isCasting: Boolean get() = remoteSink?.isCasting == true
+    val isCasting: Boolean get() = remoteSink?.isCasting == true
 
     private fun remoteUrlFor(track: PlayerTrack): String? =
         remoteUrlResolver?.invoke(track.uri) ?: track.uri
@@ -1304,6 +1313,29 @@ class PlayerManager(private val context: Context) {
         if (player.isPlaying) player.pause() else player.play()
     }
 
+    /** Play desde dispositivo externo / sesión multimedia. */
+    fun playExternal() {
+        if (_state.value.current == null) return
+        if (isCasting) {
+            remoteSink?.play()
+            _state.update { it.copy(isPlaying = true) }
+            startTicker()
+            return
+        }
+        player.play()
+    }
+
+    /** Pausa desde dispositivo externo / sesión multimedia. */
+    fun pauseExternal() {
+        if (isCasting) {
+            remoteSink?.pause()
+            _state.update { it.copy(isPlaying = false) }
+            stopTicker()
+            return
+        }
+        player.pause()
+    }
+
     fun seekTo(ms: Long) {
         if (isCasting) {
             remoteSink?.seekTo(ms.coerceAtLeast(0L))
@@ -1565,7 +1597,10 @@ class PlayerManager(private val context: Context) {
     private fun PlayerTrack.toMediaItem(id: String): MediaItem {
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
+            .setDisplayTitle(title)
             .setArtist(channel)
+            .setAlbumTitle(albumTitle)
+            .setUserRating(HeartRating(isLiked(this)))
             .setArtworkUri(thumbnailUrl.takeIf { it.isNotBlank() }?.let { Uri.parse(it) })
             .build()
         return MediaItem.Builder()

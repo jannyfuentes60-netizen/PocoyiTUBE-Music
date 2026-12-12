@@ -130,6 +130,10 @@ void main() {
     test('novedades 1.0 incrustadas en español e inglés', () {
       expect(whatsNewNotes(31, 'es'), contains('1.0 oficial'));
       expect(whatsNewNotes(31, 'en'), contains('1.0'));
+      // Oficial final base 32: quien instaló la de prueba (31)
+      // recibe la oficial como actualización y ve sus novedades.
+      expect(whatsNewNotes(32, 'es'), contains('audífonos y '));
+      expect(whatsNewNotes(32, 'en'), contains('headphone'));
       expect(whatsNewNotes(999, 'es'), isNull);
     });
   });
@@ -196,6 +200,36 @@ void main() {
       expect(main, contains('APK_INCOMPLETE'));
       expect(main, contains('grantUriPermission'));
       expect(main, contains('ClipData.newRawUri'));
+    });
+  });
+
+  group('1.0 controles externos', () {
+    test('receptor de botones y sesión exportada en el manifiesto', () {
+      final manifest =
+          File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+      expect(manifest, contains('android.media.session.MediaButtonReceiver'));
+      expect(manifest, contains('androidx.media3.session.MediaSessionService'));
+    });
+
+    test('pausa al desconectar y salto externo de 10 s', () {
+      final manager = File(
+        'android/app/src/main/kotlin/djfaraon/pocoyitube/music/player/PlayerManager.kt',
+      ).readAsStringSync();
+      expect(manager, contains('setHandleAudioBecomingNoisy(true)'));
+      expect(manager, contains('setSeekBackIncrementMs(10_000)'));
+      expect(manager, contains('setSeekForwardIncrementMs(10_000)'));
+      expect(manager, contains('HeartRating(isLiked(this))'));
+    });
+
+    test('controles externos mandan sobre el Cast, no el teléfono', () {
+      final service = File(
+        'android/app/src/main/kotlin/djfaraon/pocoyitube/music/player/PlaybackService.kt',
+      ).readAsStringSync();
+      expect(service, contains('ExternalControlsPlayer(playerManager)'));
+      expect(service, contains('ForwardingPlayer(playerManager.player)'));
+      expect(service, contains('playerManager.playExternal()'));
+      expect(service, contains('playerManager.next()'));
+      expect(service, contains('playerManager.previous()'));
     });
   });
 }

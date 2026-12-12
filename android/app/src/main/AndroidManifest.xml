@@ -97,9 +97,14 @@
         <service
             android:name=".player.PlaybackService"
             android:foregroundServiceType="mediaPlayback"
-            android:exported="false">
+            android:exported="true">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <!-- Botones de audífonos/bocinas (cable y Bluetooth/AVRCP):
+                     sin este receptor el sistema no entrega los botones
+                     externos a la sesión cuando la app está en segundo
+                     plano o el proceso fue recreado. -->
+                <action android:name="android.media.session.MediaButtonReceiver" />
             </intent-filter>
         </service>
         <!-- Descargas en segundo plano (fase 4): servicio en primer
