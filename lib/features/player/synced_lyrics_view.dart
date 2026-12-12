@@ -210,6 +210,14 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   bool _anchorPlaying = false;
   double _anchorSpeed = 1.0;
 
+  /// 5.7 barrido súper fluido: posición mostrada continua (double).
+  /// Cada reporte del host (~250 ms) reancla la verdad, pero el
+  /// barrido NO salta a ella de golpe: se acerca suave en cada tick
+  /// de vsync (90/120/144 Hz) y nunca retrocede mientras suena.
+  /// Solo un seek/pausa (salto grande) lo mueve de golpe.
+  double _shownMs = 0;
+  Duration? _lastTick;
+
   @override
   void initState() {
     super.initState();
@@ -220,11 +228,24 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   /// Un tick de vsync: la posición viva desde el ancla (misma cuenta
   /// que el timer de 50 ms de antes, solo que a ritmo de display). Si
   /// no cambió el milisegundo, no se notifica a nadie.
-  void _onSweepTick(Duration _) {
+  void _onSweepTick(Duration elapsed) {
     if (!_anchorPlaying) return;
-    final elapsed = DateTime.now().difference(_anchorTime).inMilliseconds;
-    final next = _anchorMs + (elapsed * _anchorSpeed).round();
-    if (next != _clock.value) _clock.value = next;
+    final dtMs = _lastTick == null
+        ? 16.0
+        : (elapsed - _lastTick!).inMicroseconds / 1000.0;
+    _lastTick = elapsed;
+    final hostElapsed =
+        DateTime.now().difference(_anchorTime).inMilliseconds;
+    final target = _anchorMs + hostElapsed * _anchorSpeed;
+    // Acercamiento exponencial (~90 ms): continuo a vsync, sin el
+    // micro-salto de cada reancla del host y sin inventar tiempos
+    // (la meta es siempre la posición real de reproducción).
+    final blend = 1 - math.exp(-dtMs / 90.0);
+    var next = _shownMs + (target - _shownMs) * blend;
+    if (next < _shownMs) next = _shownMs; // nunca retrocede sonando
+    _shownMs = next;
+    final rounded = next.round();
+    if (rounded != _clock.value) _clock.value = rounded;
   }
 
   @override
@@ -278,8 +299,13 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _anchorSpeed = speed <= 0 ? 1.0 : speed;
     // El reloj de la letra lleva la posición del proveedor tal cual
     // (fase 3.9: sin acomodos de tiempo). El seek por tap usa el
-    // tiempo real de la línea.
-    _clock.value = positionMs;
+    // tiempo real de la línea. 5.7: sonando, una corrección chica
+    // del host no salta el barrido (lo acerca el ticker); solo
+    // pausa o salto grande (seek/cambio de rola) mueve de golpe.
+    if (!playing || (positionMs - _shownMs).abs() > 500) {
+      _shownMs = positionMs.toDouble();
+      _clock.value = positionMs;
+    }
     // El ticker del barrido solo corre mientras suena: en pausa no
     // hay nada que barrer y no se gasta CPU a 120 Hz en vano.
     if (playing) {

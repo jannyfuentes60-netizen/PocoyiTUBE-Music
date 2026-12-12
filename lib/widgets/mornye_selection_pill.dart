@@ -8,7 +8,6 @@ import 'package:flutter/physics.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
 import 'package:pocoyitube_music/core/theme/mornye_motion.dart';
-import 'package:pocoyitube_music/core/theme/mornye_theme.dart';
 import 'package:pocoyitube_music/widgets/mornye_liquid_backdrop.dart';
 import 'package:pocoyitube_music/widgets/repainting_shader_mask.dart';
 
@@ -324,7 +323,6 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
         !(widget.contrastBlocked ?? MediaQuery.highContrastOf(context));
     _lensEnabled = lensEnabled;
     _syncLift();
-    final outlines = MornyeTheme.glassOutlinesOf(context);
     final isDark = scheme.brightness == Brightness.dark;
     final resting =
         widget.restingFill ??
@@ -414,105 +412,21 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
                             : 0.0;
                         final restingOpacity = 1 - pressProgress;
                         // Keep the fading fill on the same outline as the glass.
-                        // 5.6: la pastilla en reposo vuelve a verse 3D
-                        // liquid glass con reflexión de luz, también
-                        // en tier FROST (A07), donde la lente shader
-                        // no corre y en la 5.5 quedó como relleno
-                        // plano oscuro. Es pintura barata sin shader
-                        // (gradiente especular arriba, borde de luz
-                        // en el rim, sombra suave abajo): no cuesta
-                        // frames al deslizar y va DEBAJO de los
-                        // iconos/texto, sin taparlos. Al deslizar, el
-                        // brillo viaja con la pastilla; donde la
-                        // lente sí corre, este relleno se desvanece y
-                        // la refracción real toma el relevo.
+                        // 5.7: reposo EXACTO Mornye (mornye_selection_pill.dart):
+                        // solo el pozo de relleno (restingFill negro 0.42 en
+                        // oscuro / onSurface 0.12 oscuro, 0.08 claro), sin
+                        // gradiente ni banda especular pintados (5.6, "de
+                        // Temu"). El liquid glass de verdad es la lente
+                        // _interactionLens con los valores de Mornye.
                         return Transform.scale(
                           scaleX: 1 + _heldWidthGrowth * pressProgress,
                           scaleY: 1 + _heldHeightGrowth * pressProgress,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(_pillRadius),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(
-                                    alpha: 0.22 * restingOpacity,
-                                  ),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(_pillRadius),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: <Widget>[
-                                  // Cuerpo de vidrio: luz arriba,
-                                  // pozo oscuro abajo.
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: <Color>[
-                                          Color.alphaBlend(
-                                            Colors.white.withValues(
-                                              alpha: isDark ? 0.20 : 0.55,
-                                            ),
-                                            resting,
-                                          ).withValues(alpha: restingOpacity),
-                                          resting.withValues(
-                                            alpha: resting.a * restingOpacity,
-                                          ),
-                                          Color.alphaBlend(
-                                            Colors.black.withValues(
-                                              alpha: isDark ? 0.18 : 0.06,
-                                            ),
-                                            resting,
-                                          ).withValues(alpha: restingOpacity),
-                                        ],
-                                        stops: const <double>[0, 0.45, 1],
-                                      ),
-                                    ),
-                                  ),
-                                  // Reflexión especular: banda de luz
-                                  // en la mitad superior que se
-                                  // apaga hacia el centro.
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.center,
-                                        colors: <Color>[
-                                          Colors.white.withValues(
-                                            alpha:
-                                                (isDark ? 0.34 : 0.65) *
-                                                restingOpacity,
-                                          ),
-                                          Colors.white.withValues(alpha: 0),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  // Rim con luz: borde claro arriba,
-                                  // sombra fina abajo.
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(
-                                        _pillRadius,
-                                      ),
-                                      border: Border.all(
-                                        color: Colors.white.withValues(
-                                          alpha:
-                                              (outlines ? 0.45 : 0.38) *
-                                              restingOpacity,
-                                        ),
-                                        width: 1,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              color: resting.withValues(
+                                alpha: resting.a * restingOpacity,
                               ),
+                              borderRadius: BorderRadius.circular(_pillRadius),
                             ),
                           ),
                         );

@@ -98,6 +98,35 @@ import java.util.UUID
  */
 class MainActivity : FlutterFragmentActivity() {
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestMaxRefreshRate()
+    }
+
+    /**
+     * 5.7 fluidez: pedir la frecuencia máxima del panel (90 Hz en el
+     * A07, 120/144 donde haya). Sin esto Android puede dejar la app
+     * en 60 Hz aunque la pantalla dé más; Flutter dibuja a vsync,
+     * así que todo (scroll, animaciones, barrido de letra) corre a
+     * la frecuencia que la ventana pida. Sin tope en ningún lado.
+     */
+    private fun requestMaxRefreshRate() {
+        try {
+            val modes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display?.supportedModes
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay.supportedModes
+            }
+            val maxRate = modes?.maxOfOrNull { it.refreshRate } ?: return
+            val attrs = window.attributes
+            attrs.preferredRefreshRate = maxRate
+            window.attributes = attrs
+        } catch (_: Exception) {
+            // Si el equipo no deja, vsync manda como siempre.
+        }
+    }
+
     companion object {
         const val HOST_CHANNEL = "djfaraon.pocoyitube.music/host"
         const val PLAYER_STATE_CHANNEL = "djfaraon.pocoyitube.music/playerState"

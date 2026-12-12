@@ -87,6 +87,7 @@ class PocoyiTubeApp extends ConsumerWidget {
                 path: '/home',
                 builder: (context, state) => const HomeScreen(),
               ),
+              ..._detailRoutes(),
             ],
           ),
           StatefulShellBranch(
@@ -117,6 +118,7 @@ class PocoyiTubeApp extends ConsumerWidget {
                   );
                 },
               ),
+              ..._detailRoutes(),
             ],
           ),
           StatefulShellBranch(
@@ -125,6 +127,7 @@ class PocoyiTubeApp extends ConsumerWidget {
                 path: '/search',
                 builder: (context, state) => const SearchScreen(),
               ),
+              ..._detailRoutes(),
             ],
           ),
         ],
@@ -132,70 +135,6 @@ class PocoyiTubeApp extends ConsumerWidget {
       GoRoute(
         path: '/edit-home',
         builder: (context, state) => const EditHomeScreen(),
-      ),
-      GoRoute(
-        // Álbum/playlist (5.5). `/album` queda como alias.
-        path: '/collection',
-        pageBuilder: (context, state) {
-          final args = state.extra as CollectionPageArgs?;
-          return _detailPage(
-            context,
-            state,
-            args == null ? const AlbumPageNoArgs() : AlbumPage(args: args),
-          );
-        },
-      ),
-      GoRoute(
-        path: '/album',
-        pageBuilder: (context, state) {
-          final args = state.extra as AlbumPageArgs?;
-          return _detailPage(
-            context,
-            state,
-            args == null ? const AlbumPageNoArgs() : AlbumPage(args: args),
-          );
-        },
-      ),
-      GoRoute(
-        path: '/artist',
-        pageBuilder: (context, state) {
-          final args = state.extra as ArtistPageArgs?;
-          return _detailPage(
-            context,
-            state,
-            args == null ? const AlbumPageNoArgs() : ArtistPage(args: args),
-          );
-        },
-      ),
-      GoRoute(
-        path: '/playlists',
-        pageBuilder: (context, state) =>
-            _libraryPage(context, state, const UserPlaylistsPage()),
-      ),
-      GoRoute(
-        path: '/favorites',
-        pageBuilder: (context, state) =>
-            _libraryPage(context, state, const SavedItemsPage(wishlist: false)),
-      ),
-      GoRoute(
-        path: '/wishlist',
-        pageBuilder: (context, state) =>
-            _libraryPage(context, state, const SavedItemsPage(wishlist: true)),
-      ),
-      GoRoute(
-        path: '/library-artists',
-        pageBuilder: (context, state) =>
-            _libraryPage(context, state, const LibraryArtistsPage()),
-      ),
-      GoRoute(
-        path: '/library-albums',
-        pageBuilder: (context, state) =>
-            _libraryPage(context, state, const LibraryAlbumsPage()),
-      ),
-      GoRoute(
-        path: '/library-songs',
-        pageBuilder: (context, state) =>
-            _libraryPage(context, state, const LibrarySongsPage()),
       ),
       GoRoute(
         path: '/player',
@@ -235,6 +174,79 @@ class PocoyiTubeApp extends ConsumerWidget {
       ),
     ],
   );
+
+  /// 5.7: detalle de canción de Biblioteca, playlist, artista y
+  /// álbum (y subpáginas de Biblioteca) viven DENTRO de cada rama
+  /// del shell: la barrita de secciones y el mini-reproductor
+  /// siguen visibles al entrar, y atrás vuelve a la pestaña.
+  /// Fuera quedan solo Ajustes (hoja a pantalla completa) y el
+  /// reproductor completo, como pidió el usuario.
+  static List<RouteBase> _detailRoutes() => <RouteBase>[
+    GoRoute(
+      // Álbum/playlist (5.5). `/album` queda como alias.
+      path: '/collection',
+      pageBuilder: (context, state) {
+        final args = state.extra as CollectionPageArgs?;
+        return _detailPage(
+          context,
+          state,
+          args == null ? const AlbumPageNoArgs() : AlbumPage(args: args),
+        );
+      },
+    ),
+    GoRoute(
+      path: '/album',
+      pageBuilder: (context, state) {
+        final args = state.extra as AlbumPageArgs?;
+        return _detailPage(
+          context,
+          state,
+          args == null ? const AlbumPageNoArgs() : AlbumPage(args: args),
+        );
+      },
+    ),
+    GoRoute(
+      path: '/artist',
+      pageBuilder: (context, state) {
+        final args = state.extra as ArtistPageArgs?;
+        return _detailPage(
+          context,
+          state,
+          args == null ? const AlbumPageNoArgs() : ArtistPage(args: args),
+        );
+      },
+    ),
+    GoRoute(
+      path: '/playlists',
+      pageBuilder: (context, state) =>
+          _libraryPage(context, state, const UserPlaylistsPage()),
+    ),
+    GoRoute(
+      path: '/favorites',
+      pageBuilder: (context, state) =>
+          _libraryPage(context, state, const SavedItemsPage(wishlist: false)),
+    ),
+    GoRoute(
+      path: '/wishlist',
+      pageBuilder: (context, state) =>
+          _libraryPage(context, state, const SavedItemsPage(wishlist: true)),
+    ),
+    GoRoute(
+      path: '/library-artists',
+      pageBuilder: (context, state) =>
+          _libraryPage(context, state, const LibraryArtistsPage()),
+    ),
+    GoRoute(
+      path: '/library-albums',
+      pageBuilder: (context, state) =>
+          _libraryPage(context, state, const LibraryAlbumsPage()),
+    ),
+    GoRoute(
+      path: '/library-songs',
+      pageBuilder: (context, state) =>
+          _libraryPage(context, state, const LibrarySongsPage()),
+    ),
+  ];
 
   /// Transición de detalle (álbum/playlist/artista/rola de
   /// Biblioteca): la portada vuela con Hero y la pantalla SOLO se

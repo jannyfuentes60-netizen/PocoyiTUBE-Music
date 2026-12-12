@@ -370,10 +370,12 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
               restingFill: scheme.brightness == Brightness.dark
                   ? Colors.black.withValues(alpha: 0.42)
                   : null,
+              // 5.7: la lente de Mornye también en FROST (A07). Antes
+              // solo FULL (liquidGlass) y en el A07 la pastilla quedaba
+              // pintada. Valores de la lente: los exactos de Mornye en
+              // mornye_selection_pill.dart / mornye_liquid_backdrop.dart.
               liquidInteraction:
-                  blurEnabled &&
-                  liquidGlass &&
-                  MornyeTheme.glassClarityOf(context) > 0.2,
+                  blurEnabled && MornyeTheme.glassClarityOf(context) > 0.2,
               labels: <String>[for (final dest in destinations) dest.label],
               selectedIndex: selectedIndex,
               onChanged: onSelected,

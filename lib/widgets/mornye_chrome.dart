@@ -62,7 +62,7 @@ class MornyeSegmentedControl extends ConsumerWidget {
               // skips it.
               liquidInteraction:
                   !isDesktopPlatform &&
-                  ref.watch(mornyeLiquidGlassProvider) &&
+                  ref.watch(mornyeBlurEnabledProvider) &&
                   MornyeTheme.glassClarityOf(context) > 0.2,
               labels: labels,
               selectedIndex: selectedIndex,
@@ -103,7 +103,7 @@ class MornyeGlassPanel extends ConsumerWidget {
     this.refracts = true,
     this.highlightBorder = false,
     this.smoothCorners = false,
-    this.highlightIntensity = 1.2,
+    this.highlightIntensity = 1,
     this.glassProgress = 1,
   });
 
@@ -120,7 +120,7 @@ class MornyeGlassPanel extends ConsumerWidget {
     this.refracts = true,
     this.highlightBorder = false,
     this.smoothCorners = false,
-    this.highlightIntensity = 1.2,
+    this.highlightIntensity = 1,
     this.glassProgress = 1,
   }) : strongTint = true;
 
@@ -204,18 +204,17 @@ class MornyeGlass extends ConsumerWidget {
     this.samplesBackdrop = true,
     this.refracts = true,
     this.highlightBorder = false,
-    this.refractionDepth = 0.38,
+    this.refractionDepth = 0.30,
     this.smoothCorners = false,
-    this.highlightIntensity = 1.2,
+    this.highlightIntensity = 1,
     this.glassProgress = 1,
   });
 
   // Quantized and shared across surfaces. Avoid composed color filters and
   // rebuilding a Gaussian filter for each clarity-slider animation frame.
-  // 5.5: un poco menos blur en todos los niveles (todavía borroso,
-  // se lee el contenido de abajo) y sigma aún menor en scroll.
+  // Sigmas exactos de Mornye (mornye_chrome.dart): [2, 3, 6, 16].
   // [scroll, FROST, liquid sin lente, claridad baja]
-  static const _blurSigmas = [1.6, 2.5, 5.0, 14.0];
+  static const _blurSigmas = [2.0, 3.0, 6.0, 16.0];
   static final _blurs = [
     for (final sigma in _blurSigmas)
       ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
@@ -223,11 +222,11 @@ class MornyeGlass extends ConsumerWidget {
 
   // The lens softens the backdrop with its frost; this blur adds to it as the
   // clarity setting falls below its default.
-  static const _tintedLensBlur = 5.0;
+  static const _tintedLensBlur = 6.0;
 
   // The clearest setting drops the material's frost. This plain blur stands
   // in for it, so text passing under a bar does not print through its labels.
-  static const _clearLensBlur = 2.4;
+  static const _clearLensBlur = 3.0;
 
   // How much of the material's own color the clearest setting keeps.
   static const _clearVeil = 0.6;
@@ -395,15 +394,14 @@ class MornyeGlass extends ConsumerWidget {
           : BoxDecoration(color: fill, borderRadius: shape),
       child: content,
     );
-    // 5.5: sombra un poco más profunda y borde especular más
-    // fuerte (highlightIntensity 1.2): en FROST (A07, sin lente) la
-    // superficie se lee 3D sin pagar el shader de refracción.
+    // Sombra exacta de Mornye: negro 0.14 oscuro / 0.08 claro,
+    // blur 8, offset (0, 2).
     final ownShadows = [
       BoxShadow(
-        color: Colors.black.withValues(alpha: dark ? 0.20 : 0.11),
-        blurRadius: 12,
+        color: Colors.black.withValues(alpha: dark ? 0.14 : 0.08),
+        blurRadius: 8,
         blurStyle: BlurStyle.outer,
-        offset: const Offset(0, 3),
+        offset: const Offset(0, 2),
       ),
     ];
     // The lens takes its material's shadow, which the dark material lacks.
@@ -426,17 +424,13 @@ class MornyeGlass extends ConsumerWidget {
         ? MornyeLiquidBackdrop(
             borderRadius: shape,
             tint: ownMaterial && tinted == 0 && reveal == 1 ? null : fill,
-            // 5.5 FULL: blur de lente menor que el material iOS 27
-            // (0.6 -> ~0.45 en reposo), frost menos denso, índice de
-            // refracción mayor y aberración cromática sutil: más
-            // volumen sin velo opaco. Solo gama alta (lente premium);
-            // FROST/OFF no pagan nada de esto.
+            // 5.7: material exacto de Mornye, sin los desvíos de la
+            // 5.5 (blur x0.75, densidad 0.85, índice 1.30, franja
+            // 0.015): blur/frost/índice/franja del preset iOS 27.
             blurSigma: tinted > 0
-                ? lerpDouble(material.blur * 0.75, _tintedLensBlur, tinted)
-                : lerpDouble(material.blur * 0.75, _clearLensBlur, cleared),
-            density: (1 - cleared) * 0.85,
-            refractiveIndex: 1.30,
-            chromaticAberration: 0.015,
+                ? lerpDouble(material.blur, _tintedLensBlur, tinted)
+                : lerpDouble(material.blur, _clearLensBlur, cleared),
+            density: 1 - cleared,
             veil: lerpDouble(1, _clearVeil, cleared)!,
             refractionDepth: refractionDepth * reveal,
             smoothCorners: squircle,
@@ -762,7 +756,7 @@ class MornyeTabBar extends ConsumerWidget {
             : null,
         maskItemForeground: false,
         liquidInteraction:
-            floating && MornyeTheme.glassClarityOf(context) > 0.2,
+            blurEnabled && MornyeTheme.glassClarityOf(context) > 0.2,
         labels: [for (final destination in destinations) destination.label],
         selectedIndex: selectedIndex,
         onChanged: onSelected,
