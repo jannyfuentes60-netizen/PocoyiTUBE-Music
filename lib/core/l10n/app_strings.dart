@@ -657,7 +657,9 @@ class AppStrings {
       _t('Versión $version ya está lista.', 'Version $version is ready.');
   String get updateDownloadFailed =>
       _t('Falló la descarga.', 'Download failed.');
-  String get later => _t('Más tarde', 'Later');
+  String get later => _t('Ahora no', 'Not now');
+  String get whatsNew => _t('Novedades', "What's new");
+  String get understood => _t('Entendido', 'Got it');
   String get updateNow => _t('Actualizar', 'Update');
   String get openSettings => _t('Abrir Ajustes', 'Open Settings');
   String get unknownAppsPermission => _t(

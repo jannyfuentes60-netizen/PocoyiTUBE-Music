@@ -66,7 +66,10 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
     final queue = List<MediaItem>.of(songs)..shuffle(math.Random());
     ref
         .read(hostChannelProvider)
-        .playStream(queue.first, isVideo: queue.first.isVideo, queue: queue);
+        .playStream(queue.first,
+            isVideo: queue.first.isVideo,
+            queue: queue,
+            orderedCollection: true);
   }
 
   void _downloadPopular() {
@@ -381,6 +384,7 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                           song,
                           isVideo: song.isVideo,
                           queue: topSongs,
+                          orderedCollection: true,
                         ),
                   );
                 },
@@ -414,6 +418,10 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                                   context,
                                   ref,
                                   section.items[entryIndex],
+                                  queue: section.items
+                                      .where((e) => e.browseId == null)
+                                      .toList(),
+                                  orderedCollection: true,
                                   heroTag: coverHeroTag(
                                     'artist-section-${identityHashCode(section)}:$entryIndex',
                                     section.items[entryIndex],

@@ -489,11 +489,10 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
       (collapsed) => ref.read(chromeCollapsedProvider.notifier).set(collapsed),
     );
     _dip = AnimationController.unbounded(vsync: this)..value = 0;
-    // Revisión de actualización al abrir (máximo 1 vez al día, la
-    // throttle vive en el controlador).
-    // 5.8 papa: la revisión de actualización espera 5 s para no
-    // competir por red/CPU con la carga de Inicio al abrir.
-    Future<void>.delayed(const Duration(seconds: 5), () {
+    // Revisión de actualización CADA vez que entras (1.0, sin tope
+    // diario), solo oficiales. Espera corta para no competir con
+    // la carga de Inicio al abrir.
+    Future<void>.delayed(const Duration(seconds: 2), () {
       if (mounted) {
         ref.read(updateControllerProvider.notifier).checkUpdate();
       }
@@ -685,8 +684,28 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
       if (previous != next) _triggerDip();
     });
     // Hay versión nueva (opcional): hoja de vidrio con Actualizar /
-    // Más tarde. Cerrar la hoja por fuera equivale a "Más tarde".
+    // Ahora no. Cerrar la hoja por fuera equivale a "Ahora no".
     ref.listen(updateControllerProvider, (previous, next) {
+      // Novedades tras actualizar: una vez, con "Entendido". Cerrar
+      // la hoja por fuera también cuenta como entendido.
+      if (next.whatsNewNotes != null && previous?.whatsNewNotes == null) {
+        unawaited(
+          showMornyeSheet<void>(
+            context,
+            child: const WhatsNewSheet(),
+          ).then((_) {
+            if (!mounted) return;
+            final current = ref.read(updateControllerProvider);
+            if (current.whatsNewNotes != null) {
+              unawaited(
+                ref
+                    .read(updateControllerProvider.notifier)
+                    .acknowledgeWhatsNew(),
+              );
+            }
+          }),
+        );
+      }
       if (next.status == UpdateStatus.optional &&
           previous?.status != UpdateStatus.optional) {
         unawaited(

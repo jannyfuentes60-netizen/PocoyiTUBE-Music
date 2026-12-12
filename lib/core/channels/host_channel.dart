@@ -308,12 +308,16 @@ class HostChannel {
     bool isVideo = false,
     List<MediaItem> queue = const <MediaItem>[],
     bool fromSearch = false,
+    bool orderedCollection = false,
   }) async {
     await _call<void>('playStream', <String, dynamic>{
       ...media.toJson(),
       'isVideo': isVideo,
       'queue': queue.map((item) => item.toJson()).toList(),
       'fromSearch': fromSearch,
+      // 1.0: álbum/playlist/artista suena EN ORDEN; la música
+      // similar entra solo al llegar al final de la colección.
+      'orderedCollection': orderedCollection,
     });
   }
 
@@ -603,14 +607,40 @@ class HostChannel {
   // el instalador del sistema con FileProvider. Sin Play Store: el
   // paquete in_app_update no sirve aquí.
 
-  /// Abre el instalador del sistema para el APK en [path]. False si no
-  /// se pudo abrir.
-  Future<bool> installApk(String path) async {
-    final result = await _call<bool>('installApk', <String, dynamic>{
-      'path': path,
-    });
-    return result ?? false;
+  /// Abre el instalador del sistema para el APK en [path].
+  ///
+  /// 1.0: devuelve el motivo REAL si falla. Antes pasaba por `_call`,
+  /// que traga la PlatformException y devuelve null: la UI solo podía
+  /// decir el genérico "no se pudo abrir el instalador" sin saber si
+  /// era el archivo, el permiso, la URI o que no hay instalador.
+  Future<({bool ok, String? error})> installApk(String path) async {
+    try {
+      final result = await _methods.invokeMethod<bool>(
+        'installApk',
+        <String, dynamic>{'path': path},
+      );
+      _connected = true;
+      return (ok: result ?? false, error: null);
+    } on PlatformException catch (e) {
+      return (ok: false, error: e.message ?? e.code);
+    } on MissingPluginException {
+      _connected = false;
+      return (ok: false, error: 'El motor nativo no respondió.');
+    }
   }
+
+  /// Arquitecturas del equipo, en orden de preferencia
+  /// (Build.SUPPORTED_ABIS). Vacío si el host no responde.
+  Future<List<String>> deviceAbis() async {
+    final result = await _call<List<Object?>>('deviceAbis');
+    return result?.map((e) => e.toString()).toList() ?? const <String>[];
+  }
+
+  /// Ruta en el caché interno de la app para descargar la
+  /// actualización. La da el host (cacheDir real) para que el
+  /// FileProvider siempre pueda servirla; Directory.systemTemp no
+  /// garantiza ese directorio en todos los equipos.
+  Future<String?> updateApkPath() => _call<String>('updateApkPath');
 
   /// ¿Puede esta app pedir instalar APKs? (Ajuste "Instalar apps
   /// desconocidas"). Sin canal, se asume que sí y el sistema decide.

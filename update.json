@@ -1,1 +1,15 @@
-{"apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/flutter-2.0-debug/pocoyitube_music_v5.10.apk", "minVersionCode": 1, "notes": "Fase 5.10: deslizar en el medio de Inicio sin trabones. Las secciones de lista ya no se construyen enteras de golpe al entrar en pantalla (cada fila entra cuando le toca), el botón de menú de cada tarjeta ya no se reconstruye al empezar y parar de deslizar, las portadas chicas ya no animan su aparición y la caché de imágenes retiene el recorrido completo para que nada se cargue otra vez. El liquid glass exacto de Mornye se queda en la barra, el mini-reproductor y las hojas. Se conserva todo lo de la 5.9. Editar Inicio respeta el área segura superior y entra con la misma animación que los demás menús, y Descargas (y las demás pantallas de Biblioteca) entra con su fondo junto, no primero los elementos y luego el fondo.", "version": "5.10", "versionCode": 30, "versionName": "2.0.0"}
+{
+  "version": "1.0",
+  "versionName": "1.0.0",
+  "versionCode": 31,
+  "minVersionCode": 1,
+  "channel": "official",
+  "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0/pocoyitube_v1.0.apk",
+  "apkUrls": {
+    "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0/pocoyitube_v1.0-arm64-v8a.apk",
+    "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0/pocoyitube_v1.0-armeabi-v7a.apk",
+    "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0/pocoyitube_v1.0-x86_64.apk",
+    "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0/pocoyitube_v1.0.apk"
+  },
+  "notes": "¡Llegó la 1.0 oficial de PocoyiTUBE Music! Álbumes, playlists y artistas suenan en orden y la música similar entra solo al final de la colección. Descargas para cada arquitectura de celular, actualizador que solo trae versiones oficiales, liquid glass de Mornye y optimización para cualquier papa sin perder el vidrio."
+}

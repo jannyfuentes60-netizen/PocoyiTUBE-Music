@@ -90,7 +90,10 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
         : tracks;
     ref
         .read(hostChannelProvider)
-        .playStream(queue.first, isVideo: queue.first.isVideo, queue: queue);
+        .playStream(queue.first,
+            isVideo: queue.first.isVideo,
+            queue: queue,
+            orderedCollection: true);
   }
 
   void _downloadAll(MediaItem item, List<MediaItem> tracks) {
@@ -415,6 +418,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                           track,
                           isVideo: track.isVideo,
                           queue: tracks,
+                          orderedCollection: true,
                         ),
                     extraActions: _isUserPlaylist
                         ? <SongMenuExtraAction>[

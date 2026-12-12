@@ -79,6 +79,12 @@ class PlayerHost(
     // sección): la "siguiente conocida" para el prefetch (H1a) y el
     // refill (H2d). Se actualiza en cada playStream.
     private var lastQueueContext: List<MediaItem> = emptyList()
+    // 1.0: true cuando lo que suena es un álbum, playlist o artista
+    // en orden. Mientras queden rolas de la colección, el refill
+    // apenda las siguientes EN ORDEN y NO pide música similar; lo
+    // similar entra solo cuando la última de la colección ya suena
+    // (o ya está en cola detrás de la actual).
+    private var orderedCollectionActive = false
     // Seed del refill en vuelo (H2b): si el aviso es para la misma
     // rola que suena, el job en curso NO se cancela.
     private var refillSeed: String? = null
@@ -130,6 +136,7 @@ class PlayerHost(
         isVideo: Boolean,
         queueContext: List<MediaItem>,
         fromSearch: Boolean,
+        orderedCollection: Boolean = false,
         onDone: (Boolean, String?) -> Unit,
     ) {
         connectAutoplayRefill()
@@ -139,10 +146,19 @@ class PlayerHost(
         currentLocalUri = null
         // Cola de respaldo: la rola tocada + las siguientes canciones
         // de su lista (máx. 10). En búsqueda no hay respaldo.
+        // 1.0 colección en orden: TODAS las que siguen en la
+        // colección, en su orden (sin tope de 10: un álbum largo o
+        // una playlist grande no se corta a la mitad para meter
+        // similares). Se apendan de a poco (prefetch + refill), no
+        // se resuelven todas de golpe.
         val startIndex =
             queueContext.indexOfFirst { it.id == item.id }.takeIf { it >= 0 } ?: 0
+        orderedCollectionActive = orderedCollection && queueContext.isNotEmpty()
         val queueItems = if (queueContext.isEmpty() || fromSearch) {
             listOf(item)
+        } else if (orderedCollectionActive) {
+            listOf(item) + queueContext.drop(startIndex + 1)
+                .filter { it.browseId == null && it.id != item.id }
         } else {
             listOf(item) + queueContext.drop(startIndex + 1)
                 .filter { it.browseId == null && it.id != item.id }
@@ -176,7 +192,12 @@ class PlayerHost(
             // El fetch solo trae la lista; el resolve+append del tail
             // sigue después de que suena la actual. Si el resolve
             // falla, el fetch se cancela con el job.
-            val autoplayDeferred = async { repo.fetchAutoplay(item.id, 15) }
+            // 1.0: en colección en orden NO se pide lo similar al
+            // empezar; entra hasta el final (refillAutoplayOnce).
+            val autoplayDeferred = async {
+                if (orderedCollectionActive) emptyList()
+                else repo.fetchAutoplay(item.id, 15)
+            }
             // Fase 3.10 (arranque barato): el itag de esta rola se
             // elige ANTES del resolve según la red medida en la rola
             // anterior (ver PlayerManager.startupBitrateTier): si la
@@ -247,30 +268,38 @@ class PlayerHost(
             // ya resuelve la primera en serie antes del resto).
             // El dedupe vive en resolveAndAppendTail: un videoId
             // que ya está en la cola no se apenda dos veces.
-            coroutineScope {
-                val prefetchKnown = async {
-                    val nextKnown = queueItems.drop(1).firstOrNull()
-                    if (nextKnown != null) {
-                        resolveAndAppendTail(listOf(nextKnown), isVideo)
+            if (orderedCollectionActive) {
+                // Siguientes de la colección EN ORDEN, de a poco: las
+                // primeras 5 detrás de la actual. El resto entra por
+                // refill conforme avanza la colección. Nada de
+                // similares aquí: eso es hasta el final.
+                resolveAndAppendTail(queueItems.drop(1).take(5), isVideo)
+            } else {
+                coroutineScope {
+                    val prefetchKnown = async {
+                        val nextKnown = queueItems.drop(1).firstOrNull()
+                        if (nextKnown != null) {
+                            resolveAndAppendTail(listOf(nextKnown), isVideo)
+                        }
                     }
+                    val tailJob = async {
+                        val autoplay = runCatching { autoplayDeferred.await() }
+                            .getOrDefault(emptyList())
+                        val recommendations = if (autoplay.isEmpty()) {
+                            repo.fetchRecommendations(item.id, 15)
+                        } else {
+                            emptyList()
+                        }
+                        val tail = when {
+                            autoplay.isNotEmpty() -> autoplay
+                            recommendations.isNotEmpty() -> recommendations.shuffled()
+                            else -> queueItems.drop(1)
+                        }
+                        resolveAndAppendTail(tail, isVideo)
+                    }
+                    prefetchKnown.await()
+                    tailJob.await()
                 }
-                val tailJob = async {
-                    val autoplay = runCatching { autoplayDeferred.await() }
-                        .getOrDefault(emptyList())
-                    val recommendations = if (autoplay.isEmpty()) {
-                        repo.fetchRecommendations(item.id, 15)
-                    } else {
-                        emptyList()
-                    }
-                    val tail = when {
-                        autoplay.isNotEmpty() -> autoplay
-                        recommendations.isNotEmpty() -> recommendations.shuffled()
-                        else -> queueItems.drop(1)
-                    }
-                    resolveAndAppendTail(tail, isVideo)
-                }
-                prefetchKnown.await()
-                tailJob.await()
             }
         }
     }
@@ -292,6 +321,7 @@ class PlayerHost(
         connectAutoplayRefill()
         streamJob?.cancel()
         resetAutoplay()
+        orderedCollectionActive = false
         currentFormatInfo = null
         currentLocalUri = null
         scope.launch {
@@ -580,6 +610,31 @@ class PlayerHost(
         if (state.repeatMode != RepeatMode.OFF) return false
         if (lastAutoplaySeed == seedVideoId) return false
         val before = state.queue.size
+        // 1.0 colección en orden: mientras queden rolas de la
+        // colección sin apendar, entran las siguientes EN ORDEN y
+        // no se pide música similar. Lo similar solo cuando ya no
+        // queda colección por apendar (la última suena o ya va en
+        // cola): ahí cae al autoplay de abajo, detrás de la última.
+        if (orderedCollectionActive) {
+            val queuedIds = state.queue.map { it.videoId }.toSet()
+            val seedIndex = lastQueueContext.indexOfFirst { it.id == seedVideoId }
+            val remaining = if (seedIndex >= 0) {
+                lastQueueContext.drop(seedIndex + 1)
+                    .filter { it.id !in queuedIds }
+            } else {
+                emptyList()
+            }
+            if (remaining.isNotEmpty()) {
+                resolveAndAppendTail(remaining.take(5), seedIsVideo)
+                return playerManager.state.value.queue.size > before
+            }
+            // Colección terminada: de aquí en adelante, similar.
+            orderedCollectionActive = false
+            AppLog.logAction(
+                context,
+                "colección terminada: entra música similar tras $seedTitle"
+            )
+        }
         // H2d: si la siguiente rola ya es conocida (la que sigue a la
         // seed en el contexto de lista de donde salió), se resuelve y
         // se apenda ANTES de pedir el autoplay: la sucesora no espera

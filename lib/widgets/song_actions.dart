@@ -43,6 +43,7 @@ void openMediaItem(
   MediaItem item, {
   List<MediaItem>? queue,
   bool fromSearch = false,
+  bool orderedCollection = false,
   String? heroTag,
   double? heroFromRadius,
 }) {
@@ -83,6 +84,7 @@ void openMediaItem(
         isVideo: item.isVideo,
         queue: queue ?? const <MediaItem>[],
         fromSearch: fromSearch,
+        orderedCollection: orderedCollection,
       );
 }
 

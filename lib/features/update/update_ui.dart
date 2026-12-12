@@ -193,6 +193,72 @@ class UpdateAvailableSheet extends ConsumerWidget {
   }
 }
 
+/// Novedades tras actualizar: se muestra una vez, con "Entendido".
+class WhatsNewSheet extends ConsumerWidget {
+  const WhatsNewSheet({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(updateControllerProvider);
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const MornyeSheetHandle(),
+        const SizedBox(height: 12),
+        Row(
+          children: <Widget>[
+            Icon(
+              CupertinoIcons.sparkles,
+              size: 28,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                context.s.whatsNew,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (state.whatsNewVersionName != null) ...<Widget>[
+          const SizedBox(height: 4),
+          Text(
+            context.s.versionLabel(state.whatsNewVersionName!),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Flexible(
+          child: SingleChildScrollView(
+            child: Text(
+              state.whatsNewNotes ?? '',
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _UpdatePrimaryButton(
+          label: context.s.understood,
+          onPressed: () {
+            unawaited(
+              ref.read(updateControllerProvider.notifier).acknowledgeWhatsNew(),
+            );
+            Navigator.of(context).pop();
+          },
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+}
+
 /// Pantalla de bloqueo de actualización obligatoria: a pantalla completa,
 /// sin forma de cerrarla ni usar la app, solo Actualizar (con progreso y
 /// reintento). Se muestra encima de todo desde `PocoyiTubeApp` cuando el

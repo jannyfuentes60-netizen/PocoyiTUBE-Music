@@ -1,0 +1,45 @@
+/// Novedades por versión oficial, incrustadas en la app.
+///
+/// Al actualizar, la primera entrada muestra estas notas con botón
+/// "Entendido" (ver UpdateController). Van incrustadas y no solo en
+/// update.json porque tras instalar, update.json ya puede anunciar
+/// la siguiente versión: las notas que se muestran tienen que ser
+/// las de la versión que se acaba de instalar.
+///
+/// Clave: versionCode BASE (sin el +1000/+2000/+4000 de arquitectura).
+/// Cada release oficial agrega su entrada aquí en el mismo cambio.
+const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
+    <int, ({String es, String en})>{
+      31: (
+        es:
+            '¡Llegó la 1.0 oficial de PocoyiTUBE Music!\n\n'
+            '• Álbumes, playlists y artistas suenan en orden; la '
+            'música similar entra solo cuando se acaba la colección.\n'
+            '• Descargas para cada arquitectura de celular: la app '
+            'baja la que le toca a tu equipo y pesa menos.\n'
+            '• El actualizador revisa cada vez que entras y solo '
+            'trae versiones oficiales.\n'
+            '• Liquid glass de Mornye, scroll fluido y optimización '
+            'para cualquier papa, sin perder el vidrio.\n'
+            '• Descargas con la mejor letra disponible incrustada.',
+        en:
+            'PocoyiTUBE Music 1.0 is officially here!\n\n'
+            '• Albums, playlists and artists play in order; similar '
+            'music only kicks in when the collection ends.\n'
+            '• Downloads for every phone architecture: the app gets '
+            'the one for your device, so it weighs less.\n'
+            '• The updater checks every time you open the app and '
+            'only brings official releases.\n'
+            '• Mornye liquid glass, smooth scrolling and optimization '
+            'for any potato phone, without losing the glass.\n'
+            '• Downloads with the best available lyrics embedded.',
+      ),
+    };
+
+/// Notas de novedades para [baseVersionCode] en [languageCode]
+/// ('es' o 'en'), o null si esa versión no trae notas incrustadas.
+String? whatsNewNotes(int baseVersionCode, String languageCode) {
+  final entry = whatsNewByBaseVersionCode[baseVersionCode];
+  if (entry == null) return null;
+  return languageCode == 'en' ? entry.en : entry.es;
+}

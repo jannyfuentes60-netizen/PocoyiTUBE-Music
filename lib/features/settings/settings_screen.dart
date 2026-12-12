@@ -383,7 +383,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
             color: Colors.grey,
             title: context.s.about,
             subtitle: context.s.versionLabel(
-              updateState.installedVersionName ?? '2.0.0',
+              updateState.installedVersionName ?? '1.0.0',
             ),
             page: const _AboutSettingsPage(),
           ),
@@ -1018,7 +1018,7 @@ class _AboutSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final updateState = ref.watch(updateControllerProvider);
     final version =
-        '${updateState.installedVersionName ?? '2.0.0'} '
+        '${updateState.installedVersionName ?? '1.0.0'} '
         '(build ${updateState.installedVersionCode ?? '?'})';
     return _SubPage(
       title: context.s.about,

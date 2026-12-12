@@ -390,6 +390,10 @@ class MainActivity : FlutterFragmentActivity() {
                 // instalador del sistema.
                 "installApk" -> installApk(call, result)
                 "canInstallPackages" -> result.success(canInstallPackages())
+                "deviceAbis" -> result.success(Build.SUPPORTED_ABIS.toList())
+                "updateApkPath" -> result.success(
+                    File(cacheDir, "updates/pocoyitube-update.apk").absolutePath
+                )
                 "openUnknownSourcesSettings" -> openUnknownSourcesSettings(result)
                 else -> result.notImplemented()
             }
@@ -1020,6 +1024,7 @@ class MainActivity : FlutterFragmentActivity() {
         val media = mediaFromJson(args)
         val isVideo = args["isVideo"] as? Boolean ?: false
         val fromSearch = args["fromSearch"] as? Boolean ?: false
+        val orderedCollection = args["orderedCollection"] as? Boolean ?: false
         val queueContext = (args["queue"] as? List<*>)
             ?.mapNotNull { (it as? Map<*, *>)?.entries?.associate { (k, v) -> k.toString() to v } }
             ?.map { mediaFromJson(it) }
@@ -1041,7 +1046,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
             return
         }
-        playerHost().playStream(media, isVideo, queueContext, fromSearch) { ok, message ->
+        playerHost().playStream(media, isVideo, queueContext, fromSearch, orderedCollection) { ok, message ->
             if (ok) result.success(true)
             else result.error("PLAY_FAILED", message ?: "No se pudo cargar la rola", null)
         }
@@ -1362,7 +1367,70 @@ class MainActivity : FlutterFragmentActivity() {
             val path = (call.arguments as? Map<*, *>)?.get("path") as? String
             val file = path?.let { File(it) }
             if (file == null || !file.exists()) {
-                result.error("APK_MISSING", "El APK descargado no existe", null)
+                result.error(
+                    "APK_MISSING",
+                    "El archivo de la actualización no está en el teléfono. " +
+                        "Vuelve a descargarla.",
+                    null
+                )
+                return
+            }
+            if (file.length() < 1_000_000L) {
+                result.error(
+                    "APK_INCOMPLETE",
+                    "La descarga quedó incompleta (${file.length()} bytes). " +
+                        "Revisa tu conexión y vuelve a intentarlo.",
+                    null
+                )
+                return
+            }
+            // 1.0: validar que el archivo ES un APK instalable de esta
+            // app antes de abrir el instalador. Antes, un archivo
+            // corrupto/incompleto o de otra arquitectura llegaba al
+            // instalador (o ni eso) y la UI solo decía el genérico
+            // "no se pudo abrir el instalador".
+            @Suppress("DEPRECATION")
+            val archive = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+            if (archive == null) {
+                result.error(
+                    "APK_INVALID",
+                    "El archivo descargado no es un APK válido. " +
+                        "Vuelve a descargarlo.",
+                    null
+                )
+                return
+            }
+            if (archive.packageName != packageName) {
+                result.error(
+                    "APK_WRONG_PACKAGE",
+                    "El archivo descargado es de otra app " +
+                        "(${archive.packageName}). Vuelve a descargarlo.",
+                    null
+                )
+                return
+            }
+            @Suppress("DEPRECATION")
+            val archiveCode = archive.versionCode
+            @Suppress("DEPRECATION")
+            val installedCode =
+                packageManager.getPackageInfo(packageName, 0).versionCode
+            if (archiveCode < installedCode) {
+                result.error(
+                    "APK_DOWNGRADE",
+                    "El archivo descargado es de una versión anterior a " +
+                        "la instalada y Android no deja bajar de versión. " +
+                        "Descarga la actualización desde Ajustes.",
+                    null
+                )
+                return
+            }
+            if (!canInstallPackages()) {
+                result.error(
+                    "INSTALL_PERMISSION",
+                    "Falta el permiso de instalar apps desconocidas " +
+                        "para PocoyiTUBE Music.",
+                    null
+                )
                 return
             }
             val uri = FileProvider.getUriForFile(
@@ -1374,13 +1442,44 @@ class MainActivity : FlutterFragmentActivity() {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                // Samsung/One UI: el instalador lee la URI desde el
+                // ClipData; sin esto a veces abre y muere sin acceso
+                // al archivo aunque vaya el flag de permiso.
+                clipData = ClipData.newRawUri("pocoyitube-update", uri)
+            }
+            val installers = packageManager.queryIntentActivities(
+                intent,
+                PackageManager.MATCH_DEFAULT_ONLY
+            )
+            if (installers.isEmpty()) {
+                result.error(
+                    "NO_INSTALLER",
+                    "Este teléfono no tiene instalador de paquetes " +
+                        "disponible para abrir el APK.",
+                    null
+                )
+                return
+            }
+            for (installer in installers) {
+                grantUriPermission(
+                    installer.activityInfo.packageName,
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
             }
             startActivity(intent)
             result.success(true)
+        } catch (t: ActivityNotFoundException) {
+            result.error(
+                "NO_INSTALLER",
+                "No se encontró el instalador del sistema en este teléfono.",
+                null
+            )
         } catch (t: Throwable) {
             result.error(
                 "INSTALL_FAILED",
-                t.message ?: "No se pudo abrir el instalador",
+                "No se pudo abrir el instalador: " +
+                    (t.message ?: t.javaClass.simpleName),
                 null
             )
         }

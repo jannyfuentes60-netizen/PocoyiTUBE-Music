@@ -3,9 +3,12 @@ description: "PocoyiTUBE Music — reproductor y descargador de YouTube Music co
 # NO publicar en pub.dev: app privada del usuario (GPL-3.0, repo público en GitHub).
 publish_to: 'none'
 
-# Versión 2.0.0+4: la app Flutter es una app DISTINTA en Android
-# (applicationId djfaraon.pocoyitube.music, no com.aistudio.liquiddrop.vrmxkp),
-# así que el versionCode arranca en 1. Es el hito "2.0 pública" del plan.
+# Versión 1.0.0+31: primera versión pública oficial. El versionCode
+# base sigue la secuencia de las pruebas (5.10 = 30) para instalar
+# encima sin perder la biblioteca. Con --split-per-abi, Flutter suma
+# 1000 (armeabi-v7a) / 2000 (arm64-v8a) / 4000 (x86_64) al base; el
+# actualizador normaliza con % 1000 y baja el APK de la arquitectura
+# del equipo. El universal lleva el base pelón.
 #
 # REGLA DE VERSIONES: el versionCode sube +1 en cada versión, para que
 # cada APK se instale encima de la anterior sin desinstalar. Y CADA VEZ
@@ -13,7 +16,7 @@ publish_to: 'none'
 # flutter-2.0) EN EL MISMO PUSH: versionName, versionCode y notes. Si no,
 # la app vieja no se entera de la versión nueva. `minVersionCode` en ese
 # archivo es lo que vuelve obligatoria una actualización.
-version: 2.0.0+30
+version: 1.0.0+31
 
 environment:
   sdk: ^3.13.7

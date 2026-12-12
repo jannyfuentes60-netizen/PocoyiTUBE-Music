@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
+import 'whats_new.dart';
 
 /// Actualización dentro de la app (sideload desde GitHub, NO Play Store).
 ///
@@ -42,6 +43,21 @@ import '../../core/settings/app_settings.dart';
 /// la abre el host nativo (`installApk` en MainActivity: FileProvider +
 /// ACTION_VIEW). El paquete `in_app_update` NO sirve aquí: solo funciona
 /// con Play Store, y esto es sideload desde GitHub.
+///
+/// 1.0 pública oficial:
+/// - SOLO releases oficiales: update.json lleva `channel: "official"`
+///   y solo se actualiza en la publicación oficial. Las versiones de
+///   prueba (pre-release) NO llegan por el actualizador.
+/// - Revisa CADA vez que entras (sin el tope de 1 vez al día).
+/// - "Ahora no" pospone UNA actualización; si sale una segunda y no
+///   actualizaste, pantalla forzada sin forma de usar la app.
+/// - APK por arquitectura: con --split-per-abi Flutter suma 1000
+///   (armeabi-v7a) / 2000 (arm64-v8a) / 4000 (x86_64) al versionCode
+///   base. Todo aquí trabaja en códigos BASE (normalizados con
+///   % 1000) y se baja el APK de la arquitectura del equipo; el
+///   universal es el respaldo.
+/// - Tras actualizar, la primera entrada muestra las novedades de
+///   la versión instalada con botón "Entendido".
 class UpdateInfo {
   const UpdateInfo({
     required this.versionName,
@@ -49,6 +65,8 @@ class UpdateInfo {
     required this.minVersionCode,
     required this.apkUrl,
     required this.notes,
+    this.channel = 'official',
+    this.apkUrls = const <String, String>{},
   });
 
   factory UpdateInfo.fromJson(Map<String, dynamic> json) => UpdateInfo(
@@ -57,13 +75,47 @@ class UpdateInfo {
     minVersionCode: (json['minVersionCode'] as num?)?.toInt() ?? 0,
     apkUrl: json['apkUrl'] as String? ?? '',
     notes: json['notes'] as String? ?? '',
+    channel: json['channel'] as String? ?? 'official',
+    apkUrls: switch (json['apkUrls']) {
+      final Map<dynamic, dynamic> map => map.map(
+        (key, value) => MapEntry(key.toString(), value.toString()),
+      ),
+      _ => const <String, String>{},
+    },
   );
 
   final String versionName;
+
+  /// versionCode BASE (sin el +1000/+2000/+4000 de arquitectura).
   final int versionCode;
+
+  /// Mínimo BASE para no caer en pantalla forzada.
   final int minVersionCode;
+
+  /// APK universal (respaldo y link de la página).
   final String apkUrl;
   final String notes;
+
+  /// Solo "official" se ofrece por el actualizador. Las versiones
+  /// de prueba nunca escriben update.json; si algo lo escribiera
+  /// con otro canal, aquí se ignora.
+  final String channel;
+
+  /// APK por arquitectura: arm64-v8a / armeabi-v7a / x86_64 /
+  /// universal.
+  final Map<String, String> apkUrls;
+
+  bool get isOfficial => channel == 'official';
+
+  /// URL del APK para este equipo: la primera arquitectura que
+  /// coincida, o el universal.
+  String apkUrlFor(List<String> deviceAbis) {
+    for (final abi in deviceAbis) {
+      final url = apkUrls[abi];
+      if (url != null && url.isNotEmpty) return url;
+    }
+    return apkUrls['universal'] ?? apkUrl;
+  }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'versionName': versionName,
@@ -71,7 +123,39 @@ class UpdateInfo {
     'minVersionCode': minVersionCode,
     'apkUrl': apkUrl,
     'notes': notes,
+    'channel': channel,
+    'apkUrls': apkUrls,
   };
+}
+
+/// Normaliza un versionCode instalado a su código BASE: los split
+/// por arquitectura llevan +1000/+2000/+4000 (Flutter
+/// --split-per-abi) y el universal el base pelón.
+int baseVersionCode(int installedCode) =>
+    installedCode >= 1000 ? installedCode % 1000 : installedCode;
+
+enum UpdateDecision { upToDate, optional, forced, dismissed }
+
+/// Regla 1.0: "Ahora no" pospone una actualización; a la segunda
+/// sin actualizar, forzada. También forzada bajo el mínimo.
+UpdateDecision decideUpdate({
+  required int installedBase,
+  required int latestBase,
+  required int minBase,
+  required int dismissedBase,
+  required bool manual,
+}) {
+  if (latestBase <= installedBase) return UpdateDecision.upToDate;
+  if (installedBase < minBase) return UpdateDecision.forced;
+  // Ya salió una segunda actualización sin que actualizaras.
+  if (latestBase >= installedBase + 2) return UpdateDecision.forced;
+  if (dismissedBase > installedBase && latestBase > dismissedBase) {
+    return UpdateDecision.forced;
+  }
+  if (!manual && dismissedBase >= latestBase) {
+    return UpdateDecision.dismissed;
+  }
+  return UpdateDecision.optional;
 }
 
 enum UpdateStatus {
@@ -112,6 +196,8 @@ class UpdateState {
     this.progress = 0,
     this.error,
     this.isForced = false,
+    this.whatsNewNotes,
+    this.whatsNewVersionName,
   });
 
   final UpdateStatus status;
@@ -128,6 +214,11 @@ class UpdateState {
   /// pantalla de bloqueo no se quite a media descarga.
   final bool isForced;
 
+  /// Novedades de la versión recién instalada, para mostrar una
+  /// vez con botón "Entendido". Null si no hay nada que mostrar.
+  final String? whatsNewNotes;
+  final String? whatsNewVersionName;
+
   UpdateState copyWith({
     UpdateStatus? status,
     UpdateInfo? info,
@@ -136,6 +227,9 @@ class UpdateState {
     double? progress,
     String? error,
     bool? isForced,
+    String? whatsNewNotes,
+    String? whatsNewVersionName,
+    bool clearWhatsNew = false,
   }) => UpdateState(
     status: status ?? this.status,
     info: info ?? this.info,
@@ -144,6 +238,12 @@ class UpdateState {
     progress: progress ?? this.progress,
     error: error,
     isForced: isForced ?? this.isForced,
+    whatsNewNotes: clearWhatsNew
+        ? null
+        : whatsNewNotes ?? this.whatsNewNotes,
+    whatsNewVersionName: clearWhatsNew
+        ? null
+        : whatsNewVersionName ?? this.whatsNewVersionName,
   );
 }
 
@@ -152,12 +252,9 @@ class UpdateController extends Notifier<UpdateState> {
       'https://raw.githubusercontent.com/jannyfuentes60-netizen/'
       'PocoyiTUBE-Music/flutter-2.0/update.json';
 
-  static const String _kLastCheckMs = 'update_last_check_ms';
   static const String _kLastInfo = 'update_last_info_json';
   static const String _kDismissedVersion = 'update_dismissed_version_code';
-
-  static const Duration _checkInterval = Duration(hours: 24);
-  static const String _apkFileName = 'pocoyitube-update.apk';
+  static const String _kLastSeenVersion = 'update_last_seen_version_code';
 
   late final Dio _dio = Dio(
     BaseOptions(
@@ -168,15 +265,82 @@ class UpdateController extends Notifier<UpdateState> {
     ),
   );
 
-  AppStrings get _strings {
+  String get _languageCode {
     final selected = ref.read(appLanguageProvider);
-    final code = switch (selected) {
+    return switch (selected) {
       AppLanguage.spanish => 'es',
       AppLanguage.english => 'en',
       AppLanguage.system =>
         PlatformDispatcher.instance.locale.languageCode == 'en' ? 'en' : 'es',
     };
-    return AppStrings(code);
+  }
+
+  AppStrings get _strings => AppStrings(_languageCode);
+
+  /// Novedades tras actualizar: si la instalada es más nueva que la
+  /// última vista, se muestran una vez. Instalación nueva (sin
+  /// configuración inicial completada) no muestra novedades: marca
+  /// la versión como vista en silencio.
+  Future<void> _checkWhatsNew(
+    SharedPreferences prefs, {
+    required int installedBase,
+    required String installedVersionName,
+  }) async {
+    final lastSeen = prefs.getInt(_kLastSeenVersion) ?? 0;
+    if (lastSeen >= installedBase) return;
+    final setupDone =
+        prefs.getBool(InitialSetupNotifier.preferenceKey) ?? false;
+    if (setupDone) {
+      // Ya corre la versión nueva: el APK de la actualización se
+      // borra justo ahora, en este primer arranque.
+      await _deleteDownloadedUpdateApk();
+    }
+    if (lastSeen == 0 && !setupDone) {
+      await prefs.setInt(_kLastSeenVersion, installedBase);
+      return;
+    }
+    final notes = whatsNewNotes(installedBase, _languageCode);
+    if (notes == null) {
+      await prefs.setInt(_kLastSeenVersion, installedBase);
+      return;
+    }
+    state = state.copyWith(
+      whatsNewNotes: notes,
+      whatsNewVersionName: installedVersionName,
+    );
+  }
+
+  /// Prevención: tras actualizar con éxito, el APK descargado se
+  /// borra en el primer arranque de la versión nueva para que no
+  /// ocupe espacio ni se reinstale por error. Se limpia la ruta
+  /// del host y la vieja de systemTemp (actualizaciones anteriores
+  /// a la 1.0 descargaban ahí).
+  Future<void> _deleteDownloadedUpdateApk() async {
+    final host = ref.read(hostChannelProvider);
+    final paths = <String?>[
+      await host.updateApkPath(),
+      '${Directory.systemTemp.path}/pocoyitube-update.apk',
+    ];
+    for (final path in paths) {
+      if (path == null) continue;
+      try {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      } catch (_) {
+        // Si no se puede borrar ahora, se reintenta al siguiente
+        // arranque: nunca bloquea la entrada a la app.
+      }
+    }
+  }
+
+  /// Botón "Entendido" de las novedades: no vuelven a salir.
+  Future<void> acknowledgeWhatsNew() async {
+    final installed = state.installedVersionCode;
+    if (installed != null) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_kLastSeenVersion, installed);
+    }
+    state = state.copyWith(clearWhatsNew: true);
   }
 
   @override
@@ -190,7 +354,14 @@ class UpdateController extends Notifier<UpdateState> {
   Future<void> _loadCached() async {
     final prefs = await SharedPreferences.getInstance();
     final packageInfo = await PackageInfo.fromPlatform();
-    final installed = int.tryParse(packageInfo.buildNumber) ?? 0;
+    final installed = baseVersionCode(
+      int.tryParse(packageInfo.buildNumber) ?? 0,
+    );
+    await _checkWhatsNew(
+      prefs,
+      installedBase: installed,
+      installedVersionName: packageInfo.version,
+    );
     final raw = prefs.getString(_kLastInfo);
     if (raw == null) {
       state = state.copyWith(
@@ -200,6 +371,13 @@ class UpdateController extends Notifier<UpdateState> {
       return;
     }
     final info = UpdateInfo.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    if (!info.isOfficial) {
+      state = state.copyWith(
+        installedVersionName: packageInfo.version,
+        installedVersionCode: installed,
+      );
+      return;
+    }
     _apply(
       info,
       installed: installed,
@@ -209,21 +387,15 @@ class UpdateController extends Notifier<UpdateState> {
     );
   }
 
-  /// Revisa si hay actualización. `manual: true` (botón de Ajustes)
-  /// ignora el intervalo de 24 h y la versión pospuesta con "Más tarde".
+  /// Revisa si hay actualización. 1.0: cada vez que entras, sin
+  /// tope diario. `manual: true` (botón de Ajustes) además ignora
+  /// la versión pospuesta con "Ahora no".
   Future<void> checkUpdate({bool manual = false}) async {
     if (state.status == UpdateStatus.checking ||
         state.status == UpdateStatus.downloading) {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final lastCheck = prefs.getInt(_kLastCheckMs) ?? 0;
-    if (!manual && now - lastCheck < _checkInterval.inMilliseconds) {
-      // Revisado hoy: re-evalúa lo guardado, sin red.
-      await _loadCached();
-      return;
-    }
     state = state.copyWith(status: UpdateStatus.checking);
     try {
       // Fase 4.0: raw.githubusercontent sirve el JSON con
@@ -249,10 +421,25 @@ class UpdateController extends Notifier<UpdateState> {
       if (info.versionCode <= 0 || info.apkUrl.isEmpty) {
         throw const FormatException('update.json inválido');
       }
-      await prefs.setInt(_kLastCheckMs, now);
+      if (!info.isOfficial) {
+        // Solo releases oficiales por el actualizador: una versión
+        // de prueba jamás se ofrece al público.
+        state = state.copyWith(
+          status: manual ? UpdateStatus.upToDate : UpdateStatus.idle,
+          isForced: false,
+        );
+        return;
+      }
       await prefs.setString(_kLastInfo, jsonEncode(info.toJson()));
       final packageInfo = await PackageInfo.fromPlatform();
-      final installed = int.tryParse(packageInfo.buildNumber) ?? 0;
+      final installed = baseVersionCode(
+        int.tryParse(packageInfo.buildNumber) ?? 0,
+      );
+      await _checkWhatsNew(
+        prefs,
+        installedBase: installed,
+        installedVersionName: packageInfo.version,
+      );
       await _evaluate(
         info,
         installed: installed,
@@ -314,9 +501,10 @@ class UpdateController extends Notifier<UpdateState> {
       );
       return;
     }
-    // Hay versión nueva: ANTES de avisar, el APK tiene que existir
-    // (CI puede tardar minutos en publicarlo tras el push).
-    final apkReady = await _apkAvailable(info.apkUrl);
+    // Hay versión nueva: ANTES de avisar, el APK de ESTE equipo
+    // tiene que existir (CI puede tardar minutos en publicarlo).
+    final abis = await ref.read(hostChannelProvider).deviceAbis();
+    final apkReady = await _apkAvailable(info.apkUrlFor(abis));
     if (apkReady == null) {
       // Error de red en el HEAD, no "aún no está lista": no se inventa
       // el motivo (fase 4.0).
@@ -355,43 +543,25 @@ class UpdateController extends Notifier<UpdateState> {
     required int dismissedVersion,
     required bool manual,
   }) {
-    if (info.versionCode <= installed) {
-      state = state.copyWith(
-        status: UpdateStatus.idle,
-        info: info,
-        installedVersionName: installedVersionName,
-        installedVersionCode: installed,
-        isForced: false,
-      );
-      return;
-    }
-    if (installed < info.minVersionCode) {
-      state = state.copyWith(
-        status: UpdateStatus.forced,
-        info: info,
-        installedVersionName: installedVersionName,
-        installedVersionCode: installed,
-        isForced: true,
-      );
-      return;
-    }
-    if (!manual && dismissedVersion >= info.versionCode) {
-      // Pospuesta con "Más tarde": no insistir hasta la próxima revisión.
-      state = state.copyWith(
-        status: UpdateStatus.idle,
-        info: info,
-        installedVersionName: installedVersionName,
-        installedVersionCode: installed,
-        isForced: false,
-      );
-      return;
-    }
+    final decision = decideUpdate(
+      installedBase: installed,
+      latestBase: info.versionCode,
+      minBase: info.minVersionCode,
+      dismissedBase: dismissedVersion,
+      manual: manual,
+    );
     state = state.copyWith(
-      status: UpdateStatus.optional,
+      status: switch (decision) {
+        UpdateDecision.upToDate =>
+          manual ? UpdateStatus.upToDate : UpdateStatus.idle,
+        UpdateDecision.forced => UpdateStatus.forced,
+        UpdateDecision.optional => UpdateStatus.optional,
+        UpdateDecision.dismissed => UpdateStatus.idle,
+      },
       info: info,
       installedVersionName: installedVersionName,
       installedVersionCode: installed,
-      isForced: false,
+      isForced: decision == UpdateDecision.forced,
     );
   }
 
@@ -413,8 +583,9 @@ class UpdateController extends Notifier<UpdateState> {
     }
   }
 
-  /// "Más tarde": no volver a avisar de esta versión hasta la próxima
-  /// revisión (manual o al día siguiente).
+  /// "Ahora no": pospone ESTA actualización. Si sale una segunda
+  /// sin haber actualizado, la siguiente entrada es forzada
+  /// (decideUpdate).
   Future<void> dismissOptional() async {
     final versionCode = state.info?.versionCode;
     if (versionCode != null) {
@@ -437,13 +608,21 @@ class UpdateController extends Notifier<UpdateState> {
       return;
     }
     state = state.copyWith(status: UpdateStatus.downloading, progress: 0);
-    // Directory.systemTemp en Android es el caché de la app, que es justo
-    // lo que sirve el FileProvider ya declarado (cache-path en
-    // file_paths.xml). Nada de /sdcard ni del navegador.
-    final file = File('${Directory.systemTemp.path}/$_apkFileName');
+    // 1.0: el APK de la arquitectura de este equipo, descargado a la
+    // ruta del caché interno que da el host (cacheDir real, el que
+    // sirve el FileProvider). Directory.systemTemp no garantiza ese
+    // directorio en todos los equipos: de ahí parte del "no se pudo
+    // abrir el instalador".
+    final abis = await host.deviceAbis();
+    final apkUrl = info.apkUrlFor(abis);
+    final hostPath = await host.updateApkPath();
+    final file = File(
+      hostPath ?? '${Directory.systemTemp.path}/pocoyitube-update.apk',
+    );
     try {
+      await file.parent.create(recursive: true);
       await _dio.download(
-        info.apkUrl,
+        apkUrl,
         file.path,
         options: Options(receiveTimeout: const Duration(minutes: 10)),
         onReceiveProgress: (received, total) {
@@ -457,10 +636,16 @@ class UpdateController extends Notifier<UpdateState> {
         deleteOnError: true,
       );
       final launched = await host.installApk(file.path);
-      if (!launched) {
+      if (!launched.ok) {
+        // Motivo real del host (archivo incompleto, permiso, sin
+        // instalador…), nunca el genérico de antes.
+        final reason = launched.error ?? _strings.installerOpenFailed;
+        unawaited(
+          host.logLine('actualizador: instalador no abrió ($reason)'),
+        );
         state = state.copyWith(
           status: UpdateStatus.downloadFailed,
-          error: _strings.installerOpenFailed,
+          error: reason,
         );
       }
       // Si el instalador abrió, la app pasa a segundo plano; al volver,
