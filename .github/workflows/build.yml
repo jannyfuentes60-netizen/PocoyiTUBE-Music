@@ -1,24 +1,34 @@
 name: Build Flutter APK
 
-# CI de la versión Flutter de PocoyiTUBE Music.
-# Compila el APK debug Y el release, firmados con el keystore fijo
-# (secreto KEYSTORE_BASE64). El release usa el signingConfig "debug"
-# (build.gradle.kts), que en CI apunta al keystore fijo restaurado
-# en ~/.android/debug.keystore, así que ambos APK llevan la misma
-# firma 72:6B:…:90:42.
-# En la rama flutter-2.0 publica ambos APK en el release
-# `flutter-2.0-debug` (link directo para probar en el A07); el release
-# `debug-latest` sigue guardado solo para main, para no pisar el APK
-# Kotlin. Cuando se fusione a main, el trigger vuelve a [ main ].
-# El release se añadió 2026-12-08 22:41 CST como experimento: el APK
-# debug no se instala en el A07 ("No se instaló la app", sin Play
-# Protect) aunque apksigner lo verifica como VÁLIDO e idéntico al
-# Kotlin que sí instala; el release (AOT, sin debuggable, R8) es la
-# otra variable que queda del lado del APK.
+# PocoyiTUBE Music — flujo 1.0 pública oficial.
+#
+# Dos carriles, nunca mezclados:
+# 1. PRUEBA (push a flutter-2.0): compila y publica en el
+#    pre-release `prueba` (se recrea, borrando el anterior). NO
+#    toca update.json: el actualizador de la app solo trae
+#    releases oficiales, así que la prueba no le llega al público.
+# 2. OFICIAL (tag v*, p. ej. v1.0): compila, crea el release
+#    oficial (NO pre-release) con los APK por arquitectura y
+#    después borra los demás releases (el anterior y los viejos).
+#    update.json ya va commiteado apuntando a ese tag con
+#    channel: official; hasta que el release existe, el
+#    actualizador no ofrece nada (verifica el APK con HEAD).
+#
+# APK por arquitectura (--split-per-abi): Flutter suma 1000
+# (armeabi-v7a) / 2000 (arm64-v8a) / 4000 (x86_64) al versionCode
+# base de pubspec; el universal lleva el base pelón. La app
+# normaliza a base y baja el APK de su arquitectura.
+#
+# Nombres: pocoyitube_v<versión>.apk (universal),
+# pocoyitube_v<versión>-<arquitectura>.apk, y copias fijas
+# pocoyitube.apk / pocoyitube-<arquitectura>.apk para que la
+# página use /releases/latest/download/... sin cambiar links.
+# Firma fija 72:6B:…:90:42 (secreto KEYSTORE_BASE64).
 
 on:
   push:
     branches: [ flutter-2.0 ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
@@ -52,10 +62,8 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
 
       - name: Install Android SDK platform
-        # compileSdk del host: fase 2 lo subió a 37 (InnerTubeX 0.13.2).
-        # El paquete correcto es platforms;android-37.0 (no android-37).
         run: |
-          echo "y" | sdkmanager "platforms;android-37.0" || true
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" || true
 
       - name: pub get
         run: flutter pub get
@@ -63,87 +71,64 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
-      - name: Build debug APK
-        run: flutter build apk --debug
+      - name: Build release APKs por arquitectura
+        run: flutter build apk --release --split-per-abi
 
-      - name: Build release APK
+      - name: Build release APK universal
         run: flutter build apk --release
 
-      - name: Check APK
+      - name: Nombrar APKs pocoyitube_v<versión>
+        id: apks
         run: |
-          ls -lh build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/app-release.apk
-          sha256sum build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/app-release.apk
+          VERSION=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([0-9]+\.[0-9]+).*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/pocoyitube_v${VERSION}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/pocoyitube.apk"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-${abi}-release.apk" "dist/pocoyitube_v${VERSION}-${abi}.apk"
+            cp "build/app/outputs/flutter-apk/app-${abi}-release.apk" "dist/pocoyitube-${abi}.apk"
+          done
+          ls -lh dist/
+          sha256sum dist/*.apk | tee dist/SHA256SUMS.txt
 
-      # Artefacto descargable (fase 2): el APK debug se puede bajar
-      # desde la página del run y probar en el A07. NO es la
-      # publicación en el release debug-latest (eso sigue guardado
-      # solo para main, para no pisar el APK Kotlin).
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: PocoyiTUBE-Flutter-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: PocoyiTUBE-APKs
+          path: dist/
           retention-days: 30
 
-      - name: Upload release APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: PocoyiTUBE-Flutter-release
-          path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 30
-
-      # Nombre de los APK según la `version` de update.json: si hay
-      # versión, se copian como pocoyitube_music_v<version>.apk y
-      # pocoyitube_music_v<version>_debug.apk; si está vacía o falta,
-      # se conservan app-release.apk y app-debug.apk. Además, en cada
-      # ejecución se copia el release como pocoyitube_release.apk
-      # (nombre fijo, siempre la última versión) para enlazarlo
-      # desde la web, con independencia de la `version`.
-      - name: Rename APKs from update.json version
-        run: |
-          RELEASE_APK="build/app/outputs/flutter-apk/app-release.apk"
-          DEBUG_APK="build/app/outputs/flutter-apk/app-debug.apk"
-          VERSION="$(jq -r '.version // empty' update.json)"
-          if [ -n "$VERSION" ]; then
-            RELEASE_APK="build/app/outputs/flutter-apk/pocoyitube_music_v${VERSION}.apk"
-            DEBUG_APK="build/app/outputs/flutter-apk/pocoyitube_music_v${VERSION}_debug.apk"
-            cp build/app/outputs/flutter-apk/app-release.apk "$RELEASE_APK"
-            cp build/app/outputs/flutter-apk/app-debug.apk "$DEBUG_APK"
-          fi
-          # Copia de nombre fijo del release, en todas las ejecuciones
-          # (no depende de la `version` de update.json).
-          RELEASE_APK_LATEST="build/app/outputs/flutter-apk/pocoyitube_release.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "$RELEASE_APK_LATEST"
-          echo "RELEASE_APK=$RELEASE_APK" >> "$GITHUB_ENV"
-          echo "DEBUG_APK=$DEBUG_APK" >> "$GITHUB_ENV"
-          echo "RELEASE_APK_LATEST=$RELEASE_APK_LATEST" >> "$GITHUB_ENV"
-          ls -lh "$RELEASE_APK" "$DEBUG_APK" "$RELEASE_APK_LATEST"
-
-      - name: Publish to debug-latest release
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view debug-latest >/dev/null 2>&1 || \
-            gh release create debug-latest --prerelease --title "debug-latest" --notes "APK debug de la versión Flutter (2.0.0)."
-          gh release upload debug-latest build/app/outputs/flutter-apk/app-debug.apk --clobber
-
-      # Publicación en el release flutter-2.0-debug (solo en esta rama):
-      # el APK de 285 MB no se puede subir por el navegador ni por el
-      # chat, así que el propio CI lo sube al release y el link directo
-      # queda en .../releases/download/flutter-2.0-debug/app-debug.apk.
-      # También se sube el release (app-release.apk): el debug no se
-      # instala en el A07 aunque apksigner lo verifica válido, así que
-      # el release es la otra variable a probar. Además se sube
-      # pocoyitube_release.apk, copia de nombre fijo del release
-      # (siempre la última), para enlazarla desde la web.
-      - name: Publish to flutter-2.0-debug release
+      # Carril de PRUEBA: pre-release `prueba`, recreado en cada
+      # push (el anterior se borra). No es oficial y el
+      # actualizador no lo ofrece.
+      - name: Publish test prerelease
         if: github.ref == 'refs/heads/flutter-2.0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view flutter-2.0-debug >/dev/null 2>&1 || \
-            gh release create flutter-2.0-debug --prerelease --title "PocoyiTUBE Music Release" --notes "APK debug de la versión Flutter fase 2 (home Mornye + motor nativo)."
-          gh release upload flutter-2.0-debug "${RELEASE_APK:-build/app/outputs/flutter-apk/app-release.apk}" --clobber
-          gh release upload flutter-2.0-debug "${RELEASE_APK_LATEST:-build/app/outputs/flutter-apk/pocoyitube_release.apk}" --clobber
-          gh release upload flutter-2.0-debug "${DEBUG_APK:-build/app/outputs/flutter-apk/app-debug.apk}" --clobber
+          gh release delete prueba --yes --cleanup-tag || true
+          gh release create prueba dist/*.apk dist/SHA256SUMS.txt \
+            --prerelease \
+            --title "PocoyiTUBE Music ${{ steps.apks.outputs.version }} (prueba)" \
+            --notes "Versión de prueba antes de publicar la oficial. No llega por el actualizador."
+
+      # Carril OFICIAL: tag v<versión>. Release oficial, no
+      # pre-release. Al terminar, borra los demás releases
+      # (anterior, prueba y los viejos flutter-2.0-debug /
+      # debug-latest), dejando solo el oficial vigente.
+      - name: Publish official release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" dist/*.apk dist/SHA256SUMS.txt \
+            --title "PocoyiTUBE Music ${{ steps.apks.outputs.version }}" \
+            --notes "Versión oficial de PocoyiTUBE Music. Descarga el APK de tu arquitectura o el universal (pocoyitube_v${{ steps.apks.outputs.version }}.apk)."
+          for old in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
+            if [ "$old" != "$TAG" ]; then
+              echo "Borrando release anterior: $old"
+              gh release delete "$old" --yes --cleanup-tag || true
+            fi
+          done
