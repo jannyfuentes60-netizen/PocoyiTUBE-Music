@@ -20,22 +20,29 @@ import 'core/settings/app_settings.dart';
 /// `_resolveRuntimeProfile`, commit a5ee06b): el vidrio se configura
 /// por gama del dispositivo, no igual para todos:
 ///   - RAM >= ~6 GB (high): vidrio líquido premium, caché de imágenes
-///     320 / 80 MB.
-///   - RAM estándar (standard): SIN lente líquida ni blur de fondo por
-///     defecto (nivel frosted: un blur simple compartido), caché
-///     240 / 60 MB. Es el caso del Galaxy A07 de 4 GB: Mornye ahí no
-///     usa la lente premium, y por eso se siente fluido.
-///   - RAM <= ~2.5 GB (low): superficies planas, caché 120 / 24 MB.
+///     256 / 64 MB.
+///   - RAM estándar (standard): nivel frosted (blur simple compartido
+///     + lente Mornye al interactuar, 5.7), caché 160 / 32 MB. Es el
+///     caso del Galaxy A07 de 4 GB.
+///   - RAM <= ~3.2 GB (low, "cualquier papa", 5.8): el MISMO liquid
+///     glass frosted de Mornye —antes arrancaba en OFF y la gama baja
+///     perdía el vidrio—, con caché chico 80 / 16 MB para no competir
+///     por RAM con el resto de la app. El usuario puede apagarlo en
+///     Ajustes si su equipo no da; el default ya no se lo quita.
 /// El usuario puede forzar FULL/FROST/OFF en Ajustes; esto solo fija
 /// el arranque. Sin tope de fps: vsync manda (90/120/144 Hz).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final tier = await _resolveTier();
+  // 5.8 arranque: nivel por RAM y preferencias se leen EN PARALELO
+  // (antes dos esperas en serie antes del primer frame).
+  final tierFuture = _resolveTier();
+  final prefsFuture = SharedPreferences.getInstance();
+  final tier = await tierFuture;
   // 5.4: idioma, bandera de configuración inicial, vidrio elegido y
   // formato/calidad por defecto se precargan para que el primer
   // frame ya salga como el usuario lo dejó (sin parpadeo de idioma
   // ni de onboarding en quien ya lo completó).
-  final prefs = await SharedPreferences.getInstance();
+  final prefs = await prefsFuture;
   final language = AppLanguage.fromName(
     prefs.getString(AppLanguageNotifier.preferenceKey),
   );
@@ -88,8 +95,8 @@ Future<void> main() async {
   );
 }
 
-class _Tier {
-  const _Tier({
+class RuntimeTier {
+  const RuntimeTier({
     required this.lowEnd,
     required this.enableBackdropBlur,
     required this.initialGlassMode,
@@ -103,41 +110,50 @@ class _Tier {
   final int imageCacheMaximumSize;
   final int imageCacheMaximumSizeBytes;
 
-  static const low = _Tier(
+  static const low = RuntimeTier(
     lowEnd: true,
     enableBackdropBlur: false,
-    initialGlassMode: GlassMode.off,
-    imageCacheMaximumSize: 120,
-    imageCacheMaximumSizeBytes: 24 << 20,
+    // 5.8: frost, no off — liquid glass también en gama baja.
+    initialGlassMode: GlassMode.frost,
+    imageCacheMaximumSize: 80,
+    imageCacheMaximumSizeBytes: 16 << 20,
   );
-  static const standard = _Tier(
+  static const standard = RuntimeTier(
     lowEnd: false,
     enableBackdropBlur: false,
     initialGlassMode: GlassMode.frost,
-    imageCacheMaximumSize: 240,
-    imageCacheMaximumSizeBytes: 60 << 20,
+    imageCacheMaximumSize: 160,
+    imageCacheMaximumSizeBytes: 32 << 20,
   );
-  static const high = _Tier(
+  static const high = RuntimeTier(
     lowEnd: false,
     enableBackdropBlur: true,
     initialGlassMode: GlassMode.full,
-    imageCacheMaximumSize: 320,
-    imageCacheMaximumSizeBytes: 80 << 20,
+    imageCacheMaximumSize: 256,
+    imageCacheMaximumSizeBytes: 64 << 20,
   );
+
+  /// Nivel por RAM total (5.8). Puro y testeable: <=3.2 GB gama baja
+  /// (con vidrio frosted), >=6 GB alta, en medio estándar. Sin dato
+  /// (0) estándar, el default seguro.
+  @visibleForTesting
+  static RuntimeTier forRamMb(int totalMb) {
+    if (totalMb <= 0) return standard;
+    if (totalMb <= 3200) return low;
+    if (totalMb >= 6000) return high;
+    return standard;
+  }
 }
 
 /// RAM total desde /proc/meminfo (sin plugin nuevo). Si no se puede
 /// leer, estándar (el default seguro de Mornye).
-Future<_Tier> _resolveTier() async {
+Future<RuntimeTier> _resolveTier() async {
   try {
     final meminfo = await File('/proc/meminfo').readAsString();
     final match = RegExp(r'MemTotal:\s+(\d+)\s+kB').firstMatch(meminfo);
     final totalMb = (int.tryParse(match?.group(1) ?? '') ?? 0) ~/ 1024;
-    if (totalMb <= 0) return _Tier.standard;
-    if (totalMb <= 2500) return _Tier.low;
-    if (totalMb >= 6000) return _Tier.high;
-    return _Tier.standard;
+    return RuntimeTier.forRamMb(totalMb);
   } catch (_) {
-    return _Tier.standard;
+    return RuntimeTier.standard;
   }
 }

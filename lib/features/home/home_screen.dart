@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
+import '../../core/providers/runtime_profile_provider.dart';
 import '../../core/theme/mornye_motion.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/bottom_clearance.dart';
@@ -149,7 +150,12 @@ class HomeScreen extends ConsumerWidget {
     // cancela el pre-buffer anterior en el host.
     ref.listen(homeSectionsProvider, (previous, next) {
       next.whenData((sections) {
-        final first = firstVisibleSongs(sections);
+        var first = firstVisibleSongs(sections);
+        // 5.8 papa: en gama baja pre-buffer solo la primera visible
+        // (red/CPU/batería); el tap sigue resolviendo al momento.
+        if (ref.read(lowEndDeviceProvider) && first.length > 1) {
+          first = first.sublist(0, 1);
+        }
         if (first.isNotEmpty) {
           unawaited(ref.read(hostChannelProvider).prebufferVisible(first));
         }
@@ -490,7 +496,18 @@ class _RecentlyAddedSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final downloadsAsync = ref.watch(downloadsProvider);
+    // 5.8 papa: solo reconstruir cuando cambia el conjunto de
+    // COMPLETADAS. Antes cada tick de progreso de una descarga
+    // reconstruía esta sección y remapeaba la lista entera.
+    ref.watch(
+      downloadsProvider.select(
+        (async) => (async.value ?? const <DownloadEntity>[])
+            .where((d) => d.status == 'COMPLETED')
+            .map((d) => '${d.id}:${d.title}:${d.thumbnailUrl}')
+            .join('|'),
+      ),
+    );
+    final downloadsAsync = ref.read(downloadsProvider);
     final recentlyAdded = (downloadsAsync.value ?? const <DownloadEntity>[])
         .where(
           (d) =>

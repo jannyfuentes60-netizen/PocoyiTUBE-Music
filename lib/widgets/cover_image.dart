@@ -118,7 +118,12 @@ class CoverImage extends StatelessWidget {
   /// Cubeta de decodificación: el siguiente tamaño estable >= [px].
   @visibleForTesting
   static int decodeBucket(int px) {
-    const buckets = <int>[96, 192, 320, 512, 768, 1080, 1440];
+    // 5.8 papa: cubetas más finas. Antes una fila de 52 dp a
+    // densidad 2 (104 px) decodificaba a 192: ~3.4x los píxeles
+    // necesarios en cada portada del scroll. Con 128 son ~1.5x.
+    // Solo se afina abajo: en el rango del morph del reproductor
+    // las cubetas siguen anchas para no recargar la imagen (5.5).
+    const buckets = <int>[96, 128, 192, 320, 512, 768, 1080, 1440];
     for (final bucket in buckets) {
       if (px <= bucket) return bucket;
     }

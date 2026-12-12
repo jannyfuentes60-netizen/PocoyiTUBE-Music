@@ -455,9 +455,13 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     _dip = AnimationController.unbounded(vsync: this)..value = 0;
     // Revisión de actualización al abrir (máximo 1 vez al día, la
     // throttle vive en el controlador).
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => ref.read(updateControllerProvider.notifier).checkUpdate(),
-    );
+    // 5.8 papa: la revisión de actualización espera 5 s para no
+    // competir por red/CPU con la carga de Inicio al abrir.
+    Future<void>.delayed(const Duration(seconds: 5), () {
+      if (mounted) {
+        ref.read(updateControllerProvider.notifier).checkUpdate();
+      }
+    });
     // Fase 4.0: importar las descargas de la versión Kotlin (una sola
     // vez, con bandera en DataStore) + abrir la hoja de descarga si
     // la app se abrió compartiendo un link de YouTube (arranque en

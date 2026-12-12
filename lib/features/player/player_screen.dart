@@ -245,7 +245,30 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   @override
   Widget build(BuildContext context) {
-    final player = ref.watch(playerStateProvider);
+    // 5.8 papa: NO observar el estado entero. El ticker nativo emite
+    // ~cada 250 ms con la posición y eso reconstruía TODO el
+    // reproductor (portada, header, letra, fondo) 4 veces por
+    // segundo. Aquí solo los campos que pinta el escenario; la
+    // posición la observan aparte el cluster inferior y la tira de
+    // letra, que son lo único que cambia por tick.
+    ref.watch(
+      playerStateProvider.select(
+        (s) => (
+          s.videoId,
+          s.title,
+          s.channel,
+          s.thumbnailUrl,
+          s.durationMs,
+          s.isPlaying,
+          s.explicit,
+          s.isVideo,
+          s.artistBrowseId,
+          s.albumBrowseId,
+          s.albumTitle,
+        ),
+      ),
+    );
+    final player = ref.read(playerStateProvider);
     final screenSize = MediaQuery.sizeOf(context);
     final isLandscape = screenSize.width > screenSize.height;
 
@@ -331,7 +354,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                 : double.infinity,
                           ),
                           child: ClipRect(
-                            child: _buildBottomCluster(player: player),
+                            child: Consumer(
+                                builder: (context, ref, _) =>
+                                    _buildBottomCluster(
+                                      player: ref.watch(playerStateProvider),
+                                    ),
+                              ),
                           ),
                         ),
                       ),
@@ -923,10 +951,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         if (lyrics != null)
           Opacity(
             opacity: (1.0 - p * 2.5).clamp(0.0, 1.0),
-            child: _LyricsStrip(
-              lyrics: lyrics,
-              positionMs: player.positionMs,
-              onTap: () => _goToPage(PlayerPanel.lyrics),
+            child: Consumer(
+              builder: (context, ref, _) => _LyricsStrip(
+                lyrics: lyrics,
+                positionMs: ref.watch(
+                  playerStateProvider.select((s) => s.positionMs),
+                ),
+                onTap: () => _goToPage(PlayerPanel.lyrics),
+              ),
             ),
           ),
       ],
