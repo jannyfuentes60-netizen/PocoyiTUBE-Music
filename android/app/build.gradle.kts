@@ -35,11 +35,16 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // Mismo filtro de ABIs que la versión Kotlin (las .so de
-        // yt-dlp/ffmpeg vienen para las 4).
-        ndk {
-            abiFilters.addAll(setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64"))
-        }
+        // SIN ndk.abiFilters propios (1.0, CI #168): con
+        // --split-per-abi, AGP rechaza que convivan abiFilters y
+        // splits ("Conflicting configuration"). No hacen falta:
+        // el plugin de Flutter 3.47.9 ya configura las ABIs solo
+        // (FlutterPlugin.configureAbis): sin split pone abiFilters
+        // [armeabi-v7a, arm64-v8a, x86_64] para el universal, y
+        // con split genera un APK por cada una de esas tres.
+        // x86 (32 bits) ya no existe en Flutter, así que las .so
+        // x86 de yt-dlp/ffmpeg quedan fuera del universal, como
+        // debe ser: sin motor Flutter x86 la app no abriría ahí.
     }
 
     packaging {
