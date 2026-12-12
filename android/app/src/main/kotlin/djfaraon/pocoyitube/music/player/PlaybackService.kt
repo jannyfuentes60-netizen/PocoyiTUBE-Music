@@ -35,6 +35,7 @@ import djfaraon.pocoyitube.music.util.AppLog
 class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
+    private var playerManager: PlayerManager? = null
 
     override fun onCreate() {
         // (v1.12.0) Cierre limpio por falta de RAM: si el sistema
@@ -77,14 +78,14 @@ class PlaybackService : MediaSessionService() {
         // del sistema la ven en cuanto hay algo sonando. Tocar la
         // notificación abre la app.
         val playerManager = (application as LiquidDropApp).container.playerManager
-        val player = playerManager.player
+        this.playerManager = playerManager
         val sessionActivity = PendingIntent.getActivity(
             this,
             0,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE
         )
-        mediaSession = MediaSession.Builder(this, ExternalControlsPlayer(playerManager))
+        mediaSession = MediaSession.Builder(this, ExternalControlsPlayer(this, playerManager))
             .setSessionActivity(sessionActivity)
             .setCallback(PocoyiSessionCallback(playerManager))
             .build()
@@ -117,7 +118,49 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         mediaSession
 
+    // 1.0.1: pausar con audífonos/bocina NO debe cerrar la app.
+    // Media3 1.5.1 baja el servicio de primer plano en cuanto
+    // playWhenReady pasa a false (MediaNotificationManager.
+    // shouldRunInForeground exige playWhenReady) y el
+    // onTaskRemoved por defecto hace stopSelf() si no hay
+    // reproducción en curso: pausado + tarea fuera = servicio
+    // muerto, sesión liberada y proceso a caché, que One UI mata
+    // enseguida. Resultado para el usuario: pausar con los
+    // audífonos cerraba la app y el mismo botón ya no reanudaba.
+    // Con una rola cargada, la pausa solo pausa: el servicio se
+    // queda en primer plano con su notificación de medios y la
+    // sesión viva para reanudar con el mismo botón. Sin rola
+    // cargada sí se apaga, como antes.
+    override fun onUpdateNotification(
+        session: MediaSession,
+        startInForegroundRequired: Boolean
+    ) {
+        val hasCurrent = playerManager?.state?.value?.current != null
+        super.onUpdateNotification(
+            session,
+            startInForegroundRequired || hasCurrent
+        )
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val hasCurrent = playerManager?.state?.value?.current != null
+        AppLog.logAction(
+            this,
+            "PlaybackService onTaskRemoved (rola cargada=$hasCurrent)"
+        )
+        if (!hasCurrent) {
+            super.onTaskRemoved(rootIntent)
+            return
+        }
+        // Sin super: el de Media3 haría stopSelf() al estar
+        // pausado. Se reafirma primer plano (si no, el sistema
+        // puede tumbar un servicio en segundo plano sin tarea) y
+        // la sesión queda viva para el botón de los audífonos.
+        runCatching { startForeground(NOTIFICATION_ID, buildNotification()) }
+    }
+
     override fun onDestroy() {
+        AppLog.logAction(this, "PlaybackService onDestroy")
         mediaSession?.release()
         mediaSession = null
         super.onDestroy()
@@ -233,15 +276,30 @@ private class PocoyiSessionCallback(
  */
 @OptIn(UnstableApi::class)
 private class ExternalControlsPlayer(
+    private val context: Context,
     private val playerManager: PlayerManager,
 ) : ForwardingPlayer(playerManager.player) {
 
+    // 1.0.1: ningún comando externo puede tumbar la app. Si algo
+    // falla al pausar/reanudar en segundo plano, queda en el
+    // registro y la app sigue viva; antes una excepción aquí
+    // llegaba al handler global y el proceso se cerraba.
     override fun play() {
-        if (playerManager.isCasting) playerManager.playExternal() else super.play()
+        AppLog.logAction(context, "externo: play (cast=${playerManager.isCasting})")
+        runCatching {
+            if (playerManager.isCasting) playerManager.playExternal() else super.play()
+        }.onFailure {
+            AppLog.logAction(context, "externo: play FALLO ${it.message}")
+        }
     }
 
     override fun pause() {
-        if (playerManager.isCasting) playerManager.pauseExternal() else super.pause()
+        AppLog.logAction(context, "externo: pause (cast=${playerManager.isCasting})")
+        runCatching {
+            if (playerManager.isCasting) playerManager.pauseExternal() else super.pause()
+        }.onFailure {
+            AppLog.logAction(context, "externo: pause FALLO ${it.message}")
+        }
     }
 
     override fun setPlayWhenReady(playWhenReady: Boolean) {
@@ -308,6 +366,13 @@ private class ExternalControlsPlayer(
     }
 
     override fun stop() {
-        if (playerManager.isCasting) playerManager.pauseExternal() else super.stop()
+        // 1.0.1: un STOP externo (algunos audífonos/bocinas lo
+        // mandan al pausar) NO para el reproductor: super.stop()
+        // dejaba ExoPlayer en STATE_IDLE, Media3 retiraba la
+        // notificación y bajaba el servicio, y la app se cerraba
+        // sin poder reanudar. Stop externo = pausa, con la rola,
+        // la posición y la cola intactas.
+        AppLog.logAction(context, "externo: stop -> pausa")
+        pause()
     }
 }

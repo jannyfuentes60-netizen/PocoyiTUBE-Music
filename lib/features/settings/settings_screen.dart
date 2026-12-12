@@ -274,8 +274,9 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
     final completedCount = downloads
         .where((d) => d.status == 'COMPLETED')
         .length;
-    // Respuesta de la revisión manual: al día o error (la hoja de
-    // actualización la muestra el shell cuando hay versión nueva).
+    // La revisión es solo al entrar a la app (1.0.1): aquí no se
+    // busca nada a mano; la hoja de actualización la muestra el
+    // shell cuando hay versión nueva.
     ref.listen(updateControllerProvider, (previous, next) {
       if (next.status == UpdateStatus.upToDate) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -725,10 +726,14 @@ class _UpdatesSettingsPage extends ConsumerWidget {
       children: <Widget>[
         SettingsGroupCard(
           children: <Widget>[
+            // 1.0.1: sin botón de buscar. Solo se busca al entrar
+            // a la aplicación; esta fila solo informa la versión
+            // instalada (y si la revisión de entrada sigue en
+            // curso, el spinner).
             SettingsRow(
               icon: CupertinoIcons.arrow_2_circlepath,
-              title: context.s.checkForUpdates,
-              subtitle: installedLabel,
+              title: context.s.updates,
+              subtitle: '$installedLabel\n${context.s.updatesOnlyOnEntry}',
               trailing: checking
                   ? const SizedBox(
                       width: 24,
@@ -736,11 +741,6 @@ class _UpdatesSettingsPage extends ConsumerWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : null,
-              onTap: checking
-                  ? null
-                  : () => ref
-                        .read(updateControllerProvider.notifier)
-                        .checkUpdate(manual: true),
             ),
           ],
         ),

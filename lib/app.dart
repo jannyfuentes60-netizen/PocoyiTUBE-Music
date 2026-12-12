@@ -489,8 +489,10 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
       (collapsed) => ref.read(chromeCollapsedProvider.notifier).set(collapsed),
     );
     _dip = AnimationController.unbounded(vsync: this)..value = 0;
-    // Revisión de actualización CADA vez que entras (1.0, sin tope
-    // diario), solo oficiales. Espera corta para no competir con
+    // Revisión de actualización SOLO al entrar a la aplicación
+    // (1.0.1): una vez en este arranque, solo oficiales. No se
+    // repite al reanudar ni al cambiar de sección, y Ajustes ya
+    // no tiene botón manual. Espera corta para no competir con
     // la carga de Inicio al abrir.
     Future<void>.delayed(const Duration(seconds: 2), () {
       if (mounted) {

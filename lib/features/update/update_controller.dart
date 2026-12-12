@@ -48,7 +48,9 @@ import 'whats_new.dart';
 /// - SOLO releases oficiales: update.json lleva `channel: "official"`
 ///   y solo se actualiza en la publicación oficial. Las versiones de
 ///   prueba (pre-release) NO llegan por el actualizador.
-/// - Revisa CADA vez que entras (sin el tope de 1 vez al día).
+/// - Revisa SOLO al entrar a la aplicación (1.0.1): una vez por
+///   arranque/entrada. No al reanudar, no al cambiar de sección,
+///   no con temporizadores y ya no hay botón manual en Ajustes.
 /// - "Ahora no" pospone UNA actualización; si sale una segunda y no
 ///   actualizaste, pantalla forzada sin forma de usar la app.
 /// - APK por arquitectura: con --split-per-abi Flutter suma 1000
@@ -238,9 +240,7 @@ class UpdateState {
     progress: progress ?? this.progress,
     error: error,
     isForced: isForced ?? this.isForced,
-    whatsNewNotes: clearWhatsNew
-        ? null
-        : whatsNewNotes ?? this.whatsNewNotes,
+    whatsNewNotes: clearWhatsNew ? null : whatsNewNotes ?? this.whatsNewNotes,
     whatsNewVersionName: clearWhatsNew
         ? null
         : whatsNewVersionName ?? this.whatsNewVersionName,
@@ -251,6 +251,11 @@ class UpdateController extends Notifier<UpdateState> {
   static const String updateJsonUrl =
       'https://raw.githubusercontent.com/jannyfuentes60-netizen/'
       'PocoyiTUBE-Music/flutter-2.0/update.json';
+
+  /// 1.0.1: la revisión automática corre una sola vez por
+  /// entrada a la app. Cualquier llamada posterior en la misma
+  /// sesión (reanudar, navegar, Ajustes) no vuelve a buscar.
+  bool _entryCheckDone = false;
 
   static const String _kLastInfo = 'update_last_info_json';
   static const String _kDismissedVersion = 'update_dismissed_version_code';
@@ -387,10 +392,13 @@ class UpdateController extends Notifier<UpdateState> {
     );
   }
 
-  /// Revisa si hay actualización. 1.0: cada vez que entras, sin
-  /// tope diario. `manual: true` (botón de Ajustes) además ignora
-  /// la versión pospuesta con "Ahora no".
+  /// Revisa si hay actualización SOLO al entrar a la aplicación
+  /// (1.0.1): la primera llamada de la sesión busca; las demás
+  /// no hacen nada. Ya no hay botón manual en Ajustes, así que
+  /// `manual` queda solo para la regla de decisión interna.
   Future<void> checkUpdate({bool manual = false}) async {
+    if (_entryCheckDone) return;
+    _entryCheckDone = true;
     if (state.status == UpdateStatus.checking ||
         state.status == UpdateStatus.downloading) {
       return;
@@ -640,9 +648,7 @@ class UpdateController extends Notifier<UpdateState> {
         // Motivo real del host (archivo incompleto, permiso, sin
         // instalador…), nunca el genérico de antes.
         final reason = launched.error ?? _strings.installerOpenFailed;
-        unawaited(
-          host.logLine('actualizador: instalador no abrió ($reason)'),
-        );
+        unawaited(host.logLine('actualizador: instalador no abrió ($reason)'));
         state = state.copyWith(
           status: UpdateStatus.downloadFailed,
           error: reason,

@@ -63,6 +63,20 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
             'for any potato phone, without losing the glass.\n'
             '• Downloads with the best available lyrics embedded.',
       ),
+      33: (
+        es:
+            'PocoyiTUBE Music 1.0.1\n\n'
+            '• Pausar con los audífonos o la bocina ya no cierra '
+            'la app: solo pausa y reanudas con el mismo botón.\n'
+            '• Las actualizaciones se buscan solo al entrar a la '
+            'aplicación.',
+        en:
+            'PocoyiTUBE Music 1.0.1\n\n'
+            '• Pausing with your headphones or speaker no longer '
+            'closes the app: it just pauses, and the same button '
+            'resumes.\n'
+            '• Updates are checked only when you open the app.',
+      ),
     };
 
 /// Notas de novedades para [baseVersionCode] en [languageCode]

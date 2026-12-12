@@ -225,11 +225,62 @@ void main() {
       final service = File(
         'android/app/src/main/kotlin/djfaraon/pocoyitube/music/player/PlaybackService.kt',
       ).readAsStringSync();
-      expect(service, contains('ExternalControlsPlayer(playerManager)'));
+      expect(service, contains('ExternalControlsPlayer(this, playerManager)'));
       expect(service, contains('ForwardingPlayer(playerManager.player)'));
       expect(service, contains('playerManager.playExternal()'));
       expect(service, contains('playerManager.next()'));
       expect(service, contains('playerManager.previous()'));
+    });
+  });
+
+  group('1.0.1 pausa externa no cierra la app', () {
+    test('stop externo es pausa y comandos externos protegidos', () {
+      final service = File(
+        'android/app/src/main/kotlin/djfaraon/pocoyitube/music/player/PlaybackService.kt',
+      ).readAsStringSync();
+      expect(service, contains('externo: stop -> pausa'));
+      expect(service, isNot(contains('else super.stop()')));
+      expect(service, contains('externo: pause'));
+      expect(service, contains('runCatching'));
+    });
+
+    test('pausado con rola cargada el servicio sigue vivo', () {
+      final service = File(
+        'android/app/src/main/kotlin/djfaraon/pocoyitube/music/player/PlaybackService.kt',
+      ).readAsStringSync();
+      expect(service, contains('override fun onTaskRemoved'));
+      expect(service, contains('override fun onUpdateNotification'));
+      expect(
+        service,
+        contains('startInForegroundRequired || hasCurrent'),
+      );
+    });
+  });
+
+  group('1.0.1 actualizador solo al entrar', () {
+    test('una sola búsqueda por entrada y sin botón manual', () {
+      final controller = File(
+        'lib/features/update/update_controller.dart',
+      ).readAsStringSync();
+      expect(controller, contains('_entryCheckDone'));
+      expect(controller, contains('if (_entryCheckDone) return;'));
+      final settings = File(
+        'lib/features/settings/settings_screen.dart',
+      ).readAsStringSync();
+      expect(settings, isNot(contains('checkUpdate(manual: true)')));
+      expect(settings, contains('updatesOnlyOnEntry'));
+    });
+
+    test('versión 1.0.1 base 33 en pubspec, update.json y novedades', () {
+      expect(
+        File('pubspec.yaml').readAsStringSync(),
+        contains('version: 1.0.1+33'),
+      );
+      final update = File('update.json').readAsStringSync();
+      expect(update, contains('"versionCode": 33'));
+      expect(update, contains('pocoyitube_v1.0.1.apk'));
+      expect(whatsNewNotes(33, 'es'), contains('1.0.1'));
+      expect(whatsNewNotes(33, 'en'), contains('headphones'));
     });
   });
 }

@@ -297,8 +297,14 @@ class AppStrings {
   String get logsSubtitle =>
       _t('Registros de la app para depurar', 'App logs for troubleshooting');
   String get updates => _t('Actualizaciones', 'Updates');
-  String get updatesSubtitle =>
-      _t('Buscar una versión nueva', 'Check for a new version');
+  String get updatesSubtitle => _t(
+    'Se busca solo al entrar a la app',
+    'Checked only when you open the app',
+  );
+  String get updatesOnlyOnEntry => _t(
+    'Las actualizaciones se buscan solo al entrar a la aplicación.',
+    'Updates are checked only when you open the app.',
+  );
   String get about => _t('Acerca de', 'About');
   String versionLabel(String version) =>
       _t('Versión $version', 'Version $version');
