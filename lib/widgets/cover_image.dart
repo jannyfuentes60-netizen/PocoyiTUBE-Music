@@ -70,50 +70,74 @@ class CoverImage extends StatelessWidget {
   final double iconSize;
   final BoxFit fit;
 
-  /// La URL que de verdad se carga (portada del proveedor, fallback de
-  /// YouTube, o null si no hay nada que mostrar). 4.2: las miniaturas
-  /// de YouTube se piden en su mayor resolución (`maxresdefault`,
-  /// 1280x720) en vez de `hqdefault` (480x360): en el reproductor
-  /// completo la de 480 se veía borrosa. No todos los videos tienen
-  /// maxresdefault: si falla, `_fallbackUrl` baja a hqdefault.
-  String? get _resolvedUrl {
+  /// La URL que de verdad se carga, AL TAMAÑO MOSTRADO (5.9 fluidez
+  /// como Mornye). Antes toda portada de red se pedía gigante:
+  /// miniaturas de YouTube siempre `maxresdefault` (1280x720) y las
+  /// de YouTube Music a 1080, también para una fila de 52 dp. Cada
+  /// tarjeta del scroll bajaba y decodificaba una imagen enorme:
+  /// pop-in y tirones en el A07, justo lo que se ve en la
+  /// comparación con Mornye (que pide la miniatura a su tamaño).
+  /// Ahora la URL se ajusta a la cubeta de decodificación:
+  ///   - `i.ytimg.com`: cubeta <=320 `mqdefault` (320x180),
+  ///     <=512 `hqdefault` (480x360), mayor `maxresdefault`.
+  ///   - Google (`=w1080-h1080...` / `=s176...`): se reescribe el
+  ///     tamaño pedido a la cubeta, sin pasar del original.
+  /// El reproductor completo sigue pidiendo la grande (su cubeta
+  /// es grande), así que no se pierde nitidez donde sí se ve.
+  String? _resolvedUrlFor(int bucket) {
     final trimmed = url?.trim();
     if (trimmed != null && trimmed.isNotEmpty) {
-      return _upgradeYoutubeThumb(trimmed);
+      return sizedCoverUrl(trimmed, bucket);
     }
     final id = videoId?.trim();
     if (id != null && looksLikeYoutubeVideoId(id)) {
-      return 'https://i.ytimg.com/vi/$id/maxresdefault.jpg';
+      return 'https://i.ytimg.com/vi/$id/${_ytimgSize(bucket)}.jpg';
     }
     return null;
   }
 
-  /// La hqdefault de la misma miniatura, solo cuando la resuelta es
-  /// una maxresdefault de YouTube (el reintento si la grande no
-  /// existe). Null en cualquier otro caso: la del proveedor ya es de
-  /// buena calidad (YouTube Music la da a 1080, y el arte incrustado
-  /// se extrae a 1024).
-  String? get _fallbackUrl {
-    final resolved = _resolvedUrl;
-    if (resolved == null) return null;
+  static String _ytimgSize(int bucket) =>
+      bucket <= 320 ? 'mqdefault' : bucket <= 512 ? 'hqdefault' : 'maxresdefault';
+
+  /// Ajusta una URL de portada de red a la cubeta de tamaño
+  /// mostrado. URLs que no se reconocen se dejan como están.
+  static String sizedCoverUrl(String url, int bucket) {
+    final yt = _youtubeThumbPattern.firstMatch(url);
+    if (yt != null) return '${yt.group(1)}${_ytimgSize(bucket)}.jpg';
+    // Google: ...=w544-h544-l90-rj / ...=s176-c-k-c0x00ffffff-no-rj
+    final wh = _googleWhPattern.firstMatch(url);
+    if (wh != null) {
+      final original = int.parse(wh.group(2)!);
+      if (original <= bucket) return url;
+      return '${wh.group(1)}w$bucket-h$bucket${wh.group(4)}';
+    }
+    final s = _googleSPattern.firstMatch(url);
+    if (s != null) {
+      final original = int.parse(s.group(2)!);
+      if (original <= bucket) return url;
+      return '${s.group(1)}s$bucket${s.group(3)}';
+    }
+    return url;
+  }
+
+  /// Reintento si la pedida no existe: maxresdefault/mqdefault
+  /// bajan a hqdefault (existe siempre). Null en cualquier otro
+  /// caso.
+  static String? _fallbackFor(String resolved) {
     if (resolved.contains('/maxresdefault.jpg')) {
       return resolved.replaceFirst('/maxresdefault.jpg', '/hqdefault.jpg');
     }
+    if (resolved.contains('/mqdefault.jpg')) {
+      return resolved.replaceFirst('/mqdefault.jpg', '/hqdefault.jpg');
+    }
     return null;
-  }
-
-  /// Una miniatura de YouTube (`i.ytimg.com/vi/<id>/<tamaño>.jpg`) se
-  /// sube a maxresdefault (1280x720); cualquier otra URL se deja como
-  /// está (las de YouTube Music ya vienen a 1080).
-  static String _upgradeYoutubeThumb(String url) {
-    final match = _youtubeThumbPattern.firstMatch(url);
-    if (match == null) return url;
-    return '${match.group(1)}maxresdefault.jpg';
   }
 
   static final _youtubeThumbPattern = RegExp(
     r'^(https://i\.ytimg\.com/vi/[^/]+/)[a-z0-9]+\.jpg$',
   );
+  static final _googleWhPattern = RegExp(r'^(.*[=/-])w(\d+)-h(\d+)(.*)$');
+  static final _googleSPattern = RegExp(r'^(.*[=/-])s(\d+)([-/].*)?$');
 
   /// Cubeta de decodificación: el siguiente tamaño estable >= [px].
   @visibleForTesting
@@ -195,7 +219,7 @@ class CoverImage extends StatelessWidget {
     // durante todo el morph/vuelo.
     final longestSide = displayW > displayH ? displayW : displayH;
     final cacheWidth = decodeBucket((longestSide * dpr).ceil());
-    final resolved = _resolvedUrl;
+    final resolved = _resolvedUrlFor(cacheWidth);
     Widget child;
     if (resolved == null) {
       child = _placeholder(context);
@@ -217,7 +241,7 @@ class CoverImage extends StatelessWidget {
       // caería al ♪ aunque la hqdefault sí exista.
       child = _NetworkCoverImage(
         url: resolved,
-        fallbackUrl: _fallbackUrl,
+        fallbackUrl: _fallbackFor(resolved),
         width: width,
         height: height,
         fit: fit,

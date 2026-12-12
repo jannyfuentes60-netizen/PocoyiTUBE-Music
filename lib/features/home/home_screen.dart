@@ -862,6 +862,9 @@ class _TopPicksRow extends StatelessWidget {
       height: cardHeight,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
+        // 5.9: precargar tarjetas fuera de pantalla para que al
+        // deslizar ya estén construidas (sin pop-in ni tirón).
+        scrollCacheExtent: const ScrollCacheExtent.pixels(480),
         // El 20 simétrico incluye el padding de fin de lista: la última
         // tarjeta descansa con 20 a la derecha. El corte de la segunda
         // tarjeta en el borde es el vistazo intencional de Mornye
@@ -1031,6 +1034,7 @@ class _ShelfRow extends StatelessWidget {
       height: 120 + 52 * textScale,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(480),
         padding: const EdgeInsets.symmetric(horizontal: 20),
         itemCount: items.length,
         separatorBuilder: (context, _) => const SizedBox(width: 16),

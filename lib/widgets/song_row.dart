@@ -135,9 +135,19 @@ class SongMenuButton extends ConsumerWidget {
       },
     );
     if (!glass) return button;
+    // 5.9 fluidez como Mornye: el botón de cada tarjeta NO muestrea
+    // el fondo. Antes cada tarjeta de Inicio/Biblioteca/artista
+    // llevaba su propio BackdropFilter+lente: decenas de pasadas de
+    // blur repintándose por frame al deslizar, el costo dominante
+    // del scroll en el A07. Mornye gasta el blur en el cromo
+    // (barra, mini-reproductor, hojas), no en cada tile. Aquí se
+    // conserva el mismo tinte, borde y sombra del vidrio exacto,
+    // sin la pasada de blur sobre la portada (en 44 dp ni se nota);
+    // el liquid glass de la barra y demás cromo queda intacto.
     return MornyeGlass.navigation(
       radius: 22,
       blurEnabled: true,
+      samplesBackdrop: false,
       child: SizedBox.square(dimension: 44, child: button),
     );
   }

@@ -3,6 +3,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show Priority;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,7 +27,11 @@ import 'features/player/player_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/update/update_controller.dart';
 import 'features/update/update_ui.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+
+import 'widgets/cover_image.dart';
 import 'widgets/mornye_bottom_bar.dart';
+import 'widgets/mornye_chrome.dart';
 import 'widgets/mornye_sheet.dart';
 import 'widgets/section_fade_veil.dart';
 
@@ -446,6 +451,10 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
   /// Anti doble-apertura de la hoja de descarga por compartir.
   bool _shareSheetOpen = false;
 
+  /// 5.9: calentamiento del vidrio en reposo (ver [_warmUp]).
+  bool _warmingGlass = false;
+  bool _warmedUp = false;
+
   @override
   void initState() {
     super.initState();
@@ -471,12 +480,92 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
         .read(hostChannelProvider)
         .shareUrlStream
         .listen(_openShareSheet);
+    // 5.9: calentar en reposo, sin bloquear el primer frame ni la
+    // carga de Inicio. Tarea idle: corre cuando el hilo está libre.
+    WidgetsBinding.instance.scheduleTask(_warmUp, Priority.idle);
+  }
+
+  /// Primera entrada a otra sección sin trabón (5.9).
+  ///
+  /// Tras instalar una actualización, entrar por primera vez a
+  /// Biblioteca o Buscar se trababa: esa pestaña se construye hasta
+  /// que se pica (las ramas del shell son perezosas), sus datos se
+  /// pedían en ese momento, las portadas decodificaban en frío y
+  /// los shaders del vidrio/lente compilaban en primer uso, todo
+  /// en el mismo frame del cambio de sección. Las siguientes
+  /// entradas ya iban suaves porque la rama queda viva
+  /// (indexedStack).
+  ///
+  /// Arreglo: en reposo tras arrancar se precargan los datos de
+  /// Biblioteca/Buscar, se precachean las primeras portadas de
+  /// Biblioteca y se pinta una superficie de vidrio diminuta
+  /// escondida tras la barra unos frames para compilar los
+  /// shaders. Nada bloquea el primer frame: es tarea idle y el
+  /// vidrio de calentamiento se retira solo.
+  void _warmUp() {
+    if (!mounted || _warmedUp) return;
+    _warmedUp = true;
+    // Datos de las otras secciones, ya: al picarlas no hay espera
+    // ni spinner ni salto de layout.
+    ref.read(userLibraryProvider);
+    ref.read(recentSearchesProvider);
+    final sub = ref.listenManual(downloadsProvider, (previous, next) {
+      final items = next.value;
+      if (items == null) return;
+      // Primeras portadas de Biblioteca a caché de imagen, al
+      // tamaño de la cuadrícula (cubeta 320, 5.9).
+      var count = 0;
+      for (final item in items) {
+        if (count >= 12) break;
+        final url = item.thumbnailUrl?.trim();
+        if (item.status != 'COMPLETED' || url == null || url.isEmpty) {
+          continue;
+        }
+        if (!url.startsWith('http')) continue;
+        count++;
+        unawaited(
+          precacheImage(
+            CachedNetworkImageProvider(
+              CoverImage.sizedCoverUrl(url, 320),
+              maxWidth: 320,
+            ),
+            context,
+          ).catchError((_) {}),
+        );
+      }
+    }, fireImmediately: true);
+    // La suscripción solo calienta: se cierra tras el primer dato
+    // útil o a los pocos segundos, lo que pase primero. Sin Timer
+    // en tests: la tarea idle ni siquiera corre ahí.
+    Future<void>.delayed(const Duration(seconds: 8), sub.close);
+    // Shaders del vidrio: superficie diminuta tras la barra.
+    if (mounted) {
+      setState(() => _warmingGlass = true);
+      var frames = 0;
+      void tick(Duration _) {
+        if (!mounted) return;
+        if (++frames >= 3) {
+          setState(() => _warmingGlass = false);
+        } else {
+          WidgetsBinding.instance.addPostFrameCallback(tick);
+        }
+      }
+
+      WidgetsBinding.instance.addPostFrameCallback(tick);
+    }
   }
 
   bool _scrolling = false;
 
   bool _handleScroll(ScrollNotification notification) {
-    if (notification.metrics.axis == Axis.vertical) {
+    // 5.9: el vidrio se degrada a blur agrupado también al
+    // deslizar en horizontal (estanterías de Inicio): antes solo
+    // en vertical y la lente de la barra se repintaba entera con
+    // cada frame del scroll lateral, como se ve en la comparación
+    // con Mornye. El plegado de la barra sigue siendo vertical
+    // (MornyeChrome.handleScroll decide por eje).
+    final axis = notification.metrics.axis;
+    if (axis == Axis.vertical || axis == Axis.horizontal) {
       if (notification is ScrollStartNotification ||
           notification is ScrollUpdateNotification ||
           notification is OverscrollNotification) {
@@ -616,6 +705,25 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
                 color: Theme.of(context).scaffoldBackgroundColor,
               ),
             ),
+            // 5.9 calentamiento de shaders del vidrio: superficie
+            // diminuta escondida tras la barra inferior unos frames
+            // en reposo, para que la primera entrada a otra sección
+            // no compile la lente/blur en el frame del cambio.
+            if (_warmingGlass)
+              Positioned(
+                left: 24,
+                bottom: 8,
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: 0.01,
+                    child: MornyeGlass.navigation(
+                      radius: 24,
+                      blurEnabled: glassEnabled,
+                      child: const SizedBox(width: 96, height: 48),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
