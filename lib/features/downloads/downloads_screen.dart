@@ -11,6 +11,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/bottom_clearance.dart';
+import '../../widgets/desktop_platform.dart';
 import '../../core/models/navigation_args.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/collection_chrome.dart';
@@ -513,9 +514,13 @@ class _RecentlyAddedSectionState extends ConsumerState<_RecentlyAddedSection> {
     }
     final theme = Theme.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    // 2 columnas, margen 20, gap 20 (Mornye): portada cuadrada +
-    // título (2 líneas) + artista.
-    final tileWidth = (width - 40 - 20) / 2;
+    // Teléfono: 2 columnas (Mornye). PC: columnas según el ancho
+    // del contenido (la lateral ya restó lo suyo), portada cuadrada
+    // + título (2 líneas) + artista.
+    final columns = isDesktopPlatform
+        ? ((width - 280) / 230).floor().clamp(3, 6)
+        : 2;
+    final tileWidth = (width - 40 - 20 * (columns - 1)) / columns;
     final aspectRatio = tileWidth / (tileWidth + 64);
     // 5.0 fluidez: SliverGrid perezoso en vez de GridView shrinkWrap
     // dentro de la deslizada. El shrinkWrap construía TODAS las
@@ -539,7 +544,7 @@ class _RecentlyAddedSectionState extends ConsumerState<_RecentlyAddedSection> {
           padding: const EdgeInsets.symmetric(horizontal: 20),
           sliver: SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
+              crossAxisCount: columns,
               crossAxisSpacing: 20,
               mainAxisSpacing: 16,
               childAspectRatio: aspectRatio,

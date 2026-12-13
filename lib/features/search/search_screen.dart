@@ -10,6 +10,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/bottom_clearance.dart';
+import '../../widgets/desktop_platform.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
@@ -201,6 +202,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _songSliver(List<MediaItem> items) {
+    // PC: resultados en dos columnas que aprovechan la ventana.
+    if (isDesktopPlatform) {
+      return SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        sliver: SliverGrid.builder(
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 560,
+            mainAxisExtent: 64,
+            crossAxisSpacing: 12,
+          ),
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return SongRow(
+              key: ValueKey('search-song-${item.id}-$index'),
+              item: item,
+              queue: _songs,
+              onTap: () => _open(item),
+              onDownload: (downloadItem) =>
+                  showDownloadSheet(context, ref, track: downloadItem),
+            );
+          },
+        ),
+      );
+    }
     return SliverList.builder(
       itemCount: items.length,
       itemBuilder: (context, index) {

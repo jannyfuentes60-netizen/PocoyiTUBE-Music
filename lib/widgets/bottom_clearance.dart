@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers/providers.dart';
 import '../core/theme/mornye_tokens.dart';
+import 'desktop_platform.dart';
 
 /// Despeje inferior dentro de la deslizada (4.2): el alto del cromo
 /// real (pastilla + barra) para que el último ítem suba por encima.
@@ -21,6 +22,9 @@ class BottomClearanceSpace extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // En PC el reproductor va fuera del contenido: solo aire final,
+    // sin el despeje de la barra de teléfono.
+    if (isDesktopPlatform) return SizedBox(height: extra + 24);
     return SizedBox(
       height:
           extra +

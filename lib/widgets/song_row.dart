@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/models/media.dart';
 import 'cover_hero.dart';
+import 'desktop_platform.dart';
 import 'cover_image.dart';
 import 'mornye_chrome.dart';
 import 'song_actions.dart';
@@ -156,7 +157,7 @@ class SongMenuButton extends ConsumerWidget {
 /// Fila de canción como la captura del usuario (5.5): portada,
 /// título, artista, E solo si YouTube la marca explícita y menú de
 /// tres puntos a la derecha. La descarga sale de ese menú.
-class SongRow extends ConsumerWidget {
+class SongRow extends ConsumerStatefulWidget {
   const SongRow({
     super.key,
     required this.item,
@@ -184,97 +185,126 @@ class SongRow extends ConsumerWidget {
   final String? heroTag;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SongRow> createState() => _SongRowState();
+}
+
+class _SongRowState extends ConsumerState<SongRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final queue = widget.queue;
+    final number = widget.number;
+    final subtitle = widget.subtitle;
+    final onDownload = widget.onDownload;
+    final extraActions = widget.extraActions;
+    final showMenu = widget.showMenu;
+    final heroTag = widget.heroTag;
     final theme = Theme.of(context);
     final subtitleText = subtitle ?? item.channel;
-    return GestureDetector(
-      onLongPressStart: showMenu
-          ? (details) => showSongContextMenu(
-              context,
-              ref,
-              item,
-              anchor: details.globalPosition,
-              queue: queue,
-              onDownload: onDownload,
-              extraActions: extraActions,
-            )
-          : null,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-            child: Row(
-              children: <Widget>[
-                if (number != null) ...<Widget>[
-                  SizedBox(
-                    width: 28,
-                    child: Text(
-                      '$number',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                RepaintBoundary(
-                  child: CoverHero(
-                    tag: heroTag,
-                    radius: item.isArtist ? 26 : 8,
-                    otherRadius: item.isArtist ? 0 : 16,
-                    imageUrl: item.thumbnailUrl,
-                    child: CoverImage.forItem(
-                      item,
-                      width: 52,
-                      height: 52,
-                      borderRadius: BorderRadius.circular(
-                        item.isArtist ? 26 : 8,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      ExplicitTitle(
-                        title: item.title,
-                        explicit: item.explicit,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
+    void openMenu(Offset anchor) => showSongContextMenu(
+      context,
+      ref,
+      item,
+      anchor: anchor,
+      queue: queue,
+      onDownload: onDownload,
+      extraActions: extraActions,
+    );
+    return MouseRegion(
+      cursor: isDesktopPlatform
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      onEnter: isDesktopPlatform ? (_) => setState(() => _hover = true) : null,
+      onExit: isDesktopPlatform ? (_) => setState(() => _hover = false) : null,
+      child: GestureDetector(
+        onLongPressStart: showMenu
+            ? (details) => openMenu(details.globalPosition)
+            : null,
+        // PC: clic derecho abre el mismo menú que el long-press.
+        onSecondaryTapDown: showMenu && isDesktopPlatform
+            ? (details) => openMenu(details.globalPosition)
+            : null,
+        child: Material(
+          color: _hover
+              ? theme.colorScheme.onSurface.withValues(alpha: 0.06)
+              : Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              widget.onTap();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              child: Row(
+                children: <Widget>[
+                  if (number != null) ...<Widget>[
+                    SizedBox(
+                      width: 28,
+                      child: Text(
+                        '$number',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      if (subtitleText.isNotEmpty)
-                        Text(
-                          subtitleText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  RepaintBoundary(
+                    child: CoverHero(
+                      tag: heroTag,
+                      radius: item.isArtist ? 26 : 8,
+                      otherRadius: item.isArtist ? 0 : 16,
+                      imageUrl: item.thumbnailUrl,
+                      child: CoverImage.forItem(
+                        item,
+                        width: 52,
+                        height: 52,
+                        borderRadius: BorderRadius.circular(
+                          item.isArtist ? 26 : 8,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        ExplicitTitle(
+                          title: item.title,
+                          explicit: item.explicit,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                    ],
+                        if (subtitleText.isNotEmpty)
+                          Text(
+                            subtitleText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                if (showMenu)
-                  SongMenuButton(
-                    item: item,
-                    queue: queue,
-                    onDownload: onDownload,
-                    extraActions: extraActions,
-                  ),
-              ],
+                  if (showMenu)
+                    SongMenuButton(
+                      item: item,
+                      queue: queue,
+                      onDownload: onDownload,
+                      extraActions: extraActions,
+                    ),
+                ],
+              ),
             ),
           ),
         ),

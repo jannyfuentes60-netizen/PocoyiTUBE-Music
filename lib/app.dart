@@ -19,6 +19,7 @@ import 'features/artist/artist_page.dart';
 import 'features/library/library_pages.dart';
 import 'features/library/library_song_page.dart';
 import 'features/downloads/download_sheet.dart';
+import 'features/desktop/desktop_shell.dart';
 import 'features/downloads/downloads_screen.dart';
 import 'features/home/edit_home_screen.dart';
 import 'features/home/home_screen.dart';
@@ -31,6 +32,7 @@ import 'features/update/update_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 import 'widgets/cover_image.dart';
+import 'widgets/desktop_platform.dart';
 import 'widgets/mornye_bottom_bar.dart';
 import 'widgets/mornye_chrome.dart';
 import 'widgets/mornye_sheet.dart';
@@ -62,12 +64,20 @@ class PocoyiScrollBehavior extends MaterialScrollBehavior {
   ) => child;
 
   @override
-  Set<PointerDeviceKind> get dragDevices => <PointerDeviceKind>{
-    PointerDeviceKind.touch,
-    PointerDeviceKind.mouse,
-    PointerDeviceKind.trackpad,
-    PointerDeviceKind.stylus,
-  };
+  // En PC manda la rueda del ratón: arrastrar con el ratón no debe
+  // desplazar listas (pelea con clics, sliders y selección). En
+  // Android se conserva el arrastre táctil de siempre.
+  Set<PointerDeviceKind> get dragDevices => isDesktopPlatform
+      ? <PointerDeviceKind>{
+          PointerDeviceKind.trackpad,
+          PointerDeviceKind.stylus,
+        }
+      : <PointerDeviceKind>{
+          PointerDeviceKind.touch,
+          PointerDeviceKind.mouse,
+          PointerDeviceKind.trackpad,
+          PointerDeviceKind.stylus,
+        };
 }
 
 /// App raíz: tema PocoyiTUBE (paleta exacta del Kotlin) + navegación.
@@ -736,6 +746,11 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
         );
       }
     });
+    // Interfaz de PC: barra lateral + reproductor inferior de
+    // escritorio. Android conserva el shell de teléfono de abajo.
+    if (isDesktopPlatform) {
+      return DesktopShell(navigationShell: widget.navigationShell);
+    }
     return Scaffold(
       extendBody: true,
       body: NotificationListener<ScrollNotification>(

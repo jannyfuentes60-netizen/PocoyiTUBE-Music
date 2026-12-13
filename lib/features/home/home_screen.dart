@@ -15,6 +15,7 @@ import '../../core/providers/runtime_profile_provider.dart';
 import '../../core/theme/mornye_motion.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/bottom_clearance.dart';
+import '../../widgets/desktop_platform.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_chrome.dart';
@@ -892,9 +893,18 @@ Widget _withSongMenu(
   if (onLongPress == null) {
     return child;
   }
-  return GestureDetector(
-    onLongPressStart: (details) => onLongPress(item, details.globalPosition),
-    child: child,
+  return MouseRegion(
+    cursor: isDesktopPlatform
+        ? SystemMouseCursors.click
+        : SystemMouseCursors.basic,
+    child: GestureDetector(
+      onLongPressStart: (details) => onLongPress(item, details.globalPosition),
+      // PC: clic derecho = mismo menú que el long-press.
+      onSecondaryTapDown: isDesktopPlatform
+          ? (details) => onLongPress(item, details.globalPosition)
+          : null,
+      child: child,
+    ),
   );
 }
 
@@ -920,7 +930,9 @@ class _TopPicksRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final cardWidth = math.min(screenWidth * 0.61, 280.0);
+    final cardWidth = isDesktopPlatform
+        ? 320.0
+        : math.min(screenWidth * 0.61, 280.0);
     final cardHeight = cardWidth * 4 / 3;
     return SizedBox(
       height: cardHeight,
@@ -1094,8 +1106,9 @@ class _ShelfRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final coverSize = isDesktopPlatform ? 168.0 : 120.0;
     return SizedBox(
-      height: 120 + 52 * textScale,
+      height: coverSize + 52 * textScale,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         scrollCacheExtent: const ScrollCacheExtent.pixels(480),
@@ -1113,7 +1126,7 @@ class _ShelfRow extends StatelessWidget {
             // botón y textos con cada frame.
             child: RepaintBoundary(
               child: SizedBox(
-                width: 120,
+                width: coverSize,
                 child: InkWell(
                   onTap: () =>
                       onTap(item, coverHeroTag('$origin:$index', item), 10),
@@ -1127,7 +1140,7 @@ class _ShelfRow extends StatelessWidget {
                         children: <Widget>[
                           _coverImage(
                             item,
-                            width: 120,
+                            width: coverSize,
                             height: 120,
                             radius: 10,
                             heroTag: coverHeroTag('$origin:$index', item),
@@ -1179,103 +1192,108 @@ class _QuickPlayGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: GridView.count(
-        crossAxisCount: 3,
-        mainAxisSpacing: 4,
-        crossAxisSpacing: 4,
-        childAspectRatio: 1,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        children: <Widget>[
-          for (var index = 0; index < items.length; index++)
-            () {
-              final item = items[index];
-              return _withSongMenu(
-                item,
-                onLongPress,
-                child: RepaintBoundary(
-                  child: InkWell(
-                    onTap: () =>
-                        onTap(item, coverHeroTag('$origin:$index', item), 10),
-                    borderRadius: BorderRadius.circular(10),
-                    child: ClipRRect(
+      child: LayoutBuilder(
+        builder: (context, constraints) => GridView.count(
+          // PC: columnas según el ancho real del contenido.
+          crossAxisCount: isDesktopPlatform
+              ? (constraints.maxWidth / 190).floor().clamp(3, 7)
+              : 3,
+          mainAxisSpacing: 4,
+          crossAxisSpacing: 4,
+          childAspectRatio: 1,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          children: <Widget>[
+            for (var index = 0; index < items.length; index++)
+              () {
+                final item = items[index];
+                return _withSongMenu(
+                  item,
+                  onLongPress,
+                  child: RepaintBoundary(
+                    child: InkWell(
+                      onTap: () =>
+                          onTap(item, coverHeroTag('$origin:$index', item), 10),
                       borderRadius: BorderRadius.circular(10),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: <Widget>[
-                          // Base teñida que nunca es negro vacío, igual
-                          // que en Top Picks: mientras la portada carga
-                          // (o si falla) el cuadro es una superficie
-                          // diseñada, no un hueco.
-                          Container(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHigh,
-                          ),
-                          // 4.1: portada con caché + fallback de YouTube
-                          // (las recuperadas ya no caen al ♪). Sin tamaño:
-                          // llena la celda del grid.
-                          CoverHero(
-                            tag: item.browseId == null
-                                ? null
-                                : coverHeroTag('$origin:$index', item),
-                            radius: 10,
-                            otherRadius: item.isArtist ? 0 : 16,
-                            imageUrl: item.thumbnailUrl,
-                            child: CoverImage.forItem(item, iconSize: 40),
-                          ),
-                          Container(
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: <Color>[
-                                  Colors.transparent,
-                                  Color(0x99000000),
-                                ],
-                                stops: <double>[0.45, 1.0],
-                              ),
-                              // Borde fino que define el cuadro sobre arte
-                              // oscuro, igual que en Top Picks.
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.08),
-                              ),
-                              borderRadius: BorderRadius.circular(10),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[
+                            // Base teñida que nunca es negro vacío, igual
+                            // que en Top Picks: mientras la portada carga
+                            // (o si falla) el cuadro es una superficie
+                            // diseñada, no un hueco.
+                            Container(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHigh,
                             ),
-                          ),
-                          // Botón de descarga VISIBLE arriba a la derecha
-                          // (4.1): abre la hoja directo.
-                          Positioned(
-                            top: 6,
-                            right: 6,
-                            child: _HomeMenuButton(item: item),
-                          ),
-                          Align(
-                            alignment: Alignment.bottomLeft,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(8, 0, 8, 7),
-                              child: Text(
-                                item.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                      height: 1.2,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                            // 4.1: portada con caché + fallback de YouTube
+                            // (las recuperadas ya no caen al ♪). Sin tamaño:
+                            // llena la celda del grid.
+                            CoverHero(
+                              tag: item.browseId == null
+                                  ? null
+                                  : coverHeroTag('$origin:$index', item),
+                              radius: 10,
+                              otherRadius: item.isArtist ? 0 : 16,
+                              imageUrl: item.thumbnailUrl,
+                              child: CoverImage.forItem(item, iconSize: 40),
+                            ),
+                            Container(
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: <Color>[
+                                    Colors.transparent,
+                                    Color(0x99000000),
+                                  ],
+                                  stops: <double>[0.45, 1.0],
+                                ),
+                                // Borde fino que define el cuadro sobre arte
+                                // oscuro, igual que en Top Picks.
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                ),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                             ),
-                          ),
-                        ],
+                            // Botón de descarga VISIBLE arriba a la derecha
+                            // (4.1): abre la hoja directo.
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: _HomeMenuButton(item: item),
+                            ),
+                            Align(
+                              alignment: Alignment.bottomLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(8, 0, 8, 7),
+                                child: Text(
+                                  item.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                        height: 1.2,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            }(),
-        ],
+                );
+              }(),
+          ],
+        ),
       ),
     );
   }
