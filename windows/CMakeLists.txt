@@ -4,6 +4,11 @@ project(pocoyitube_music LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
+# OJO: sin espacios a propósito. "PocoyiTUBE Music" como nombre de
+# target de CMake rompe las expansiones ${BINARY_NAME} sin comillas
+# del template. El .exe queda pocoyitube_music.exe; el nombre que
+# ve el usuario (título de ventana, accesos directos, instalador,
+# desinstalador) es "PocoyiTUBE Music".
 set(BINARY_NAME "pocoyitube_music")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent

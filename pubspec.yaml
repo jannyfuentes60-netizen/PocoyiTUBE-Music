@@ -55,6 +55,16 @@ dependencies:
   # Si el aspecto difiere de Mornye, el fallback es 1.23.0 (su versión exacta).
   liquid_glass_widgets: 1.23.0
   crypto: ^3.0.8
+
+  # Windows (capa lib/core/windows/): reproductor media_kit (MIT,
+  # libmpv) con las libs nativas SOLO de Windows en variante audio;
+  # path_provider para AppData/Música y file_selector (oficial de
+  # flutter.dev) para elegir la carpeta de descargas. En Android no
+  # se usan: el host sigue siendo el Kotlin por MethodChannel.
+  media_kit: ^1.2.6
+  media_kit_libs_windows_audio: ^1.0.9
+  path_provider: ^2.1.5
+  file_selector: ^1.0.3
 dev_dependencies:
   flutter_test:
     sdk: flutter

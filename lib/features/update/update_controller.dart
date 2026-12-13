@@ -399,6 +399,10 @@ class UpdateController extends Notifier<UpdateState> {
   Future<void> checkUpdate({bool manual = false}) async {
     if (_entryCheckDone) return;
     _entryCheckDone = true;
+    // Windows: el actualizador de APK es solo Android. En Windows no
+    // se ofrece descargar un APK; la actualización llega por el
+    // instalador .exe (pendiente su propio canal).
+    if (!Platform.isAndroid) return;
     if (state.status == UpdateStatus.checking ||
         state.status == UpdateStatus.downloading) {
       return;

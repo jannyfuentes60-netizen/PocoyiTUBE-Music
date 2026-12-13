@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Windows: salida del empaquetado e instalador (CI)
+/dist/
+/windows/installer/redist/

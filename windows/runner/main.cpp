@@ -26,8 +26,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
-  if (!window.Create(L"pocoyitube_music", origin, size)) {
+  // Tamaño inicial de escritorio: la UI es de música (listas +
+  // reproductor), 1280x800 da aire sin tapar toda la pantalla en
+  // un monitor 1080p. El usuario puede maximizar/redimensionar.
+  Win32Window::Size size(1280, 800);
+  if (!window.Create(L"PocoyiTUBE Music", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

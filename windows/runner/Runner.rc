@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "djfaraon.pocoyitube.music" "\0"
-            VALUE "FileDescription", "pocoyitube_music" "\0"
+            VALUE "CompanyName", "DJ Faraon" "\0"
+            VALUE "FileDescription", "PocoyiTUBE Music" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "pocoyitube_music" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 djfaraon.pocoyitube.music. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 DJ Faraon. GPL-3.0." "\0"
             VALUE "OriginalFilename", "pocoyitube_music.exe" "\0"
-            VALUE "ProductName", "pocoyitube_music" "\0"
+            VALUE "ProductName", "PocoyiTUBE Music" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../channels/host_channel.dart';
 import '../models/media.dart';
+import '../windows/windows_host.dart';
 
 /// Providers de la app (Riverpod, el mismo patrón que Mornye).
 ///
@@ -13,8 +15,14 @@ import '../models/media.dart';
 /// estado vacío y la UI lo indica. La fase 2 conecta el host real sin
 /// cambiar la forma de los providers (solo su implementación).
 
-/// Canal al host nativo (uno por app).
-final hostChannelProvider = Provider<HostChannel>((ref) => HostChannel());
+/// Canal al host (uno por app). Android: host nativo Kotlin por
+/// MethodChannel. Windows: motor Dart completo (InnerTube + media_kit
+/// + yt-dlp.exe), mismo contrato, sin canal nativo.
+final hostChannelProvider = Provider<HostChannel>(
+  (ref) => Platform.isWindows
+      ? WindowsHost(innertube: WindowsInnertubeAdapter())
+      : HostChannel(),
+);
 
 /// Modo de vidrio (Ajustes → FULL / FROST / OFF, como en Kotlin).
 enum GlassMode { full, frost, off }
