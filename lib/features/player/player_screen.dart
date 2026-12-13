@@ -207,6 +207,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// vuelve y el temporizador reinicia. No se oculta en la portada
   /// ni mientras se arrastra el scrubber.
   void _resetIdleTimer() {
+    // En PC los controles no se esconden: hay ratón y aire.
+    if (isDesktopPlatform) return;
     _idleTimer?.cancel();
     if (!_controlsVisible) setState(() => _controlsVisible = true);
     if (_page < 0.5 || _seeking) return;
@@ -325,7 +327,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     children: <Widget>[
                       _buildHandleRow(),
                       Expanded(
-                        child: isLandscape
+                        child: isDesktopPlatform
+                            ? _buildDesktopBody(player: player, lyrics: lyrics)
+                            : isLandscape
                             ? _buildLandscapeBody(player: player)
                             : _buildPortraitStage(
                                 player: player,
@@ -344,25 +348,27 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       // `ClipRect` recorta el desborde mientras se
                       // encoge y el fade/slide interno del cluster
                       // sigue corriendo.
-                      AnimatedSize(
-                        duration: _panelMotion.duration,
-                        curve: _panelMotion.curve,
-                        alignment: Alignment.bottomCenter,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: _page >= 0.5 && !_controlsVisible
-                                ? 0
-                                : double.infinity,
-                          ),
-                          child: ClipRect(
-                            child: Consumer(
-                              builder: (context, ref, _) => _buildBottomCluster(
-                                player: ref.watch(playerStateProvider),
+                      if (!isDesktopPlatform)
+                        AnimatedSize(
+                          duration: _panelMotion.duration,
+                          curve: _panelMotion.curve,
+                          alignment: Alignment.bottomCenter,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: _page >= 0.5 && !_controlsVisible
+                                  ? 0
+                                  : double.infinity,
+                            ),
+                            child: ClipRect(
+                              child: Consumer(
+                                builder: (context, ref, _) =>
+                                    _buildBottomCluster(
+                                      player: ref.watch(playerStateProvider),
+                                    ),
                               ),
                             ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -390,6 +396,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               key: const ValueKey('player-close-x'),
               tooltip: context.s.close,
               onPressed: _minimize,
+              style: IconButton.styleFrom(
+                hoverColor: Colors.white.withValues(alpha: 0.12),
+                backgroundColor: Colors.white.withValues(alpha: 0.08),
+              ),
               icon: const Icon(Icons.close, color: Colors.white, size: 28),
             ),
           ),
@@ -663,6 +673,234 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           },
         );
       },
+    );
+  }
+
+  /// Reproductor de PC: dos columnas con aire, no la hoja de
+  /// teléfono estirada. Izquierda: portada grande, título/artista
+  /// y controles centrados en una columna de 560 máx. Derecha:
+  /// panel fijo de letra o cola con pestañas (hover + clic).
+  /// Atajos: espacio, ←/→, L letra, Q cola, Esc cerrar.
+  Widget _buildDesktopBody({
+    required PlayerState player,
+    required LyricsResult? lyrics,
+  }) {
+    final size = MediaQuery.sizeOf(context);
+    final coverSize = (size.height * 0.40).clamp(240.0, 430.0);
+    final showQueue = _page >= 1.5;
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final host = ref.read(hostChannelProvider);
+        switch (event.logicalKey) {
+          case LogicalKeyboardKey.escape:
+            _minimize();
+          case LogicalKeyboardKey.space:
+            host.togglePlay();
+          case LogicalKeyboardKey.arrowRight:
+            host.next();
+          case LogicalKeyboardKey.arrowLeft:
+            host.previous();
+          case LogicalKeyboardKey.keyL:
+            _goToPage(PlayerPanel.lyrics);
+          case LogicalKeyboardKey.keyQ:
+            _goToPage(PlayerPanel.queue);
+          default:
+            return KeyEventResult.ignored;
+        }
+        return KeyEventResult.handled;
+      },
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          size.width >= 1100 ? 56 : 28,
+          4,
+          size.width >= 1100 ? 56 : 28,
+          28,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              flex: 5,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: SingleChildScrollView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Hero(
+                          tag: 'now-playing-artwork',
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(
+                              end: player.isPlaying
+                                  ? 1.0
+                                  : MornyePlayer.coverPausedScale,
+                            ),
+                            duration: _panelMotion.duration,
+                            curve: _panelMotion.curve,
+                            builder: (context, scale, child) {
+                              return Transform.scale(
+                                scale: scale,
+                                child: child,
+                              );
+                            },
+                            child: RepaintBoundary(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: const <BoxShadow>[
+                                    BoxShadow(
+                                      color: Colors.black45,
+                                      blurRadius: 36,
+                                      offset: Offset(0, 14),
+                                    ),
+                                  ],
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: SizedBox(
+                                    width: coverSize,
+                                    height: coverSize,
+                                    child: Container(
+                                      color: PocoyiColors.darkSurfaceVariant,
+                                      child: CoverImage(
+                                        url: player.thumbnailUrl,
+                                        videoId: player.videoId,
+                                        iconSize: 96,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        _buildHeader(player: player, lyrics: null, progress: 0),
+                        const SizedBox(height: 12),
+                        Consumer(
+                          builder: (context, ref, _) => _buildBottomCluster(
+                            player: ref.watch(playerStateProvider),
+                            desktop: true,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 48),
+            Expanded(
+              flex: 5,
+              child: Container(
+                key: const ValueKey('desktop-player-panel'),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.10),
+                  ),
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    children: <Widget>[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                        child: Row(
+                          children: <Widget>[
+                            _desktopPanelTab(
+                              label: context.s.lyrics,
+                              selected: !showQueue,
+                              onTap: () => _goToPage(PlayerPanel.lyrics),
+                            ),
+                            const SizedBox(width: 8),
+                            _desktopPanelTab(
+                              label: context.s.upNext,
+                              selected: showQueue,
+                              onTap: () => _goToPage(PlayerPanel.queue),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Stack(
+                          children: <Widget>[
+                            Opacity(
+                              opacity: showQueue ? 0.0 : 1.0,
+                              child: IgnorePointer(
+                                ignoring: showQueue,
+                                child: RepaintBoundary(
+                                  child: SyncedLyricsView(
+                                    videoId: player.videoId,
+                                    title: player.title ?? '',
+                                    artist: player.channel ?? '',
+                                    durationMs: player.durationMs,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Opacity(
+                              opacity: showQueue ? 1.0 : 0.0,
+                              child: IgnorePointer(
+                                ignoring: !showQueue,
+                                child: RepaintBoundary(
+                                  child: UpNextPage(
+                                    player: player,
+                                    onPlayAt: (index) => ref
+                                        .read(hostChannelProvider)
+                                        .playAt(index),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _desktopPanelTab({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: _panelMotion.duration,
+          curve: _panelMotion.curve,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: selected ? 1 : 0.65),
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -988,7 +1226,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// inferior de `now_playing_screen.dart`): seek + tiempos con
   /// pastilla, transporte, volumen, fila inferior y "Playing on".
   /// Se auto-oculta a los 5 s en letra/cola.
-  Widget _buildBottomCluster({required PlayerState player}) {
+  Widget _buildBottomCluster({
+    required PlayerState player,
+    bool desktop = false,
+  }) {
     final host = ref.read(hostChannelProvider);
     final screenHeight = MediaQuery.sizeOf(context).height;
     final sliderValue = _seeking
@@ -1176,58 +1417,60 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             ] else
               const SizedBox(height: 8),
             // Fila inferior 72% del ancho: [letra] [salida] [cola].
-            FractionallySizedBox(
-              widthFactor: MornyePlayer.bottomRowWidthFactor,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  IconButton(
-                    tooltip: _page >= 0.5 && _page < 1.5
-                        ? context.s.backToPlayer
-                        : context.s.lyrics,
-                    color: Colors.white,
-                    style: IconButton.styleFrom(
-                      backgroundColor: _page >= 0.5 && _page < 1.5
-                          ? Colors.white.withValues(alpha: 0.16)
-                          : Colors.transparent,
+            // En PC no va: letra/cola son el panel derecho fijo.
+            if (!desktop)
+              FractionallySizedBox(
+                widthFactor: MornyePlayer.bottomRowWidthFactor,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    IconButton(
+                      tooltip: _page >= 0.5 && _page < 1.5
+                          ? context.s.backToPlayer
+                          : context.s.lyrics,
+                      color: Colors.white,
+                      style: IconButton.styleFrom(
+                        backgroundColor: _page >= 0.5 && _page < 1.5
+                            ? Colors.white.withValues(alpha: 0.16)
+                            : Colors.transparent,
+                      ),
+                      icon: const Icon(CupertinoIcons.quote_bubble),
+                      onPressed: () => _goToPage(
+                        _page >= 0.5 && _page < 1.5
+                            ? PlayerPanel.cover
+                            : PlayerPanel.lyrics,
+                      ),
                     ),
-                    icon: const Icon(CupertinoIcons.quote_bubble),
-                    onPressed: () => _goToPage(
-                      _page >= 0.5 && _page < 1.5
-                          ? PlayerPanel.cover
-                          : PlayerPanel.lyrics,
+                    IconButton(
+                      tooltip: context.s.audioOutput,
+                      color: Colors.white,
+                      // Mornye `AudioOutputButton`: icono de grupo de
+                      // bocinas. Fase 4.0: abre la hoja dentro de la app
+                      // (teléfono/Bluetooth con nombres reales + Cast a
+                      // TV); el diálogo del sistema queda como "Más
+                      // opciones…" dentro de la hoja.
+                      icon: const Icon(Icons.speaker_group_outlined),
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        showAudioOutputSheet(context, ref);
+                      },
                     ),
-                  ),
-                  IconButton(
-                    tooltip: context.s.audioOutput,
-                    color: Colors.white,
-                    // Mornye `AudioOutputButton`: icono de grupo de
-                    // bocinas. Fase 4.0: abre la hoja dentro de la app
-                    // (teléfono/Bluetooth con nombres reales + Cast a
-                    // TV); el diálogo del sistema queda como "Más
-                    // opciones…" dentro de la hoja.
-                    icon: const Icon(Icons.speaker_group_outlined),
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      showAudioOutputSheet(context, ref);
-                    },
-                  ),
-                  IconButton(
-                    tooltip: context.s.upNext,
-                    color: Colors.white,
-                    style: IconButton.styleFrom(
-                      backgroundColor: _page >= 1.5
-                          ? Colors.white.withValues(alpha: 0.16)
-                          : Colors.transparent,
+                    IconButton(
+                      tooltip: context.s.upNext,
+                      color: Colors.white,
+                      style: IconButton.styleFrom(
+                        backgroundColor: _page >= 1.5
+                            ? Colors.white.withValues(alpha: 0.16)
+                            : Colors.transparent,
+                      ),
+                      icon: const Icon(CupertinoIcons.list_bullet),
+                      onPressed: () => _goToPage(
+                        _page >= 1.5 ? PlayerPanel.cover : PlayerPanel.queue,
+                      ),
                     ),
-                    icon: const Icon(CupertinoIcons.list_bullet),
-                    onPressed: () => _goToPage(
-                      _page >= 1.5 ? PlayerPanel.cover : PlayerPanel.queue,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             // Fila "Playing on" reservada (36 dp, solo si alto ≥ 720
             // dp). Mornye la reserva VACÍA mientras no hay un receptor
             // o una fuente de red que nombrar (`PlaybackSourceLabel`
@@ -1235,7 +1478,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             // aquí, solo el hueco que mantiene los controles en su
             // sitio. Sin texto inventado ("Archivo local" /
             // "YouTube Music" se fueron).
-            if (screenHeight >= MornyePlayer.playingOnMinHeight)
+            if (!desktop && screenHeight >= MornyePlayer.playingOnMinHeight)
               const SizedBox(height: MornyePlayer.playingOnRowHeight),
           ],
         ),

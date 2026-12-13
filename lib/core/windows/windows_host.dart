@@ -622,6 +622,14 @@ List<String> buildWindowsYtDlpResolveArgs({
     '--no-playlist',
     '--no-warnings',
     '--no-progress',
+    // Resolve de reproducción: sin reintentos largos por defecto
+    // (yt-dlp reintenta 10 veces y la rola se queda "cargando").
+    '--socket-timeout',
+    '10',
+    '--retries',
+    '2',
+    '--extractor-retries',
+    '1',
     '--dump-single-json',
     '-f',
     isVideo ? 'best[height<=720][acodec!=none]/best' : 'bestaudio/best',
@@ -1824,7 +1832,21 @@ class WindowsHost extends HostChannel {
     }();
   }
 
-  Future<void> _downloadYtDlp() async {
+  Future<void>? _ytDlpDownloadFuture;
+
+  /// Una sola descarga de yt-dlp.exe en vuelo: el precalentado del
+  /// arranque y el tap de la primera rola escribían el mismo .tmp.
+  Future<void> _downloadYtDlp() {
+    return _ytDlpDownloadFuture ??= () async {
+      try {
+        await _doDownloadYtDlp();
+      } finally {
+        _ytDlpDownloadFuture = null;
+      }
+    }();
+  }
+
+  Future<void> _doDownloadYtDlp() async {
     await _resolveToolsDir();
     final response = await _http.get(
       Uri.parse(_ytDlpUrl),
@@ -1847,14 +1869,41 @@ class WindowsHost extends HostChannel {
     _saveState();
   }
 
+  Future<void>? _ytDlpOnlyFuture;
+
   /// Solo yt-dlp.exe, sin ffmpeg: el respaldo de reproducción no
   /// debe esperar la descarga de ffmpeg (~113 MB) para sonar.
-  Future<void> _ensureYtDlpOnly() async {
-    await _resolveToolsDir();
-    if (await File(_ytDlpExe!).exists()) return;
-    await logLine('herramientas: descargando yt-dlp para reproducir…');
-    await _downloadYtDlp();
-    await logLine('herramientas: yt-dlp listo');
+  /// Una sola descarga en vuelo aunque tap y precalentado coincidan.
+  Future<void> _ensureYtDlpOnly() {
+    return _ytDlpOnlyFuture ??= () async {
+      try {
+        await _resolveToolsDir();
+        if (await File(_ytDlpExe!).exists()) return;
+        await logLine('herramientas: descargando yt-dlp para reproducir…');
+        await _downloadYtDlp();
+        await logLine('herramientas: yt-dlp listo');
+      } finally {
+        _ytDlpOnlyFuture = null;
+      }
+    }();
+  }
+
+  bool _ytDlpPrewarmStarted = false;
+
+  /// Precalienta yt-dlp.exe en segundo plano (solo si falta): la
+  /// primera rola no paga la descarga de ~18 MB en el tap. No
+  /// bloquea el arranque ni baja ffmpeg.
+  void _prewarmYtDlp() {
+    // Solo en la app real (sin rutas inyectadas de test).
+    if (_ytDlpPrewarmStarted || _pathsOverride != null) return;
+    _ytDlpPrewarmStarted = true;
+    unawaited(() async {
+      try {
+        await _ensureYtDlpOnly();
+      } catch (error) {
+        await logLine('herramientas: precalentado yt-dlp FALLO ($error)');
+      }
+    }());
   }
 
   Future<void> _downloadFfmpeg() async {
@@ -1972,6 +2021,7 @@ class WindowsHost extends HostChannel {
   @override
   Future<List<HomeSection>> getHomeSections() async {
     await _ensureState();
+    _prewarmYtDlp();
     List<HomeSection> raw = const <HomeSection>[];
     try {
       raw = await _client.getHomeSections();
@@ -2059,48 +2109,222 @@ class WindowsHost extends HostChannel {
     return resolved?.url;
   }
 
+  /// Hasta cuándo InnerTube se considera sin URL en este equipo
+  /// (LOGIN_REQUIRED/bloqueo anti-bot medido en PC real: las rolas
+  /// no sonaban). Mientras dure, la rola tocada va DIRECTO a
+  /// yt-dlp sin esperar a InnerTube otra vez; al vencer se vuelve
+  /// a probar InnerTube primero.
+  int _innerTubeNoUrlUntilMs = 0;
+
+  /// Una sola resolución en vuelo por rola: el tap, el pre-buffer
+  /// y el prefetch de la siguiente no resuelven dos veces lo mismo.
+  final Map<String, Future<WindowsResolvedStream?>> _resolveInFlight =
+      <String, Future<WindowsResolvedStream?>>{};
+
+  void _cacheStream(MediaItem media, WindowsResolvedStream resolved) {
+    if (resolved.url.isEmpty) return;
+    _streamCache[media.id] = (
+      stream: resolved,
+      expiresAtMs: DateTime.now().millisecondsSinceEpoch + 10 * 60 * 1000,
+    );
+  }
+
   Future<WindowsResolvedStream?> _resolveStream(
     MediaItem media, {
     required bool isVideo,
     bool allowYtDlpFallback = true,
-  }) async {
+  }) {
     final cached = _streamCache[media.id];
     if (cached != null &&
         cached.expiresAtMs > DateTime.now().millisecondsSinceEpoch) {
-      return cached.stream;
+      return Future<WindowsResolvedStream?>.value(cached.stream);
     }
-    WindowsResolvedStream? resolved;
-    Object? innerTubeError;
-    try {
-      resolved = await _client.resolveStreamUrl(media, isVideo: isVideo);
-    } catch (error) {
-      // Permanente (edad/borrada/región): yt-dlp tampoco lo arregla
-      // y el motivo real se dice tal cual.
-      if (error.toString().contains('No reproducible')) rethrow;
-      innerTubeError = error;
-    }
-    if (resolved == null || resolved.url.isEmpty) {
-      if (!allowYtDlpFallback) {
-        if (innerTubeError != null) throw innerTubeError;
-        return null;
+    final key =
+        '${media.id}:${isVideo ? 'v' : 'a'}:'
+        '${allowYtDlpFallback ? 'tap' : 'pre'}';
+    final inFlight = _resolveInFlight[key];
+    if (inFlight != null) return inFlight;
+    final future = _doResolveStream(
+      media,
+      isVideo: isVideo,
+      allowYtDlpFallback: allowYtDlpFallback,
+    );
+    _resolveInFlight[key] = future;
+    future.whenComplete(() {
+      if (identical(_resolveInFlight[key], future)) {
+        _resolveInFlight.remove(key);
       }
-      // Respaldo real: InnerTube sin URL (LOGIN_REQUIRED/bloqueo
-      // anti-bot) no puede dejar la rola en silencio. yt-dlp.exe
-      // resuelve la URL directa con sus headers.
-      await logLine(
-        'resolve: InnerTube sin URL para ${media.title}'
-        '${innerTubeError == null ? '' : ' ($innerTubeError)'}; '
-        'respaldo yt-dlp…',
-      );
-      resolved = await _resolveViaYtDlp(media, isVideo: isVideo);
+    }).ignore();
+    return future;
+  }
+
+  /// Resultado de un peldaño sin lanzar: URL o error real.
+  Future<({WindowsResolvedStream? stream, Object? error})> _innerTubeOutcome(
+    MediaItem media, {
+    required bool isVideo,
+  }) async {
+    try {
+      final resolved = await _client.resolveStreamUrl(media, isVideo: isVideo);
+      if (resolved != null && resolved.url.isNotEmpty) {
+        _innerTubeNoUrlUntilMs = 0;
+        return (stream: resolved, error: null);
+      }
+      // Sin URL (LOGIN_REQUIRED/anti-bot): se recuerda 10 min para
+      // que la siguiente rola no pague otra vez la espera.
+      _innerTubeNoUrlUntilMs =
+          DateTime.now().millisecondsSinceEpoch + 10 * 60 * 1000;
+      return (stream: null, error: null);
+    } catch (error) {
+      return (stream: null, error: error);
     }
-    if (resolved.url.isNotEmpty) {
-      _streamCache[media.id] = (
-        stream: resolved,
-        expiresAtMs: DateTime.now().millisecondsSinceEpoch + 10 * 60 * 1000,
-      );
+  }
+
+  Future<({WindowsResolvedStream? stream, Object? error})> _ytDlpOutcome(
+    MediaItem media, {
+    required bool isVideo,
+  }) async {
+    try {
+      final resolved = await _resolveViaYtDlp(media, isVideo: isVideo);
+      return (stream: resolved, error: null);
+    } catch (error) {
+      return (stream: null, error: error);
     }
-    return resolved;
+  }
+
+  bool _isPermanent(Object? error) =>
+      error != null && error.toString().contains('No reproducible');
+
+  /// Resolve de la rola TOCADA sin esperas en serie. Antes era:
+  /// InnerTube (sin respaldo) → 1 s de espera → InnerTube OTRA vez
+  /// entero → recién ahí yt-dlp. Con InnerTube sin URL en la PC
+  /// eso sumaba dos resolves completos + 1 s antes de que yt-dlp
+  /// (que solo tarda segundos) empezara: por eso una sola canción
+  /// tardaba tanto en sonar.
+  ///
+  /// Ahora: InnerTube arranca y, si en 900 ms no dio URL, yt-dlp
+  /// entra EN PARALELO y gana el primero que dé URL. Si InnerTube
+  /// ya falló sin URL hace poco, yt-dlp va directo. Permanente
+  /// (edad/borrada/región) corta al instante con su motivo.
+  /// Pre-buffer/prefetch (`allowYtDlpFallback: false`) siguen solo
+  /// con InnerTube: ningún proceso por rolas no tocadas.
+  Future<WindowsResolvedStream?> _doResolveStream(
+    MediaItem media, {
+    required bool isVideo,
+    required bool allowYtDlpFallback,
+  }) async {
+    final stopwatch = Stopwatch()..start();
+    if (!allowYtDlpFallback) {
+      final outcome = await _innerTubeOutcome(media, isVideo: isVideo);
+      if (outcome.stream != null) {
+        _cacheStream(media, outcome.stream!);
+        return outcome.stream;
+      }
+      if (outcome.error != null) throw outcome.error!;
+      return null;
+    }
+
+    final innerTubeBroken =
+        DateTime.now().millisecondsSinceEpoch < _innerTubeNoUrlUntilMs;
+    if (innerTubeBroken) {
+      final yt = await _ytDlpOutcome(media, isVideo: isVideo);
+      if (yt.stream != null) {
+        _cacheStream(media, yt.stream!);
+        await logLine(
+          'resolve: ${media.title} por yt-dlp directo en '
+          '${stopwatch.elapsedMilliseconds} ms',
+        );
+        return yt.stream;
+      }
+      // yt-dlp falló: un intento InnerTube por si ya revivió.
+      final inner = await _innerTubeOutcome(media, isVideo: isVideo);
+      if (inner.stream != null) {
+        _cacheStream(media, inner.stream!);
+        return inner.stream;
+      }
+      if (_isPermanent(inner.error)) throw inner.error!;
+      throw yt.error ?? StateError('No se pudo reproducir ${media.title}');
+    }
+
+    final innerFuture = _innerTubeOutcome(media, isVideo: isVideo);
+    // Hedge: InnerTube tiene 900 ms de ventaja; si no resolvió,
+    // yt-dlp corre en paralelo en vez de esperar el timeout entero
+    // (hasta 25 s) para recién empezar.
+    final first = await Future.any<Object?>(<Future<Object?>>[
+      innerFuture,
+      Future<void>.delayed(const Duration(milliseconds: 900)),
+    ]);
+    if (first is ({WindowsResolvedStream? stream, Object? error})) {
+      if (first.stream != null) {
+        _cacheStream(media, first.stream!);
+        await logLine(
+          'resolve: ${media.title} por InnerTube en '
+          '${stopwatch.elapsedMilliseconds} ms',
+        );
+        return first.stream;
+      }
+      if (_isPermanent(first.error)) throw first.error!;
+      // Sin URL o error transitorio: yt-dlp ya, sin reintentar
+      // InnerTube en serie ni esperar 1 s.
+      final yt = await _ytDlpOutcome(media, isVideo: isVideo);
+      if (yt.stream != null) {
+        _cacheStream(media, yt.stream!);
+        await logLine(
+          'resolve: ${media.title} por yt-dlp en '
+          '${stopwatch.elapsedMilliseconds} ms',
+        );
+        return yt.stream;
+      }
+      // Ambos fallaron y el de InnerTube fue transitorio: un
+      // reintento InnerTube sin espera (red que parpadeó).
+      if (first.error != null) {
+        _streamCache.remove(media.id);
+        _innertube?.invalidateStreamCache(media.id, isVideo: isVideo);
+        final retry = await _innerTubeOutcome(media, isVideo: isVideo);
+        if (retry.stream != null) {
+          _cacheStream(media, retry.stream!);
+          return retry.stream;
+        }
+        if (_isPermanent(retry.error)) throw retry.error!;
+      }
+      throw yt.error ?? StateError('No se pudo reproducir ${media.title}');
+    }
+
+    // InnerTube sigue en vuelo tras el hedge: carrera real.
+    final ytFuture = _ytDlpOutcome(media, isVideo: isVideo);
+    final winner = Completer<WindowsResolvedStream?>();
+    var remaining = 2;
+    Object? lastError;
+    void onOutcome(
+      ({WindowsResolvedStream? stream, Object? error}) outcome,
+      String via,
+    ) {
+      if (winner.isCompleted) return;
+      if (outcome.stream != null) {
+        _cacheStream(media, outcome.stream!);
+        unawaited(
+          logLine(
+            'resolve: ${media.title} por $via en '
+            '${stopwatch.elapsedMilliseconds} ms',
+          ),
+        );
+        winner.complete(outcome.stream);
+        return;
+      }
+      if (_isPermanent(outcome.error)) {
+        winner.completeError(outcome.error!);
+        return;
+      }
+      lastError = outcome.error ?? lastError;
+      if (--remaining <= 0) {
+        winner.completeError(
+          lastError ?? StateError('No se pudo reproducir ${media.title}'),
+        );
+      }
+    }
+
+    unawaited(innerFuture.then((o) => onOutcome(o, 'InnerTube')));
+    unawaited(ytFuture.then((o) => onOutcome(o, 'yt-dlp')));
+    return winner.future;
   }
 
   /// Respaldo de resolve con yt-dlp.exe. Lanza con el motivo real
@@ -2183,18 +2407,24 @@ class WindowsHost extends HostChannel {
         )
         .take(3)
         .toList();
-    for (final item in playable) {
-      if (generation != _prebufferGeneration) return;
-      try {
-        await _resolveStream(
-          item,
-          isVideo: item.isVideo,
-          allowYtDlpFallback: false,
-        );
-      } catch (_) {
-        // Pre-buffer fallido = tap normal, no peor que antes.
-      }
-    }
+    // En paralelo, no en serie: las 3 visibles quedan listas a la
+    // vez (como Android 3.12). Solo InnerTube: ningún proceso
+    // yt-dlp por rolas no tocadas.
+    await Future.wait(<Future<void>>[
+      for (final item in playable)
+        () async {
+          if (generation != _prebufferGeneration) return;
+          try {
+            await _resolveStream(
+              item,
+              isVideo: item.isVideo,
+              allowYtDlpFallback: false,
+            );
+          } catch (_) {
+            // Pre-buffer fallido = tap normal, no peor que antes.
+          }
+        }(),
+    ]);
   }
 
   // ---- Biblioteca del usuario, layout, compartir, permisos ----
@@ -2543,6 +2773,7 @@ class WindowsHost extends HostChannel {
     _recordPlayed(item);
 
     final isLocal = item.isLocal || item.id.startsWith('local:');
+    final loadStopwatch = Stopwatch()..start();
     try {
       if (isLocal) {
         final path = _localPathOf(item);
@@ -2571,6 +2802,12 @@ class WindowsHost extends HostChannel {
       if (startAt > Duration.zero) await engine.seek(startAt);
       await engine.play();
       _isLoadingStream = false;
+      unawaited(
+        logLine(
+          'carga: ${item.title} sonando en '
+          '${loadStopwatch.elapsedMilliseconds} ms desde el tap',
+        ),
+      );
       _emitPlayer();
       unawaited(_prefetchNext());
       unawaited(_maybeRefill());
@@ -2607,44 +2844,23 @@ class WindowsHost extends HostChannel {
     return raw;
   }
 
-  /// Resolve con UN reintento tras 1 s si el fallo es transitorio;
-  /// permanente (`No reproducible…`) o timeout global no se
-  /// reintentan. Espejo de PlayerHost.
+  /// Resolve de la rola tocada: la carrera InnerTube∥yt-dlp de
+  /// [_doResolveStream] ya cubre el reintento transitorio sin
+  /// esperas en serie. Aquí solo se traduce "sin URL" a error
+  /// visible; nunca silencio.
   Future<WindowsResolvedStream?> _resolveWithRetry(
     MediaItem item, {
     required bool isVideo,
     required int generation,
   }) async {
-    Object? lastError;
-    for (var attempt = 0; attempt < 2; attempt++) {
-      try {
-        final resolved = await _resolveStream(
-          item,
-          isVideo: isVideo,
-          allowYtDlpFallback: attempt >= 1,
-        );
-        if (resolved != null && resolved.url.isNotEmpty) return resolved;
-        lastError = StateError('resolve sin URL');
-      } catch (error) {
-        lastError = error;
-      }
-      final message = lastError.toString();
-      final retryable =
-          !message.contains('No reproducible') &&
-          !message.contains('yt-dlp') &&
-          !message.toLowerCase().contains('timeout');
-      if (!retryable || attempt >= 1) break;
-      await logLine(
-        'carga: ${item.title} resolve FALLO ($message), reintento 1/1 en 1 s',
-      );
-      await Future<void>.delayed(const Duration(seconds: 1));
-      if (generation != _playGeneration) return null;
-      _streamCache.remove(item.id);
-      _innertube?.invalidateStreamCache(item.id, isVideo: isVideo);
+    try {
+      final resolved = await _resolveStream(item, isVideo: isVideo);
+      if (resolved != null && resolved.url.isNotEmpty) return resolved;
+      throw StateError('No se pudo reproducir ${item.title}: resolve sin URL');
+    } catch (error) {
+      await logLine('carga: ${item.title} resolve FALLO ($error)');
+      rethrow;
     }
-    await logLine('carga: ${item.title} resolve FALLO ($lastError)');
-    if (lastError != null) throw lastError;
-    return null;
   }
 
   Future<void> _prefetchNext() async {

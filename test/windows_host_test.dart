@@ -102,6 +102,7 @@ class FakeInnerTube implements WindowsInnertubeClient {
   Object? resolveError;
   int resolveFailuresBeforeSuccess = 0;
   bool resolveReturnsNull = false;
+  Duration? resolveDelay;
   final List<String> invalidated = <String>[];
 
   @override
@@ -136,6 +137,7 @@ class FakeInnerTube implements WindowsInnertubeClient {
     bool isVideo = false,
   }) async {
     resolveCalls++;
+    if (resolveDelay != null) await Future<void>.delayed(resolveDelay!);
     if (resolveFailuresBeforeSuccess > 0) {
       resolveFailuresBeforeSuccess--;
       throw StateError('red caída');
@@ -768,6 +770,8 @@ void main() {
         isVideo: false,
       );
       expect(args, contains('--dump-single-json'));
+      expect(args, contains('--socket-timeout'));
+      expect(args, contains('--retries'));
       expect(args, contains('bestaudio/best'));
       final parsed = parseWindowsYtDlpResolveJson(
         jsonEncode(<String, dynamic>{
@@ -819,6 +823,41 @@ void main() {
       expect(source, contains('isDesktopPlatform'));
       expect(source, contains("ValueKey('player-close-x')"));
       expect(source, contains('Icons.close'));
+    });
+
+    test('InnerTube sin URL: la siguiente rola va directo a yt-dlp', () async {
+      innertube.resolveReturnsNull = true;
+      runner.videoDetailsJson = jsonEncode(<String, dynamic>{
+        'url': 'https://googlevideo.example/respaldo',
+        'http_headers': <String, String>{'User-Agent': 'yt-dlp'},
+      });
+      final tools = Directory('${temp.path}/appdata/tools');
+      await tools.create(recursive: true);
+      await File('${tools.path}/yt-dlp.exe').writeAsBytes(<int>[77, 90]);
+      await host.playStream(song('aaaaaaaaaaa'));
+      expect((await host.playerStateStream.first).isPlaying, isTrue);
+      final callsAfterFirst = innertube.resolveCalls;
+      // Segunda rola: sin pagar otra vez la espera de InnerTube.
+      await host.playStream(song('bbbbbbbbbbb'));
+      expect((await host.playerStateStream.first).isPlaying, isTrue);
+      expect(innertube.resolveCalls, callsAfterFirst);
+    });
+
+    test('InnerTube colgado: yt-dlp entra en paralelo y gana', () async {
+      innertube.resolveDelay = const Duration(seconds: 30);
+      runner.videoDetailsJson = jsonEncode(<String, dynamic>{
+        'url': 'https://googlevideo.example/respaldo',
+        'http_headers': <String, String>{'User-Agent': 'yt-dlp'},
+      });
+      final tools = Directory('${temp.path}/appdata/tools');
+      await tools.create(recursive: true);
+      await File('${tools.path}/yt-dlp.exe').writeAsBytes(<int>[77, 90]);
+      final stopwatch = Stopwatch()..start();
+      await host.playStream(song('aaaaaaaaaaa'));
+      expect((await host.playerStateStream.first).isPlaying, isTrue);
+      expect(engine.opened.last, 'https://googlevideo.example/respaldo');
+      // Hedge de 900 ms + yt-dlp falso: muy por debajo de los 30 s.
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 5)));
     });
 
     test('archivo local suena sin resolve', () async {
