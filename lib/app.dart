@@ -38,23 +38,26 @@ import 'widgets/mornye_chrome.dart';
 import 'widgets/mornye_sheet.dart';
 import 'widgets/section_fade_veil.dart';
 
-/// Scroll tipo iPhone/Samsung gama alta en TODA la app (5.6):
-/// física elástica iOS (`BouncingScrollPhysics` con desaceleración
-/// rápida) en menús, listas y hojas, sin el glow de overscroll de
-/// Android y sin tope de fps (manda el vsync de la pantalla:
-/// 90/120/144 Hz). La fluidez se sostiene con listas perezosas +
-/// cacheExtent, portadas cacheadas decodificadas a su tamaño y el
-/// vidrio degradado a blur agrupado mientras se desliza (5.5), sin
-/// recalcular blur por frame ni trabajo pesado en el hilo de UI.
+/// Scroll como Mornye de verdad en TODA la app (1.0.3, verificado
+/// en mornyeapp/Mornye `lib/app.dart`, `_FluidScrollBehavior`): con
+/// el estilo Mornye (vidrio) su física es
+/// `BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())`
+/// TAL CUAL, con la desaceleración normal de iOS. Su
+/// `AndroidGlideScrollPhysics` (glide de Android + rebote) es solo
+/// para el estilo Material en Android, no para el vidrio. Aquí
+/// había `decelerationRate: fast` (5.6): el fling se moría antes,
+/// había que deslizar más veces y la lista se sentía pesada al
+/// lado de Mornye. Sin glow de overscroll y sin tope de fps (manda
+/// el vsync: 90/120/144 Hz). La fluidez se sostiene con listas
+/// perezosas sin cacheExtent inventado (Mornye no pone ninguno: el
+/// default del viewport), portadas decodificadas al tamaño exacto
+/// mostrado y el vidrio sin degradar al deslizar (1.0.3).
 class PocoyiScrollBehavior extends MaterialScrollBehavior {
   const PocoyiScrollBehavior();
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
-      const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-        decelerationRate: ScrollDecelerationRate.fast,
-      );
+      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
 
   @override
   Widget buildOverscrollIndicator(
@@ -480,7 +483,6 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
 
   /// Apaga el estado "deslizando" un poco después del ScrollEnd
   /// (5.1 fluidez): el vidrio vuelve a lente completa al parar.
-  Timer? _scrollIdleTimer;
 
   /// Suscripción al enlace compartido (ACTION_SEND en caliente).
   StreamSubscription<String>? _shareSubscription;
@@ -551,7 +553,20 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
       final items = next.value;
       if (items == null) return;
       // Primeras portadas de Biblioteca a caché de imagen, al
-      // tamaño de la cuadrícula (cubeta 320, 5.9).
+      // decode EXACTO de la cuadrícula (1.0.3, como Mornye): si el
+      // precache pidiera otro tamaño, la celda decodificaría otra
+      // vez al entrar y el calentamiento no serviría. Mismo cálculo
+      // de columnas/celda que `_RecentlyAddedSection`.
+      final width = MediaQuery.sizeOf(context).width;
+      final columns = isDesktopPlatform
+          ? ((width - 280) / 230).floor().clamp(3, 6)
+          : 2;
+      final tileWidth = (width - 40 - 20 * (columns - 1)) / columns;
+      final decodeWidth =
+          (tileWidth * MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0))
+              .round()
+              .clamp(64, 512)
+              .toInt();
       var count = 0;
       for (final item in items) {
         if (count >= 12) break;
@@ -564,8 +579,8 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
         unawaited(
           precacheImage(
             CachedNetworkImageProvider(
-              CoverImage.sizedCoverUrl(url, 320),
-              maxWidth: 320,
+              CoverImage.sizedCoverUrl(url, decodeWidth),
+              maxWidth: decodeWidth,
             ),
             context,
           ).catchError((_) {}),
@@ -593,48 +608,16 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     }
   }
 
-  bool _scrolling = false;
-
   bool _handleScroll(ScrollNotification notification) {
-    // 5.9: el vidrio se degrada a blur agrupado también al
-    // deslizar en horizontal (estanterías de Inicio): antes solo
-    // en vertical y la lente de la barra se repintaba entera con
-    // cada frame del scroll lateral, como se ve en la comparación
-    // con Mornye. El plegado de la barra sigue siendo vertical
-    // (MornyeChrome.handleScroll decide por eje).
-    final axis = notification.metrics.axis;
-    if (axis == Axis.vertical || axis == Axis.horizontal) {
-      if (notification is ScrollStartNotification ||
-          notification is ScrollUpdateNotification ||
-          notification is OverscrollNotification) {
-        // 5.5 fluidez: nada de cancelar/crear el timer en cada
-        // notificación (llegan por frame). Solo se toca al empezar
-        // de verdad y al terminar; el estado local evita escrituras
-        // repetidas al provider.
-        if (!_scrolling) {
-          _scrolling = true;
-          _scrollIdleTimer?.cancel();
-          _scrollIdleTimer = null;
-          ref.read(scrollingProvider.notifier).set(true);
-        }
-      } else if (notification is ScrollEndNotification) {
-        if (_scrolling && _scrollIdleTimer == null) {
-          // La calidad completa del vidrio vuelve ~90 ms tras parar.
-          _scrollIdleTimer = Timer(const Duration(milliseconds: 90), () {
-            _scrollIdleTimer = null;
-            _scrolling = false;
-            if (mounted) ref.read(scrollingProvider.notifier).set(false);
-          });
-        }
-      }
-    }
+    // 1.0.3: el vidrio ya no se degrada al deslizar (perdía el
+    // borde 3D y al soltar saltaba el brillo). Solo queda el
+    // plegado de la barra, que decide por eje en MornyeChrome.
     return _chrome.handleScroll(notification);
   }
 
   @override
   void dispose() {
     _shareSubscription?.cancel();
-    _scrollIdleTimer?.cancel();
     _dip.dispose();
     super.dispose();
   }

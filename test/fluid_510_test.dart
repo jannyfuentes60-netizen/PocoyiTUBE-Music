@@ -54,45 +54,29 @@ void main() {
     expect(images.last.fadeInDuration, const Duration(milliseconds: 180));
   });
 
-  testWidgets('vidrio que no muestrea fondo no se reconstruye al deslizar', (
+  testWidgets('vidrio que no muestrea fondo conserva su borde', (
     tester,
   ) async {
-    late WidgetRef capturedRef;
     await tester.pumpWidget(
-      ProviderScope(
+      const ProviderScope(
         child: MaterialApp(
           home: Scaffold(
-            body: Consumer(
-              builder: (context, ref, _) {
-                capturedRef = ref;
-                return const MornyeGlass.navigation(
-                  radius: 22,
-                  blurEnabled: true,
-                  samplesBackdrop: false,
-                  child: SizedBox.square(dimension: 44),
-                );
-              },
+            body: MornyeGlass.navigation(
+              radius: 22,
+              blurEnabled: true,
+              samplesBackdrop: false,
+              child: SizedBox.square(dimension: 44),
             ),
           ),
         ),
       ),
     );
-    CustomPainter? painterOf() => tester
+    final painter = tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((paint) => paint.foregroundPainter)
         .whereType<CustomPainter>()
         .firstOrNull;
-    final before = painterOf();
-    expect(before, isNotNull);
-    // Empieza el scroll: antes esto reconstruía el botón de cada
-    // tarjeta visible y en caché, en el frame del gesto.
-    capturedRef.read(scrollingProvider.notifier).set(true);
-    await tester.pump();
-    expect(identical(painterOf(), before), isTrue);
-    // Y al parar tampoco.
-    capturedRef.read(scrollingProvider.notifier).set(false);
-    await tester.pump();
-    expect(identical(painterOf(), before), isTrue);
+    expect(painter, isNotNull);
   });
 
   testWidgets('Editar Inicio respeta el área segura superior', (tester) async {

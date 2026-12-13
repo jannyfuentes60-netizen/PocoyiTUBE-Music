@@ -75,51 +75,77 @@ class MornyeContextMenu extends StatelessWidget {
     return RepaintBoundary(
       child: MornyeGlassPanel.overlay(
         radius: 28,
+        // El vidrio y las opciones grandes de arriba quedan fijos:
+        // solo se desliza la lista de opciones en fila, dentro del
+        // panel. Antes todo el menú iba en un solo scroll y al
+        // deslizar se arrastraba el vidrio completo con sus opciones.
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             if (quickActions.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    for (final action in quickActions)
-                      Expanded(
-                        child: _QuickAction(action: action, dense: dense),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    // Con 3 atajos o menos ocupan todo el ancho, como
+                    // siempre; si algún menú trae más, la tira se
+                    // desliza en horizontal sin mover el resto.
+                    final itemWidth = quickActions.length <= 3
+                        ? constraints.maxWidth / quickActions.length
+                        : 96.0;
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          for (final action in quickActions)
+                            SizedBox(
+                              width: itemWidth,
+                              child: _QuickAction(action: action, dense: dense),
+                            ),
+                        ],
                       ),
-                  ],
+                    );
+                  },
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  for (var i = 0; i < visibleGroups.length; i++) ...<Widget>[
-                    if (i > 0 || quickActions.isNotEmpty)
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          vertical: i == 0
-                              ? 0
-                              : dense
-                              ? 4
-                              : 8,
-                        ),
-                        child: Divider(
-                          height: 0.5,
-                          thickness: 0.5,
-                          indent: 16,
-                          endIndent: 16,
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: dark ? 0.18 : 0.12,
+            Flexible(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      for (
+                        var i = 0;
+                        i < visibleGroups.length;
+                        i++
+                      ) ...<Widget>[
+                        if (i > 0 || quickActions.isNotEmpty)
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: i == 0
+                                  ? 0
+                                  : dense
+                                  ? 4
+                                  : 8,
+                            ),
+                            child: Divider(
+                              height: 0.5,
+                              thickness: 0.5,
+                              indent: 16,
+                              endIndent: 16,
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: dark ? 0.18 : 0.12,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    for (final action in visibleGroups[i])
-                      _MenuRow(action: action, dense: dense),
-                  ],
-                ],
+                        for (final action in visibleGroups[i])
+                          _MenuRow(action: action, dense: dense),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
@@ -353,12 +379,13 @@ Future<T?> showMornyeContextMenu<T>(
               width: menuWidth,
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: maxHeight),
-                child: SingleChildScrollView(
-                  child: MornyeContextMenu(
-                    quickActions: quickActions,
-                    groups: groups,
-                    dense: dense,
-                  ),
+                // Sin scroll aquí fuera: el panel de vidrio queda fijo
+                // y el único scroll vertical es el de la lista de
+                // opciones dentro del menú.
+                child: MornyeContextMenu(
+                  quickActions: quickActions,
+                  groups: groups,
+                  dense: dense,
                 ),
               ),
             ),

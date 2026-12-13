@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -71,8 +70,9 @@ class DownloadsScreen extends ConsumerWidget {
             0,
       ),
     );
+    // 1.0.3: sin scrollCacheExtent inventado, como Mornye (default
+    // del viewport); el 600 construía celdas de más en cada fling.
     return CustomScrollView(
-      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       slivers: <Widget>[
         // Encabezado (fase 3.6): como el de Inicio (3.5) — el
         // `SliverAppBar.large` es el cuadro del top que Mornye NO
@@ -555,6 +555,7 @@ class _RecentlyAddedSectionState extends ConsumerState<_RecentlyAddedSection> {
               return _RecentlyAddedTile(
                 key: ValueKey('recent-${item.id}'),
                 item: item,
+                tileWidth: tileWidth,
                 heroTag: coverHeroTag(
                   'library-recent:$index',
                   item.toMediaItem(),
@@ -578,9 +579,13 @@ class _RecentlyAddedTile extends StatelessWidget {
     required this.item,
     required this.onTap,
     required this.heroTag,
+    required this.tileWidth,
   });
 
   final DownloadEntity item;
+
+  /// Ancho de la celda: fija el decode exacto de la portada (1.0.3).
+  final double tileWidth;
   final VoidCallback onTap;
   final String heroTag;
 
@@ -601,17 +606,19 @@ class _RecentlyAddedTile extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
-                  RepaintBoundary(
-                    child: CoverHero(
-                      tag: heroTag,
-                      radius: PocoyiDesign.coverRadius,
-                      otherRadius: PocoyiDesign.detailCoverRadius,
-                      imageUrl: item.thumbnailUrl,
-                      child: CoverImage(
-                        url: item.thumbnailUrl,
-                        borderRadius: BorderRadius.circular(
-                          PocoyiDesign.coverRadius,
-                        ),
+                  // Sin boundary de portada: la celda ya va en el del
+                  // delegate del grid (1.0.3). Decode exacto al ancho
+                  // de la celda, como Mornye.
+                  CoverHero(
+                    tag: heroTag,
+                    radius: PocoyiDesign.coverRadius,
+                    otherRadius: PocoyiDesign.detailCoverRadius,
+                    imageUrl: item.thumbnailUrl,
+                    child: CoverImage(
+                      url: item.thumbnailUrl,
+                      decodeLogicalSize: tileWidth,
+                      borderRadius: BorderRadius.circular(
+                        PocoyiDesign.coverRadius,
                       ),
                     ),
                   ),
@@ -713,7 +720,6 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
         .toList();
     final completed = _items.where((d) => d.status == 'COMPLETED').toList();
     return CustomScrollView(
-      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       slivers: <Widget>[
         SliverToBoxAdapter(
           child: Padding(

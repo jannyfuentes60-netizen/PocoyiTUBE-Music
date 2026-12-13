@@ -253,19 +253,21 @@ class _SongRowState extends ConsumerState<SongRow> {
                     ),
                     const SizedBox(width: 4),
                   ],
-                  RepaintBoundary(
-                    child: CoverHero(
-                      tag: heroTag,
-                      radius: item.isArtist ? 26 : 8,
-                      otherRadius: item.isArtist ? 0 : 16,
-                      imageUrl: item.thumbnailUrl,
-                      child: CoverImage.forItem(
-                        item,
-                        width: 52,
-                        height: 52,
-                        borderRadius: BorderRadius.circular(
-                          item.isArtist ? 26 : 8,
-                        ),
+                  // Sin RepaintBoundary de portada: la fila entera ya
+                  // va en el del delegate de la lista (1.0.3; el de
+                  // aquí duplicaba capa y memoria raster por fila,
+                  // como no hace Mornye en sus filas).
+                  CoverHero(
+                    tag: heroTag,
+                    radius: item.isArtist ? 26 : 8,
+                    otherRadius: item.isArtist ? 0 : 16,
+                    imageUrl: item.thumbnailUrl,
+                    child: CoverImage.forItem(
+                      item,
+                      width: 52,
+                      height: 52,
+                      borderRadius: BorderRadius.circular(
+                        item.isArtist ? 26 : 8,
                       ),
                     ),
                   ),

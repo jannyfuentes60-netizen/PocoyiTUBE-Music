@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -115,8 +114,7 @@ import 'visible_songs.dart';
 /// `build` del inicio solo observa `downloadsProvider` con `select`
 /// del NÚMERO de completadas (los ticks de progreso no lo cambian, así
 /// que no reconstruyen nada) para decidir el estado vacío. Las
-/// portadas van en `RepaintBoundary` para que el scroll no repinte
-/// la imagen con cada frame.
+/// portadas se decodifican al tamaño exacto mostrado, como Mornye.
 ///
 /// Pulido del Inicio (fase 3.5): el encabezado compacto de Mornye
 /// (título 28 en negrita en la línea del botón de perfil, 6 de aire
@@ -167,10 +165,14 @@ class HomeScreen extends ConsumerWidget {
     // 4.2/5.0: el despeje inferior vive DENTRO de la deslizada y lo
     // observa solo el pie (BottomClearanceSpace), no esta pantalla:
     // plegar la barra al deslizar ya no reconstruye el Inicio entero.
+    // 1.0.3 scroll como Mornye: SIN scrollCacheExtent inventado.
+    // Mornye no pone ninguno en Inicio/Biblioteca/Buscar (default
+    // del viewport, 250 px); el 600 de la 5.0 construía ~10 filas
+    // extra por adelantado (medido: 20 filas y 42 RepaintBoundary
+    // al abrir vs 14 y 30 con el default, viewport 360x640) y cada
+    // fling pagaba ese trabajo extra en los frames del gesto, con
+    // más capas vivas compitiendo por la caché raster de la Mali.
     return CustomScrollView(
-      // 5.0 fluidez: precargar un tramo más de scroll para que las
-      // secciones no se construyan en el frame en que entran.
-      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       slivers: <Widget>[
         // Encabezado (fase 3.5): el `SliverAppBar.large` dejaba ~70 dp
         // de negro vacío arriba — su alto expandido (~128 + barra de
@@ -402,7 +404,7 @@ class HomeScreen extends ConsumerWidget {
         // 5.10: las secciones de lista se aplanan en el sliver:
         // encabezado + una fila por hijo. Antes la sección era una
         // Column con TODAS sus filas: al entrar en el cacheExtent
-        // (600 px antes de verse) se construían de golpe decenas
+        // se construían de golpe decenas
         // de SongRow con su portada y menú en un solo frame — el
         // trabón en el medio de la lista que reportó el usuario
         // ("como que cada vez que deslizas estuviera cargando todo
@@ -418,26 +420,28 @@ class HomeScreen extends ConsumerWidget {
         );
         for (var index = 0; index < section.items.length; index++) {
           final item = section.items[index];
+          // Sin RepaintBoundary manual: el delegate del sliver ya
+          // envuelve cada hijo en uno (addRepaintBoundaries por
+          // defecto, como en Mornye); el manual duplicaba la capa
+          // y su memoria raster por fila (1.0.3).
           widgets.add(
-            RepaintBoundary(
+            SongRow(
               key: ValueKey<String>('$origin:row:$index:${item.id}'),
-              child: SongRow(
-                item: item,
-                heroTag: item.browseId == null
-                    ? null
-                    : coverHeroTag('$origin:$index', item),
-                queue: section.items,
-                subtitle: item.year == null
-                    ? item.channel
-                    : '${item.channel} • ${item.year}',
-                onTap: () => HomeScreen._play(
-                  context,
-                  ref,
-                  item,
-                  section.items,
-                  heroTag: coverHeroTag('$origin:$index', item),
-                  heroFromRadius: item.isArtist ? 26 : 8,
-                ),
+              item: item,
+              heroTag: item.browseId == null
+                  ? null
+                  : coverHeroTag('$origin:$index', item),
+              queue: section.items,
+              subtitle: item.year == null
+                  ? item.channel
+                  : '${item.channel} • ${item.year}',
+              onTap: () => HomeScreen._play(
+                context,
+                ref,
+                item,
+                section.items,
+                heroTag: coverHeroTag('$origin:$index', item),
+                heroFromRadius: item.isArtist ? 26 : 8,
               ),
             ),
           );
@@ -836,21 +840,20 @@ Widget _coverImage(
   required double radius,
   String? heroTag,
 }) {
-  // RepaintBoundary: el scroll no repinta la portada con cada frame.
-  return RepaintBoundary(
-    child: CoverHero(
-      // Solo vuela lo que abre página (álbum/playlist/artista).
-      tag: item.browseId == null ? null : heroTag,
-      radius: radius,
-      otherRadius: item.isArtist ? 0 : 16,
-      imageUrl: item.thumbnailUrl,
-      child: CoverImage.forItem(
-        item,
-        width: width,
-        height: height,
-        borderRadius: BorderRadius.circular(radius),
-        iconSize: 40,
-      ),
+  // Sin RepaintBoundary propio: la tarjeta entera ya va en el del
+  // delegate de la lista; otro aquí duplicaba capa y memoria (1.0.3).
+  return CoverHero(
+    // Solo vuela lo que abre página (álbum/playlist/artista).
+    tag: item.browseId == null ? null : heroTag,
+    radius: radius,
+    otherRadius: item.isArtist ? 0 : 16,
+    imageUrl: item.thumbnailUrl,
+    child: CoverImage.forItem(
+      item,
+      width: width,
+      height: height,
+      borderRadius: BorderRadius.circular(radius),
+      iconSize: 40,
     ),
   );
 }
@@ -939,24 +942,29 @@ class _TopPicksRow extends StatelessWidget {
     final cardHeight = cardWidth * 4 / 3;
     return SizedBox(
       height: cardHeight,
-      child: ListView.separated(
+      // 1.0.3: extent fijo como las estanterías de Explore de
+      // Mornye (`ListView.builder(itemExtent: cardSize)`,
+      // home_tab_explore.dart): la maquinaria de scroll conoce el
+      // ancho de cada tarjeta sin medirla, y el gap de 16 va dentro
+      // del extent (padding derecho de la tarjeta). Sin
+      // scrollCacheExtent inventado: el default de Mornye.
+      // El padding derecho es 4 porque el último extent ya trae
+      // sus 16 de gap: la última tarjeta descansa con 20 a la
+      // derecha, como antes. El corte de la segunda tarjeta en el
+      // borde es el vistazo intencional de Mornye ("A phone shows
+      // one card and a good part of the next").
+      child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        // 5.9: precargar tarjetas fuera de pantalla para que al
-        // deslizar ya estén construidas (sin pop-in ni tirón).
-        scrollCacheExtent: const ScrollCacheExtent.pixels(480),
-        // El 20 simétrico incluye el padding de fin de lista: la última
-        // tarjeta descansa con 20 a la derecha. El corte de la segunda
-        // tarjeta en el borde es el vistazo intencional de Mornye
-        // ("A phone shows one card and a good part of the next").
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        itemExtent: cardWidth + 16,
+        padding: const EdgeInsets.only(left: 20, right: 4),
         itemCount: items.length,
-        separatorBuilder: (context, _) => const SizedBox(width: 16),
         itemBuilder: (context, index) {
           final item = items[index];
           return _withSongMenu(
             item,
             onLongPress,
-            child: RepaintBoundary(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16),
               child: SizedBox(
                 width: cardWidth,
                 child: InkWell(
@@ -1112,22 +1120,22 @@ class _ShelfRow extends StatelessWidget {
     final coverSize = isDesktopPlatform ? 168.0 : 120.0;
     return SizedBox(
       height: coverSize + 52 * textScale,
-      child: ListView.separated(
+      // 1.0.3: extent fijo (cover + gap) como Mornye Explore y sin
+      // scrollCacheExtent inventado; la tarjeta va en el
+      // RepaintBoundary del delegate, sin uno manual duplicado.
+      // Padding derecho 4 + gap 16 del último extent = 20 al final.
+      child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        scrollCacheExtent: const ScrollCacheExtent.pixels(480),
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        itemExtent: coverSize + 16,
+        padding: const EdgeInsets.only(left: 20, right: 4),
         itemCount: items.length,
-        separatorBuilder: (context, _) => const SizedBox(width: 16),
         itemBuilder: (context, index) {
           final item = items[index];
           return _withSongMenu(
             item,
             onLongPress,
-            // 5.10: la tarjeta entera en su propio RepaintBoundary
-            // (como Top Picks y Quick play): al deslizar se mueve
-            // como una pieza ya pintada, sin repintar portada,
-            // botón y textos con cada frame.
-            child: RepaintBoundary(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16),
               child: SizedBox(
                 width: coverSize,
                 child: InkWell(
@@ -1196,24 +1204,28 @@ class _QuickPlayGrid extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: LayoutBuilder(
-        builder: (context, constraints) => GridView.count(
+        builder: (context, constraints) {
           // PC: columnas según el ancho real del contenido.
-          crossAxisCount: isDesktopPlatform
+          final columns = isDesktopPlatform
               ? (constraints.maxWidth / 190).floor().clamp(3, 7)
-              : 3,
-          mainAxisSpacing: 4,
-          crossAxisSpacing: 4,
-          childAspectRatio: 1,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          children: <Widget>[
-            for (var index = 0; index < items.length; index++)
-              () {
-                final item = items[index];
-                return _withSongMenu(
-                  item,
-                  onLongPress,
-                  child: RepaintBoundary(
+              : 3;
+          final cellSize = (constraints.maxWidth - 4 * (columns - 1)) / columns;
+          return GridView.count(
+            crossAxisCount: columns,
+            mainAxisSpacing: 4,
+            crossAxisSpacing: 4,
+            childAspectRatio: 1,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            children: <Widget>[
+              for (var index = 0; index < items.length; index++)
+                () {
+                  final item = items[index];
+                  // Sin RepaintBoundary manual: el grid ya pone uno
+                  // por celda (1.0.3, capas duplicadas fuera).
+                  return _withSongMenu(
+                    item,
+                    onLongPress,
                     child: InkWell(
                       onTap: () =>
                           onTap(item, coverHeroTag('$origin:$index', item), 10),
@@ -1234,7 +1246,8 @@ class _QuickPlayGrid extends StatelessWidget {
                             ),
                             // 4.1: portada con caché + fallback de YouTube
                             // (las recuperadas ya no caen al ♪). Sin tamaño:
-                            // llena la celda del grid.
+                            // llena la celda del grid; el decode va al
+                            // tamaño exacto de la celda (1.0.3).
                             CoverHero(
                               tag: item.browseId == null
                                   ? null
@@ -1242,7 +1255,11 @@ class _QuickPlayGrid extends StatelessWidget {
                               radius: 10,
                               otherRadius: item.isArtist ? 0 : 16,
                               imageUrl: item.thumbnailUrl,
-                              child: CoverImage.forItem(item, iconSize: 40),
+                              child: CoverImage.forItem(
+                                item,
+                                iconSize: 40,
+                                decodeLogicalSize: cellSize,
+                              ),
                             ),
                             Container(
                               decoration: BoxDecoration(
@@ -1292,11 +1309,11 @@ class _QuickPlayGrid extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ),
-                );
-              }(),
-          ],
-        ),
+                  );
+                }(),
+            ],
+          );
+        },
       ),
     );
   }

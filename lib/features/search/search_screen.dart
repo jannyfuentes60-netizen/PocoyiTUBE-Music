@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -273,8 +272,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     // observa solo el espaciador final (BottomClearanceSpace), no
     // esta pantalla: plegar la barra al deslizar ya no reconstruye
     // Buscar entero.
+    // 1.0.3: sin scrollCacheExtent inventado, como Mornye (default
+    // del viewport); el 600 construía filas de más en cada fling.
     return CustomScrollView(
-      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       slivers: <Widget>[
         // Encabezado (fase 3.6): como el de Inicio (3.5) — el
         // `SliverAppBar.large` es el cuadro del top que Mornye NO
@@ -846,20 +846,18 @@ class _CollectionSearchRow extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
             child: Row(
               children: <Widget>[
-                RepaintBoundary(
-                  child: CoverHero(
-                    tag: heroTag,
-                    radius: item.isArtist ? 26 : 8,
-                    otherRadius: item.isArtist ? 0 : 16,
-                    imageUrl: item.thumbnailUrl,
-                    child: CoverImage.forItem(
-                      item,
-                      width: 52,
-                      height: 52,
-                      borderRadius: BorderRadius.circular(
-                        item.isArtist ? 26 : 8,
-                      ),
-                    ),
+                // Sin boundary de portada: la fila ya va en el del
+                // delegate (1.0.3, capas duplicadas fuera).
+                CoverHero(
+                  tag: heroTag,
+                  radius: item.isArtist ? 26 : 8,
+                  otherRadius: item.isArtist ? 0 : 16,
+                  imageUrl: item.thumbnailUrl,
+                  child: CoverImage.forItem(
+                    item,
+                    width: 52,
+                    height: 52,
+                    borderRadius: BorderRadius.circular(item.isArtist ? 26 : 8),
                   ),
                 ),
                 const SizedBox(width: 12),

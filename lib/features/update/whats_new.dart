@@ -91,6 +91,23 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
             '• On PC the little person icon is gone and the '
             'Settings button opens properly.',
       ),
+      35: (
+        es:
+            'PocoyiTUBE Music 1.0.3\n\n'
+            '• El liquid glass se ve igual deslizando y en reposo: '
+            'ya no pierde los bordes 3D ni se pone más brilloso '
+            'al soltar.\n'
+            '• En el menú de 3 puntos el vidrio y las opciones '
+            'grandes se quedan fijos: solo se desliza la lista de '
+            'opciones.',
+        en:
+            'PocoyiTUBE Music 1.0.3\n\n'
+            '• Liquid glass looks the same while scrolling and at '
+            'rest: it no longer loses its 3D edges or gets brighter '
+            'when you let go.\n'
+            '• In the three-dot menu the glass and the big options '
+            'stay put: only the options list scrolls.',
+      ),
     };
 
 /// Notas de novedades para [baseVersionCode] en [languageCode]

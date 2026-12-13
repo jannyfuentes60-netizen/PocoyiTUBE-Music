@@ -31,6 +31,7 @@ class CoverImage extends StatelessWidget {
     this.borderRadius = BorderRadius.zero,
     this.iconSize = 24,
     this.fit = BoxFit.cover,
+    this.decodeLogicalSize,
   });
 
   /// Portada desde un [MediaItem]: aplica el fallback de YouTube solo
@@ -43,6 +44,7 @@ class CoverImage extends StatelessWidget {
     BorderRadiusGeometry borderRadius = BorderRadius.zero,
     double iconSize = 24,
     BoxFit fit = BoxFit.cover,
+    double? decodeLogicalSize,
   }) {
     final videoId = item.isLocal || item.browseId != null ? null : item.id;
     return CoverImage(
@@ -53,6 +55,7 @@ class CoverImage extends StatelessWidget {
       borderRadius: borderRadius,
       iconSize: iconSize,
       fit: fit,
+      decodeLogicalSize: decodeLogicalSize,
     );
   }
 
@@ -69,6 +72,13 @@ class CoverImage extends StatelessWidget {
   final BorderRadiusGeometry borderRadius;
   final double iconSize;
   final BoxFit fit;
+
+  /// Lado mayor lógico de una celda de lista/grid cuyo tamaño lo dan
+  /// las constraints (Quick play, cuadrícula de Biblioteca): fija el
+  /// decode exacto de Mornye sin fijar el layout. Null = se deduce
+  /// del tamaño explícito o, si anima (reproductor, vuelo Hero), de
+  /// las cubetas estables de siempre.
+  final double? decodeLogicalSize;
 
   /// La URL que de verdad se carga, AL TAMAÑO MOSTRADO (5.9 fluidez
   /// como Mornye). Antes toda portada de red se pedía gigante:
@@ -221,7 +231,25 @@ class CoverImage extends StatelessWidget {
     // portada llena su cuadrado sin deformarse en todo tamaño y
     // durante todo el morph/vuelo.
     final longestSide = displayW > displayH ? displayW : displayH;
-    final cacheWidth = decodeBucket((longestSide * dpr).ceil());
+    // 1.0.3 scroll como Mornye de verdad (`cached_cover_image.dart`,
+    // `_cacheExtentForLogicalSize`): en filas/tarjetas de tamaño FIJO
+    // el decode es exacto, `round(lado * dpr)` acotado a 64..512, no
+    // la cubeta siguiente. La cubeta decodificaba de más en cada
+    // portada del scroll (fila de 52 dp a dpr 2: 128 px en vez de
+    // 104, +51% de píxeles; estantería de 120: 320 en vez de 240,
+    // +78%): más decode, más memoria de caché y más muestreo por
+    // frame en la Mali del A07. Las cubetas se quedan donde el
+    // tamaño ANIMA (portada grande del reproductor, vuelo Hero: sin
+    // tamaño explícito ni [decodeLogicalSize] y lado > 200), porque
+    // ahí el decode exacto recrearía el proveedor por frame (5.5).
+    final fixedListSize =
+        decodeLogicalSize ??
+        (width != null && height != null && longestSide <= 200
+            ? longestSide
+            : null);
+    final cacheWidth = fixedListSize != null
+        ? (fixedListSize * dpr.clamp(1.0, 3.0)).round().clamp(64, 512).toInt()
+        : decodeBucket((longestSide * dpr).ceil());
     final resolved = _resolvedUrlFor(cacheWidth);
     Widget child;
     if (resolved == null) {
@@ -232,6 +260,12 @@ class CoverImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
+        // Como el `filterQuality: FilterQuality.low` de Mornye en
+        // portadas de lista (la de red ya lo trae por defecto en
+        // cached_network_image): muestreo barato al deslizar.
+        filterQuality: fixedListSize != null
+            ? FilterQuality.low
+            : FilterQuality.medium,
         cacheWidth: cacheWidth,
         // Al cambiar de rola se conserva el frame anterior hasta
         // que la nueva portada decodifica: sin hueco en blanco.
@@ -255,7 +289,19 @@ class CoverImage extends StatelessWidget {
         // (repintado por frame, decenas traslapadas en el medio de
         // la lista). La grande del reproductor conserva el
         // crossfade anti-parpadeo de la 5.5 al cambiar de rola.
-        fadeInDuration: longestSide <= 160
+        // 1.0.3, como Mornye (`_fade` en cached_cover_image.dart):
+        // tampoco hay fade en la tarjeta grande que se construye
+        // mientras la lista va en fling — se pregunta al eje propio
+        // y al vertical, porque una estantería desliza de lado
+        // mientras la página baja. Sin capas de opacidad
+        // traslapadas en los frames del scroll.
+        fadeInDuration:
+            longestSide <= 160 ||
+                Scrollable.recommendDeferredLoadingForContext(context) ||
+                Scrollable.recommendDeferredLoadingForContext(
+                  context,
+                  axis: Axis.vertical,
+                )
             ? Duration.zero
             : const Duration(milliseconds: 180),
       );

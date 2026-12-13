@@ -266,16 +266,16 @@ void main() {
       expect(settings, contains('checkUpdate(manual: true)'));
     });
 
-    test('versión 1.0.2 base 34 en pubspec y novedades; update.json anuncia tras publicar', () {
+    test('versión 1.0.3 base 35 en pubspec y novedades; update.json anuncia tras publicar', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 1.0.2+34'),
+        contains('version: 1.0.3+35'),
       );
       final update = File('update.json').readAsStringSync();
-      expect(update, contains('"versionCode": 33'));
-      expect(update, contains('/v1.0.1/pocoyitube.apk'));
-      expect(whatsNewNotes(34, 'es'), contains('1.0.2'));
-      expect(whatsNewNotes(34, 'en'), contains('updates button'));
+      expect(update, contains('"versionCode": 34'));
+      expect(update, contains('/v1.0.2/pocoyitube.apk'));
+      expect(whatsNewNotes(35, 'es'), contains('1.0.3'));
+      expect(whatsNewNotes(35, 'en'), contains('Liquid glass'));
     });
   });
 
@@ -290,7 +290,7 @@ void main() {
         r'^version: *([0-9]+(?:\.[0-9]+)+)',
         multiLine: true,
       ).firstMatch(pubspec)!.group(1);
-      expect(version, '1.0.2');
+      expect(version, '1.0.3');
     });
 
     test('update.json apunta a copias fijas que el workflow sí crea', () {

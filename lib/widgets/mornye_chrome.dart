@@ -4,7 +4,6 @@ import 'dart:ui' show ImageFilter, lerpDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pocoyitube_music/core/providers/providers.dart';
 import 'package:pocoyitube_music/core/providers/runtime_profile_provider.dart';
 import 'package:pocoyitube_music/core/theme/mornye_theme.dart';
 import 'package:pocoyitube_music/core/theme/mornye_tokens.dart';
@@ -213,7 +212,7 @@ class MornyeGlass extends ConsumerWidget {
   // Quantized and shared across surfaces. Avoid composed color filters and
   // rebuilding a Gaussian filter for each clarity-slider animation frame.
   // Sigmas exactos de Mornye (mornye_chrome.dart): [2, 3, 6, 16].
-  // [scroll, FROST, liquid sin lente, claridad baja]
+  // [claridad alta, FROST, liquid sin lente, claridad baja]
   static const _blurSigmas = [2.0, 3.0, 6.0, 16.0];
   static final _blurs = [
     for (final sigma in _blurSigmas)
@@ -345,30 +344,13 @@ class MornyeGlass extends ConsumerWidget {
         samplesBackdrop &&
         !insideGlass &&
         clarity > blurThreshold;
-    // 5.1 fluidez: mientras se desliza, nada de lente premium. La
-    // lente (shader de refracción + frost sobre el contenido que se
-    // mueve debajo) es el costo dominante por frame en gama baja
-    // (Mali-G57 del A07): cada frame de scroll la repinta entera.
-    // Durante el scroll se usa el blur simple de sigma bajo
-    // (BackdropFilter.grouped, índice 0) y al parar vuelve la lente
-    // completa: en reposo se ve exactamente igual.
-    // 5.10: solo las superficies que muestrean el fondo reaccionan
-    // al scroll. Antes TODA superficie de vidrio observaba
-    // scrollingProvider: el botón de 3 puntos de cada tarjeta
-    // (samplesBackdrop: false, 5.9) se reconstruía al empezar a
-    // deslizar y otra vez al parar, decenas de widgets en el frame
-    // del gesto — el trabón en el medio de la lista que reportó el
-    // usuario ("como que cada vez que deslizas estuviera cargando
-    // todo otra vez"; en el rebote de los extremos no entra nada
-    // nuevo y se veía fluido). Con select, el valor para una
-    // superficie que no muestrea es siempre false y nunca la
-    // reconstruye; barra/mini-reproductor/hojas se degradan igual
-    // que antes, con los valores exactos de Mornye.
-    final scrolling = ref.watch(
-      scrollingProvider.select((value) => samplesBackdrop && value),
-    );
+    // 1.0.3: el vidrio NO se degrada al deslizar. Antes, mientras
+    // había scroll, la lente premium se apagaba y quedaba un blur
+    // plano sin borde 3D; al soltar volvía la lente y el brillo
+    // saltaba ("se ve feo así"). Mornye no cambia el material con
+    // el gesto: la lente, su borde y su brillo son los mismos
+    // deslizando y en reposo, con los valores exactos de Mornye.
     final useLens =
-        !scrolling &&
         refracts &&
         sampleBackdrop &&
         firstInGroup &&
@@ -377,9 +359,7 @@ class MornyeGlass extends ConsumerWidget {
         shaderFiltersSupported;
     // Clear glass softens the backdrop less. Keep the mid-range fallback at
     // its small blur budget, and reuse these filters in the lens renderer too.
-    final filterIndex = scrolling
-        ? 0
-        : level == MornyeGlassLevel.frosted
+    final filterIndex = level == MornyeGlassLevel.frosted
         ? 1
         : clarity >= 0.9
         ? 0
