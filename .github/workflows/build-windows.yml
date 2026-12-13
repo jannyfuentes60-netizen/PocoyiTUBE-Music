@@ -1,0 +1,164 @@
+name: Build Windows (prueba)
+
+# PocoyiTUBE Music — empaquetado Windows, carril de PRUEBA.
+#
+# Separado a propósito del flujo Android (.github/workflows/build.yml,
+# que no se toca): este workflow NO corre en push ni en tags, solo
+# cuando se dispara a mano (workflow_dispatch). Publica únicamente en
+# el pre-release `windows-prueba`; nunca crea ni modifica el release
+# oficial y nunca borra releases anteriores (si windows-prueba ya
+# existe, le sube los archivos encima con --clobber).
+#
+# Produce, en dist/:
+#   pocoyitube-windows-setup.exe            (nombre fijo, para la página)
+#   pocoyitube-windows-v<versión>-setup.exe (mismo instalador, con versión)
+#   pocoyitube-windows-portable.zip         (zip portable, nombre fijo)
+#   pocoyitube-windows-v<versión>-portable.zip
+#   SHA256SUMS-windows.txt
+#
+# El instalador es Inno Setup (windows/installer/pocoyitube.iss),
+# sin firma de código: SmartScreen avisará al abrirlo (Más
+# información -> Ejecutar de todas formas). No hay certificado pago.
+#
+# Alcance: empaqueta la app Flutter tal cual esté en la rama al
+# dispararlo (incluida la capa Windows de lib/core/windows/ si ya
+# entró). Es carril de prueba: primero se valida aquí y en una PC
+# real, y solo después se piensa en release oficial Windows.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publicar_prerelease:
+        description: 'Publicar en el pre-release windows-prueba (si no, solo artefacto)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-prueba
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.47.9
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: 'stable'
+          cache: true
+
+      - name: Leer versión de pubspec.yaml
+        id: version
+        shell: pwsh
+        run: |
+          $line = Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)' | Select-Object -First 1
+          if (-not $line) { throw 'No se encontró version: X.Y.Z+build en pubspec.yaml' }
+          $version = $line.Matches[0].Groups[1].Value
+          $build = $line.Matches[0].Groups[2].Value
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "build=$build" >> $env:GITHUB_OUTPUT
+          Write-Host "Versión Windows: $version+$build"
+
+      - name: pub get
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Verificar bundle Release
+        shell: pwsh
+        run: |
+          $release = 'build\windows\x64\runner\Release'
+          if (-not (Test-Path "$release\pocoyitube_music.exe")) {
+            throw "No existe $release\pocoyitube_music.exe; revisar la salida de flutter build windows"
+          }
+          Get-ChildItem $release | Format-Table Name, Length
+
+      - name: Empaquetar instalador (Inno Setup) y zip portable
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $release = (Resolve-Path 'build\windows\x64\runner\Release').Path
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $dist = (Resolve-Path 'dist').Path
+
+          # Inno Setup viene preinstalado en el runner; iscc suele
+          # estar en PATH, con respaldo a la ruta clásica de instalación.
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) {
+            $candidate = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+            if (Test-Path $candidate) { $iscc = $candidate }
+          }
+          if (-not $iscc) { throw 'No se encontró ISCC.exe (Inno Setup) en el runner' }
+          Write-Host "ISCC: $iscc"
+
+          # Redistribuible VC++ x64 oficial de Microsoft: Flutter
+          # Windows (y libmpv de media_kit) lo necesita en PCs que no
+          # lo traen. El .iss solo lo instala si falta en el equipo.
+          New-Item -ItemType Directory -Force 'windows\installer\redist' | Out-Null
+          Invoke-WebRequest 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile 'windows\installer\redist\vc_redist.x64.exe'
+          if ((Get-Item 'windows\installer\redist\vc_redist.x64.exe').Length -lt 10MB) {
+            throw 'vc_redist.x64.exe descargado sospechosamente chico'
+          }
+
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$release" '/DBundleVCRedist=1' "/O$dist" 'windows\installer\pocoyitube.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC falló con código $LASTEXITCODE" }
+
+          Copy-Item 'dist\pocoyitube-windows-setup.exe' "dist\pocoyitube-windows-v$version-setup.exe"
+
+          Compress-Archive -Path "$release\*" -DestinationPath "dist\pocoyitube-windows-v$version-portable.zip" -Force
+          Copy-Item "dist\pocoyitube-windows-v$version-portable.zip" 'dist\pocoyitube-windows-portable.zip'
+
+          Get-ChildItem dist -File | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)"
+          } | Set-Content 'dist\SHA256SUMS-windows.txt'
+          Get-ChildItem dist | Format-Table Name, Length
+          Get-Content 'dist\SHA256SUMS-windows.txt'
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocoyiTUBE-Windows
+          path: dist/
+          retention-days: 30
+
+      # Solo pre-release de prueba, solo en disparo manual. Sin
+      # borrado de nada: si windows-prueba ya existe se actualizan
+      # sus archivos; los releases oficiales y anteriores no se tocan.
+      - name: Publish Windows test prerelease
+        if: inputs.publicar_prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $title = "PocoyiTUBE Music $version para Windows (prueba)"
+          $notes = @"
+          Instalador de Windows en prueba (Inno Setup) + zip portable.
+
+          Sin firma de código: SmartScreen puede avisar al abrir el instalador. Más información -> Ejecutar de todas formas.
+
+          Primera compilación Windows de prueba: instalar, abrir y reportar cualquier error antes de pensar en la oficial.
+          "@
+          $assets = Get-ChildItem dist -File | ForEach-Object { $_.FullName }
+
+          gh release view windows-prueba *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload windows-prueba @assets --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload falló con código $LASTEXITCODE" }
+            gh release edit windows-prueba --title $title --notes $notes --prerelease=true
+          } else {
+            gh release create windows-prueba @assets --prerelease --target $env:GITHUB_SHA --title $title --notes $notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Publicar windows-prueba falló con código $LASTEXITCODE" }
