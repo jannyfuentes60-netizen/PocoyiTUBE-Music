@@ -30,6 +30,16 @@ on:
   push:
     branches: [ flutter-2.0 ]
     tags: [ 'v*' ]
+    # Trabajo solo-Windows no activa el workflow Android: un push
+    # que solo toca estas rutas no compila APK ni recrea la de
+    # prueba. Un push Android o mixto (p. ej. providers.dart,
+    # update_controller.dart o pubspec.yaml, que sí afectan a
+    # Android) sí lo activa.
+    paths-ignore:
+      - 'windows/**'
+      - '.github/workflows/build-windows.yml'
+      - 'lib/core/windows/**'
+      - 'test/windows_*_test.dart'
   workflow_dispatch:
 
 permissions:
