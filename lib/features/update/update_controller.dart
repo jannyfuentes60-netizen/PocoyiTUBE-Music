@@ -48,9 +48,9 @@ import 'whats_new.dart';
 /// - SOLO releases oficiales: update.json lleva `channel: "official"`
 ///   y solo se actualiza en la publicación oficial. Las versiones de
 ///   prueba (pre-release) NO llegan por el actualizador.
-/// - Revisa SOLO al entrar a la aplicación (1.0.1): una vez por
-///   arranque/entrada. No al reanudar, no al cambiar de sección,
-///   no con temporizadores y ya no hay botón manual en Ajustes.
+/// - Automática solo al entrar (Android); botón manual en
+///   Ajustes en Android y PC que busca siempre y muestra el
+///   resultado. En Windows el canal es el instalador .exe.
 /// - "Ahora no" pospone UNA actualización; si sale una segunda y no
 ///   actualizaste, pantalla forzada sin forma de usar la app.
 /// - APK por arquitectura: con --split-per-abi Flutter suma 1000
@@ -69,6 +69,9 @@ class UpdateInfo {
     required this.notes,
     this.channel = 'official',
     this.apkUrls = const <String, String>{},
+    this.windowsVersionName = '',
+    this.windowsVersionCode = 0,
+    this.windowsUrl = '',
   });
 
   factory UpdateInfo.fromJson(Map<String, dynamic> json) => UpdateInfo(
@@ -84,6 +87,9 @@ class UpdateInfo {
       ),
       _ => const <String, String>{},
     },
+    windowsVersionName: json['windowsVersionName'] as String? ?? '',
+    windowsVersionCode: (json['windowsVersionCode'] as num?)?.toInt() ?? 0,
+    windowsUrl: json['windowsUrl'] as String? ?? '',
   );
 
   final String versionName;
@@ -107,6 +113,21 @@ class UpdateInfo {
   /// universal.
   final Map<String, String> apkUrls;
 
+  /// Canal Windows (opcional en update.json): versión e instalador
+  /// .exe propios. Sin estos campos se usa la versión oficial
+  /// general y la página de releases; jamás el APK.
+  final String windowsVersionName;
+  final int windowsVersionCode;
+  final String windowsUrl;
+
+  int get effectiveWindowsVersionCode =>
+      windowsVersionCode > 0 ? windowsVersionCode : versionCode;
+  String get effectiveWindowsVersionName =>
+      windowsVersionName.isNotEmpty ? windowsVersionName : versionName;
+  String get effectiveWindowsUrl => windowsUrl.isNotEmpty
+      ? windowsUrl
+      : 'https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases';
+
   bool get isOfficial => channel == 'official';
 
   /// URL del APK para este equipo: la primera arquitectura que
@@ -127,6 +148,9 @@ class UpdateInfo {
     'notes': notes,
     'channel': channel,
     'apkUrls': apkUrls,
+    'windowsVersionName': windowsVersionName,
+    'windowsVersionCode': windowsVersionCode,
+    'windowsUrl': windowsUrl,
   };
 }
 
@@ -392,17 +416,15 @@ class UpdateController extends Notifier<UpdateState> {
     );
   }
 
-  /// Revisa si hay actualización SOLO al entrar a la aplicación
-  /// (1.0.1): la primera llamada de la sesión busca; las demás
-  /// no hacen nada. Ya no hay botón manual en Ajustes, así que
-  /// `manual` queda solo para la regla de decisión interna.
+  /// Automática: solo al entrar, una vez por sesión (Android).
+  /// Manual (botón de Ajustes, Android y PC): busca siempre y
+  /// deja resultado visible. En Windows nunca se ofrece el APK:
+  /// se compara contra el canal Windows de update.json y el
+  /// botón abre el instalador/release.
   Future<void> checkUpdate({bool manual = false}) async {
-    if (_entryCheckDone) return;
+    if (!manual && _entryCheckDone) return;
     _entryCheckDone = true;
-    // Windows: el actualizador de APK es solo Android. En Windows no
-    // se ofrece descargar un APK; la actualización llega por el
-    // instalador .exe (pendiente su propio canal).
-    if (!Platform.isAndroid) return;
+    if (!manual && !Platform.isAndroid) return;
     if (state.status == UpdateStatus.checking ||
         state.status == UpdateStatus.downloading) {
       return;
@@ -430,7 +452,8 @@ class UpdateController extends Notifier<UpdateState> {
         throw const FormatException('update.json no es un objeto JSON');
       }
       final info = UpdateInfo.fromJson(decoded);
-      if (info.versionCode <= 0 || info.apkUrl.isEmpty) {
+      if (info.versionCode <= 0 ||
+          (Platform.isAndroid && info.apkUrl.isEmpty)) {
         throw const FormatException('update.json inválido');
       }
       if (!info.isOfficial) {
@@ -503,6 +526,21 @@ class UpdateController extends Notifier<UpdateState> {
     required int dismissedVersion,
     required bool manual,
   }) async {
+    if (!Platform.isAndroid) {
+      final latest = info.effectiveWindowsVersionCode;
+      state = state.copyWith(
+        status: latest > installed
+            ? UpdateStatus.optional
+            : manual
+            ? UpdateStatus.upToDate
+            : UpdateStatus.idle,
+        info: info,
+        installedVersionName: installedVersionName,
+        installedVersionCode: installed,
+        isForced: false,
+      );
+      return;
+    }
     if (info.versionCode <= installed) {
       state = state.copyWith(
         status: manual ? UpdateStatus.upToDate : UpdateStatus.idle,
@@ -613,6 +651,23 @@ class UpdateController extends Notifier<UpdateState> {
   Future<void> startDownload() async {
     final info = state.info;
     if (info == null) return;
+    if (!Platform.isAndroid) {
+      // Windows: abrir el instalador/release en el navegador.
+      // Nunca descargar ni instalar un APK.
+      try {
+        await Process.start('rundll32', <String>[
+          'url.dll,FileProtocolHandler',
+          info.effectiveWindowsUrl,
+        ]);
+        state = state.copyWith(status: UpdateStatus.idle, isForced: false);
+      } catch (e) {
+        state = state.copyWith(
+          status: UpdateStatus.downloadFailed,
+          error: _strings.updateDownloadFailedReason('$e'),
+        );
+      }
+      return;
+    }
     final host = ref.read(hostChannelProvider);
     final canInstall = await host.canInstallPackages();
     if (!canInstall) {

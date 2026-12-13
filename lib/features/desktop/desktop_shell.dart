@@ -131,10 +131,13 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       2 => DesktopDestination.search,
       _ => DesktopDestination.library,
     };
-    final selected =
-        (_destination == DesktopDestination.downloads ||
-                _destination == DesktopDestination.settings) &&
-            branch == 1
+    // Ajustes es panel propio sin ruta: manda el destino elegido
+    // aunque la rama siga en Inicio/Buscar (antes exigía rama 1 y
+    // el botón no abría nada desde Inicio). Descargas sí vive en
+    // la rama de Biblioteca.
+    final selected = _destination == DesktopDestination.settings
+        ? _destination
+        : _destination == DesktopDestination.downloads && branch == 1
         ? _destination
         : branchDestination;
     return Focus(

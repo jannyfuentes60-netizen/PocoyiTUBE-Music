@@ -215,23 +215,26 @@ class HomeScreen extends ConsumerWidget {
                 // círculo de vidrio de 40 dp con persona de 24 dp, en la
                 // línea del título. Abre los ajustes en la hoja
                 // deslizante de Mornye.
-                MornyeGlassPress(
-                  radius: 20,
-                  child: GestureDetector(
-                    onTap: () => _openSettings(context, ref),
-                    child: MornyeGlass.navigation(
-                      radius: 20,
-                      blurEnabled: glassEnabled,
-                      child: const SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Center(
-                          child: Icon(CupertinoIcons.person, size: 24),
+                // En PC no va la personita: Ajustes vive en la
+                // barra lateral de escritorio.
+                if (!isDesktopPlatform)
+                  MornyeGlassPress(
+                    radius: 20,
+                    child: GestureDetector(
+                      onTap: () => _openSettings(context, ref),
+                      child: MornyeGlass.navigation(
+                        radius: 20,
+                        blurEnabled: glassEnabled,
+                        child: const SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Center(
+                            child: Icon(CupertinoIcons.person, size: 24),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           ),

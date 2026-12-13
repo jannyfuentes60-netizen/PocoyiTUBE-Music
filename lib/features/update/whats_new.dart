@@ -77,6 +77,20 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
             'resumes.\n'
             '• Updates are checked only when you open the app.',
       ),
+      34: (
+        es:
+            'PocoyiTUBE Music 1.0.2\n\n'
+            '• El botón de actualizaciones ya funciona: tócalo y '
+            'busca de verdad, con el resultado a la vista.\n'
+            '• En PC ya no sale el icono de la personita y el '
+            'botón de Ajustes abre como debe.',
+        en:
+            'PocoyiTUBE Music 1.0.2\n\n'
+            '• The updates button works now: tap it and it really '
+            'checks, with the result on screen.\n'
+            '• On PC the little person icon is gone and the '
+            'Settings button opens properly.',
+      ),
     };
 
 /// Notas de novedades para [baseVersionCode] en [languageCode]

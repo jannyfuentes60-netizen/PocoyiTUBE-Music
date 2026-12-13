@@ -721,26 +721,42 @@ class _UpdatesSettingsPage extends ConsumerWidget {
             updateState.installedVersionName!,
             updateState.installedVersionCode ?? '?',
           );
+    final resultLabel = switch (updateState.status) {
+      UpdateStatus.checking => context.s.checkingForUpdates,
+      UpdateStatus.upToDate => context.s.latestVersionInstalled,
+      UpdateStatus.optional || UpdateStatus.forced => context.s.versionReady(
+        updateState.info?.versionName ?? '',
+      ),
+      UpdateStatus.checkFailed =>
+        updateState.error ?? context.s.updateCheckFailed,
+      _ => context.s.checkForNewVersion,
+    };
+    void check() {
+      if (checking) return;
+      unawaited(
+        ref.read(updateControllerProvider.notifier).checkUpdate(manual: true),
+      );
+    }
+
     return _SubPage(
       title: context.s.updates,
       children: <Widget>[
         SettingsGroupCard(
           children: <Widget>[
-            // 1.0.1: sin botón de buscar. Solo se busca al entrar
-            // a la aplicación; esta fila solo informa la versión
-            // instalada (y si la revisión de entrada sigue en
-            // curso, el spinner).
+            // Botón real (Android y PC): al tocar busca de verdad
+            // y el resultado se ve aquí mismo, no silencio.
             SettingsRow(
               icon: CupertinoIcons.arrow_2_circlepath,
-              title: context.s.updates,
-              subtitle: '$installedLabel\n${context.s.updatesOnlyOnEntry}',
+              title: context.s.checkForUpdates,
+              subtitle: '$installedLabel\n$resultLabel',
+              onTap: checking ? null : check,
               trailing: checking
                   ? const SizedBox(
                       width: 24,
                       height: 24,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : null,
+                  : const Icon(CupertinoIcons.forward, size: 20),
             ),
           ],
         ),

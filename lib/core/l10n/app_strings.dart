@@ -310,6 +310,8 @@ class AppStrings {
       _t('Versión $version', 'Version $version');
   String get checkForUpdates =>
       _t('Buscar actualizaciones', 'Check for updates');
+  String get checkingForUpdates =>
+      _t('Buscando actualizaciones…', 'Checking for updates…');
   String get checkForNewVersion => _t(
     'Revisar si hay una versión nueva.',
     'Check whether a new version is available.',

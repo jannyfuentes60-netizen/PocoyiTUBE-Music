@@ -121,9 +121,8 @@ void main() {
     });
 
     test('tras actualizar se borra el APK descargado', () {
-      final controller = File(
-        'lib/features/update/update_controller.dart',
-      ).readAsStringSync();
+      final controller = File('lib/features/update/update_controller.dart')
+          .readAsStringSync();
       expect(controller, contains('_deleteDownloadedUpdateApk'));
       expect(controller, contains('await file.delete()'));
     });
@@ -149,10 +148,7 @@ void main() {
 
     test('playStream ordenado no pide autoplay al empezar', () {
       expect(playerHost, contains('orderedCollectionActive'));
-      expect(
-        playerHost,
-        contains('if (orderedCollectionActive) emptyList()'),
-      );
+      expect(playerHost, contains('if (orderedCollectionActive) emptyList()'));
       expect(
         playerHost,
         contains('resolveAndAppendTail(queueItems.drop(1).take(5), isVideo)'),
@@ -174,23 +170,27 @@ void main() {
         'lib/features/album/album_page.dart',
         'lib/features/artist/artist_page.dart',
       ]) {
-        expect(File(path).readAsStringSync(), contains('orderedCollection: true'));
+        expect(
+          File(path).readAsStringSync(),
+          contains('orderedCollection: true'),
+        );
       }
     });
   });
 
   group('1.0 instalador con motivo real', () {
     test('el canal ya no traga el error del instalador', () {
-      final host = File(
-        'lib/core/channels/host_channel.dart',
-      ).readAsStringSync();
+      final host = File('lib/core/channels/host_channel.dart')
+          .readAsStringSync();
       expect(host, contains('Future<({bool ok, String? error})> installApk'));
       expect(host, contains('on PlatformException catch (e)'));
-      final controller = File(
-        'lib/features/update/update_controller.dart',
-      ).readAsStringSync();
+      final controller = File('lib/features/update/update_controller.dart')
+          .readAsStringSync();
       expect(controller, contains('launched.error'));
-      expect(controller, isNot(contains('error: _strings.installerOpenFailed,')));
+      expect(
+        controller,
+        isNot(contains('error: _strings.installerOpenFailed,')),
+      );
     });
 
     test('el host valida el APK antes de abrir el instalador', () {
@@ -206,8 +206,8 @@ void main() {
 
   group('1.0 controles externos', () {
     test('receptor de botones y sesión exportada en el manifiesto', () {
-      final manifest =
-          File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+      final manifest = File('android/app/src/main/AndroidManifest.xml')
+          .readAsStringSync();
       expect(manifest, contains('android.media.session.MediaButtonReceiver'));
       expect(manifest, contains('androidx.media3.session.MediaSessionService'));
     });
@@ -251,44 +251,38 @@ void main() {
       ).readAsStringSync();
       expect(service, contains('override fun onTaskRemoved'));
       expect(service, contains('override fun onUpdateNotification'));
-      expect(
-        service,
-        contains('startInForegroundRequired || hasCurrent'),
-      );
+      expect(service, contains('startInForegroundRequired || hasCurrent'));
     });
   });
 
-  group('1.0.1 actualizador solo al entrar', () {
-    test('una sola búsqueda por entrada y sin botón manual', () {
-      final controller = File(
-        'lib/features/update/update_controller.dart',
-      ).readAsStringSync();
+  group('1.0.2 botón de actualizaciones funcional', () {
+    test('automática al entrar y botón manual que busca siempre', () {
+      final controller = File('lib/features/update/update_controller.dart')
+          .readAsStringSync();
       expect(controller, contains('_entryCheckDone'));
-      expect(controller, contains('if (_entryCheckDone) return;'));
-      final settings = File(
-        'lib/features/settings/settings_screen.dart',
-      ).readAsStringSync();
-      expect(settings, isNot(contains('checkUpdate(manual: true)')));
-      expect(settings, contains('updatesOnlyOnEntry'));
+      expect(controller, contains('if (!manual && _entryCheckDone)'));
+      final settings = File('lib/features/settings/settings_screen.dart')
+          .readAsStringSync();
+      expect(settings, contains('checkUpdate(manual: true)'));
     });
 
-    test('versión 1.0.1 base 33 en pubspec, update.json y novedades', () {
+    test('versión 1.0.2 base 34 en pubspec y novedades; update.json anuncia tras publicar', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 1.0.1+33'),
+        contains('version: 1.0.2+34'),
       );
       final update = File('update.json').readAsStringSync();
       expect(update, contains('"versionCode": 33'));
       expect(update, contains('/v1.0.1/pocoyitube.apk'));
-      expect(whatsNewNotes(33, 'es'), contains('1.0.1'));
-      expect(whatsNewNotes(33, 'en'), contains('headphones'));
+      expect(whatsNewNotes(34, 'es'), contains('1.0.2'));
+      expect(whatsNewNotes(34, 'en'), contains('updates button'));
     });
   });
 
   group('URLs del actualizador contra nombres del workflow', () {
     test('workflow extrae la versión completa de pubspec', () {
       final workflow = File('.github/workflows/build.yml').readAsStringSync();
-      // Regex completa: 1.0.1, no recortada a 1.0.
+      // Regex completa: 1.0.2, no recortada a 1.0.
       expect(workflow, contains(r'([0-9]+(\.[0-9]+)+)'));
       expect(workflow, isNot(contains(r'([0-9]+\.[0-9]+).*')));
       final pubspec = File('pubspec.yaml').readAsStringSync();
@@ -296,7 +290,7 @@ void main() {
         r'^version: *([0-9]+(?:\.[0-9]+)+)',
         multiLine: true,
       ).firstMatch(pubspec)!.group(1);
-      expect(version, '1.0.1');
+      expect(version, '1.0.2');
     });
 
     test('update.json apunta a copias fijas que el workflow sí crea', () {
@@ -304,9 +298,9 @@ void main() {
       // Nombres fijos que el workflow siempre publica.
       expect(workflow, contains('"dist/pocoyitube.apk"'));
       expect(workflow, contains('"dist/pocoyitube-\${abi}.apk"'));
-      final update =
-          jsonDecode(File('update.json').readAsStringSync())
-              as Map<String, dynamic>;
+      final update = jsonDecode(
+        File('update.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
       final tag = 'v${update['version']}';
       final urls = <String>[
         update['apkUrl'] as String,
