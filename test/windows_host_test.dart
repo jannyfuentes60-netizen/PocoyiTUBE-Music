@@ -101,6 +101,7 @@ class FakeInnerTube implements WindowsInnertubeClient {
   int resolveCalls = 0;
   Object? resolveError;
   int resolveFailuresBeforeSuccess = 0;
+  bool resolveReturnsNull = false;
   final List<String> invalidated = <String>[];
 
   @override
@@ -140,6 +141,7 @@ class FakeInnerTube implements WindowsInnertubeClient {
       throw StateError('red caída');
     }
     if (resolveError != null) throw resolveError!;
+    if (resolveReturnsNull) return null;
     return WindowsResolvedStream(
       url: 'https://googlevideo.example/${media.id}',
       httpHeaders: const <String, String>{'User-Agent': 'fake'},
@@ -758,6 +760,65 @@ void main() {
       await host.playStream(song('bbbbbbbbbbb'));
       expect((await host.playerStateStream.first).hasTrack, isFalse);
       expect(innertube.resolveCalls, callsBefore + 1);
+    });
+
+    test('args y parseo del respaldo yt-dlp de reproducción', () {
+      final args = buildWindowsYtDlpResolveArgs(
+        url: 'https://music.youtube.com/watch?v=aaaaaaaaaaa',
+        isVideo: false,
+      );
+      expect(args, contains('--dump-single-json'));
+      expect(args, contains('bestaudio/best'));
+      final parsed = parseWindowsYtDlpResolveJson(
+        jsonEncode(<String, dynamic>{
+          'url': 'https://googlevideo.example/rola',
+          'http_headers': <String, String>{'User-Agent': 'yt-dlp'},
+        }),
+      );
+      expect(parsed?.url, 'https://googlevideo.example/rola');
+      expect(parsed?.httpHeaders?['User-Agent'], 'yt-dlp');
+      expect(parseWindowsYtDlpResolveJson('no json'), isNull);
+      expect(parseWindowsYtDlpResolveJson('{"url": null}'), isNull);
+    });
+
+    test('InnerTube sin URL suena por respaldo yt-dlp', () async {
+      innertube.resolveReturnsNull = true;
+      runner.videoDetailsJson = jsonEncode(<String, dynamic>{
+        'url': 'https://googlevideo.example/respaldo',
+        'http_headers': <String, String>{'User-Agent': 'yt-dlp'},
+      });
+      final tools = Directory('${temp.path}/appdata/tools');
+      await tools.create(recursive: true);
+      await File('${tools.path}/yt-dlp.exe').writeAsBytes(<int>[77, 90]);
+      await host.playStream(song('aaaaaaaaaaa'));
+      final state = await host.playerStateStream.first;
+      expect(state.isPlaying, isTrue);
+      expect(engine.opened.last, 'https://googlevideo.example/respaldo');
+      expect(engine.openedHeaders.last?['User-Agent'], 'yt-dlp');
+      expect(
+        runner.calls.any((call) => call.$2.contains('--dump-single-json')),
+        isTrue,
+      );
+    });
+
+    test('si ni yt-dlp puede, el error real se ve en el estado', () async {
+      innertube.resolveReturnsNull = true;
+      runner.videoDetailsJson = '';
+      final tools = Directory('${temp.path}/appdata/tools');
+      await tools.create(recursive: true);
+      await File('${tools.path}/yt-dlp.exe').writeAsBytes(<int>[77, 90]);
+      await host.playStream(song('aaaaaaaaaaa'));
+      final state = await host.playerStateStream.first;
+      expect(state.hasTrack, isFalse);
+      expect(state.errorMessage, contains('yt-dlp'));
+    });
+
+    test('escritorio: X para cerrar en vez de barra de deslizar', () {
+      final source = File('lib/features/player/player_screen.dart')
+          .readAsStringSync();
+      expect(source, contains('isDesktopPlatform'));
+      expect(source, contains("ValueKey('player-close-x')"));
+      expect(source, contains('Icons.close'));
     });
 
     test('archivo local suena sin resolve', () async {

@@ -469,6 +469,7 @@ class PlayerState {
     this.currentIndex = -1,
     this.queue = const <PlayerTrack>[],
     this.formatInfo,
+    this.errorMessage,
   });
 
   factory PlayerState.fromJson(Map<String, dynamic> json) {
@@ -502,6 +503,7 @@ class PlayerState {
       formatInfo: rawFormat != null
           ? AudioFormatInfo.fromJson(rawFormat)
           : null,
+      errorMessage: json['errorMessage'] as String?,
     );
   }
 
@@ -529,6 +531,7 @@ class PlayerState {
     int? currentIndex,
     List<PlayerTrack>? queue,
     AudioFormatInfo? formatInfo,
+    String? errorMessage,
   }) => PlayerState(
     title: title ?? this.title,
     channel: channel ?? this.channel,
@@ -553,6 +556,7 @@ class PlayerState {
     currentIndex: currentIndex ?? this.currentIndex,
     queue: queue ?? this.queue,
     formatInfo: formatInfo ?? this.formatInfo,
+    errorMessage: errorMessage ?? this.errorMessage,
   );
 
   /// No hay pista cargada: la pastilla no se muestra.
@@ -587,6 +591,11 @@ class PlayerState {
   final int currentIndex;
   final List<PlayerTrack> queue;
   final AudioFormatInfo? formatInfo;
+
+  /// Motivo real del último fallo de reproducción, si lo hubo. La UI
+  /// lo muestra: un fallo nunca se traga en silencio. Android lo
+  /// puede mandar por el canal; Windows lo pone al fallar la carga.
+  final String? errorMessage;
 }
 
 /// Una palabra de la letra con sus tiempos (espejo de `LyricWord`).

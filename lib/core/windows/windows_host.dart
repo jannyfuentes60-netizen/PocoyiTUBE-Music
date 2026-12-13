@@ -609,6 +609,75 @@ List<String> buildWindowsYtDlpArgs({
   return args;
 }
 
+/// Argumentos de yt-dlp para RESOLVER la URL de reproducción
+/// (respaldo cuando InnerTube no da URL: LOGIN_REQUIRED/bloqueo
+/// anti-bot del cliente). `--dump-single-json` trae la URL directa
+/// y los http_headers con los que hay que pedirla. Sin pin de
+/// cliente: yt-dlp elige y descifra solo, como en las descargas.
+List<String> buildWindowsYtDlpResolveArgs({
+  required String url,
+  required bool isVideo,
+}) {
+  return <String>[
+    '--no-playlist',
+    '--no-warnings',
+    '--no-progress',
+    '--dump-single-json',
+    '-f',
+    isVideo ? 'best[height<=720][acodec!=none]/best' : 'bestaudio/best',
+    url,
+  ];
+}
+
+/// URL + headers del JSON de `yt-dlp --dump-single-json`. Con un
+/// solo formato elegido la URL va en `url` y los headers en
+/// `http_headers`; con formatos pedidos (video+audio separados)
+/// va en `requested_formats`. Null si el JSON no trae URL usable.
+WindowsResolvedStream? parseWindowsYtDlpResolveJson(String text) {
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(text);
+  } catch (_) {
+    return null;
+  }
+  if (decoded is! Map) return null;
+  Map<String, String>? headersOf(Object? raw) {
+    if (raw is! Map || raw.isEmpty) return null;
+    return <String, String>{
+      for (final entry in raw.entries)
+        if (entry.value != null) '${entry.key}': '${entry.value}',
+    };
+  }
+
+  String? urlOf(Map<dynamic, dynamic> map) {
+    final url = map['url'];
+    return url is String && url.startsWith('http') ? url : null;
+  }
+
+  final direct = urlOf(decoded);
+  if (direct != null) {
+    return WindowsResolvedStream(
+      url: direct,
+      httpHeaders: headersOf(decoded['http_headers']),
+    );
+  }
+  final requested = decoded['requested_formats'];
+  if (requested is List) {
+    for (final raw in requested) {
+      if (raw is Map) {
+        final url = urlOf(raw);
+        if (url != null) {
+          return WindowsResolvedStream(
+            url: url,
+            httpHeaders: headersOf(raw['http_headers']),
+          );
+        }
+      }
+    }
+  }
+  return null;
+}
+
 /// Progreso de una línea de yt-dlp (`[download]  42.3% of ...`).
 /// Null si la línea no es de progreso. La conversión de ffmpeg
 /// (`[ExtractAudio]`, `[Merger]`) cuenta como 99: el 100 solo se
@@ -1778,6 +1847,16 @@ class WindowsHost extends HostChannel {
     _saveState();
   }
 
+  /// Solo yt-dlp.exe, sin ffmpeg: el respaldo de reproducción no
+  /// debe esperar la descarga de ffmpeg (~113 MB) para sonar.
+  Future<void> _ensureYtDlpOnly() async {
+    await _resolveToolsDir();
+    if (await File(_ytDlpExe!).exists()) return;
+    await logLine('herramientas: descargando yt-dlp para reproducir…');
+    await _downloadYtDlp();
+    await logLine('herramientas: yt-dlp listo');
+  }
+
   Future<void> _downloadFfmpeg() async {
     await _resolveToolsDir();
     final response = await _http.get(
@@ -1983,19 +2062,101 @@ class WindowsHost extends HostChannel {
   Future<WindowsResolvedStream?> _resolveStream(
     MediaItem media, {
     required bool isVideo,
+    bool allowYtDlpFallback = true,
   }) async {
     final cached = _streamCache[media.id];
     if (cached != null &&
         cached.expiresAtMs > DateTime.now().millisecondsSinceEpoch) {
       return cached.stream;
     }
-    final resolved = await _client.resolveStreamUrl(media, isVideo: isVideo);
-    if (resolved != null && resolved.url.isNotEmpty) {
+    WindowsResolvedStream? resolved;
+    Object? innerTubeError;
+    try {
+      resolved = await _client.resolveStreamUrl(media, isVideo: isVideo);
+    } catch (error) {
+      // Permanente (edad/borrada/región): yt-dlp tampoco lo arregla
+      // y el motivo real se dice tal cual.
+      if (error.toString().contains('No reproducible')) rethrow;
+      innerTubeError = error;
+    }
+    if (resolved == null || resolved.url.isEmpty) {
+      if (!allowYtDlpFallback) {
+        if (innerTubeError != null) throw innerTubeError;
+        return null;
+      }
+      // Respaldo real: InnerTube sin URL (LOGIN_REQUIRED/bloqueo
+      // anti-bot) no puede dejar la rola en silencio. yt-dlp.exe
+      // resuelve la URL directa con sus headers.
+      await logLine(
+        'resolve: InnerTube sin URL para ${media.title}'
+        '${innerTubeError == null ? '' : ' ($innerTubeError)'}; '
+        'respaldo yt-dlp…',
+      );
+      resolved = await _resolveViaYtDlp(media, isVideo: isVideo);
+    }
+    if (resolved.url.isNotEmpty) {
       _streamCache[media.id] = (
         stream: resolved,
         expiresAtMs: DateTime.now().millisecondsSinceEpoch + 10 * 60 * 1000,
       );
     }
+    return resolved;
+  }
+
+  /// Respaldo de resolve con yt-dlp.exe. Lanza con el motivo real
+  /// de yt-dlp si tampoco puede: nunca silencio.
+  Future<WindowsResolvedStream> _resolveViaYtDlp(
+    MediaItem media, {
+    required bool isVideo,
+  }) async {
+    final url = media.webpageUrl != null && media.webpageUrl!.isNotEmpty
+        ? media.webpageUrl!
+        : (looksLikeYoutubeVideoId(media.id)
+              ? 'https://music.youtube.com/watch?v=${media.id}'
+              : null);
+    if (url == null) {
+      throw StateError(
+        'No se pudo reproducir ${media.title}: sin enlace de YouTube '
+        'para el respaldo yt-dlp',
+      );
+    }
+    await _ensureYtDlpOnly();
+    final process = await _runner.start(
+      _ytDlpExe!,
+      buildWindowsYtDlpResolveArgs(url: url, isVideo: isVideo),
+    );
+    final out = StringBuffer();
+    final tail = <String>[];
+    final drained = () async {
+      await for (final line in process.lines) {
+        out.writeln(line);
+        tail.add(line);
+        if (tail.length > 20) tail.removeAt(0);
+      }
+    }();
+    final int exitCode;
+    try {
+      exitCode = await process.exitCode.timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      process.kill();
+      throw StateError(
+        'No se pudo reproducir ${media.title}: el respaldo yt-dlp '
+        'tardó demasiado (timeout)',
+      );
+    }
+    await drained;
+    final resolved = exitCode == 0
+        ? parseWindowsYtDlpResolveJson(out.toString())
+        : null;
+    if (resolved == null) {
+      final errorLine = tail.where((line) => line.contains('ERROR')).lastOrNull;
+      final reason =
+          errorLine?.replaceFirst(RegExp(r'^ERROR:\s*'), '') ??
+          'yt-dlp salió con código $exitCode sin URL';
+      await logLine('resolve respaldo yt-dlp FALLO (${media.title}): $reason');
+      throw StateError('No se pudo reproducir ${media.title}: $reason');
+    }
+    await logLine('resolve: respaldo yt-dlp dio URL para ${media.title}');
     return resolved;
   }
 
@@ -2025,7 +2186,11 @@ class WindowsHost extends HostChannel {
     for (final item in playable) {
       if (generation != _prebufferGeneration) return;
       try {
-        await _resolveStream(item, isVideo: item.isVideo);
+        await _resolveStream(
+          item,
+          isVideo: item.isVideo,
+          allowYtDlpFallback: false,
+        );
       } catch (_) {
         // Pre-buffer fallido = tap normal, no peor que antes.
       }
@@ -2200,6 +2365,7 @@ class WindowsHost extends HostChannel {
   int _engineErrorRetries = 0;
   String? _currentLocalPath;
   AudioFormatInfo? _currentFormatInfo;
+  String? _playbackError;
 
   WindowsPlayerEngine _resolveEngine() {
     final existing = _engine;
@@ -2268,6 +2434,7 @@ class WindowsHost extends HostChannel {
       currentIndex: item == null ? -1 : _currentIndex,
       queue: _queue.map(_trackOf).toList(),
       formatInfo: _currentFormatInfo,
+      errorMessage: _playbackError,
     );
     _playerState = next;
     if (!_playerController.isClosed) _playerController.add(next);
@@ -2370,6 +2537,7 @@ class WindowsHost extends HostChannel {
     _isLoadingStream = true;
     _currentLocalPath = null;
     _currentFormatInfo = null;
+    _playbackError = null;
     // La pastilla sale AL INSTANTE con la rola y "Cargando…".
     _emitPlayer();
     _recordPlayed(item);
@@ -2409,6 +2577,7 @@ class WindowsHost extends HostChannel {
     } catch (error) {
       if (generation != _playGeneration) return;
       _isLoadingStream = false;
+      _playbackError = error is StateError ? error.message : '$error';
       await logLine('player fallo al cargar ${item.title}: $error');
       // Como en Android: fallo de carga = se queda sin pista, con
       // el motivo en el registro (no una pastilla muerta).
@@ -2449,7 +2618,11 @@ class WindowsHost extends HostChannel {
     Object? lastError;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        final resolved = await _resolveStream(item, isVideo: isVideo);
+        final resolved = await _resolveStream(
+          item,
+          isVideo: isVideo,
+          allowYtDlpFallback: attempt >= 1,
+        );
         if (resolved != null && resolved.url.isNotEmpty) return resolved;
         lastError = StateError('resolve sin URL');
       } catch (error) {
@@ -2458,6 +2631,7 @@ class WindowsHost extends HostChannel {
       final message = lastError.toString();
       final retryable =
           !message.contains('No reproducible') &&
+          !message.contains('yt-dlp') &&
           !message.toLowerCase().contains('timeout');
       if (!retryable || attempt >= 1) break;
       await logLine(
@@ -2469,6 +2643,7 @@ class WindowsHost extends HostChannel {
       _innertube?.invalidateStreamCache(item.id, isVideo: isVideo);
     }
     await logLine('carga: ${item.title} resolve FALLO ($lastError)');
+    if (lastError != null) throw lastError;
     return null;
   }
 
@@ -2478,7 +2653,11 @@ class WindowsHost extends HostChannel {
     final next = _queue[nextIndex];
     if (next.isLocal || next.id.startsWith('local:')) return;
     try {
-      await _resolveStream(next, isVideo: next.isVideo);
+      await _resolveStream(
+        next,
+        isVideo: next.isVideo,
+        allowYtDlpFallback: false,
+      );
     } catch (_) {
       // Sin prefetch, el salto resuelve al momento.
     }
@@ -2717,6 +2896,7 @@ class WindowsHost extends HostChannel {
     _isLoadingStream = false;
     _currentLocalPath = null;
     _currentFormatInfo = null;
+    _playbackError = null;
     _ticker?.cancel();
     try {
       await _engine?.stop();

@@ -11,6 +11,7 @@ import '../../core/providers/providers.dart';
 import '../../core/theme/mornye_motion.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/cover_image.dart';
+import '../../widgets/desktop_platform.dart';
 import '../../widgets/mornye_menu.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/song_actions.dart';
@@ -355,11 +356,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           ),
                           child: ClipRect(
                             child: Consumer(
-                                builder: (context, ref, _) =>
-                                    _buildBottomCluster(
-                                      player: ref.watch(playerStateProvider),
-                                    ),
+                              builder: (context, ref, _) => _buildBottomCluster(
+                                player: ref.watch(playerStateProvider),
                               ),
+                            ),
                           ),
                         ),
                       ),
@@ -376,7 +376,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   /// Tirador centrado 36×5 blanco 0.40 (Mornye: el título del AppBar
   /// es este tirador). El arrastre vertical aquí cierra con landing.
+  /// En escritorio (ratón) deslizar es difícil: en vez de la barra
+  /// va una X arriba a la derecha para cerrar/minimizar.
   Widget _buildHandleRow() {
+    if (isDesktopPlatform) {
+      return SizedBox(
+        height: 56,
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton(
+              key: const ValueKey('player-close-x'),
+              tooltip: context.s.close,
+              onPressed: _minimize,
+              icon: const Icon(Icons.close, color: Colors.white, size: 28),
+            ),
+          ),
+        ),
+      );
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onVerticalDragUpdate: (details) {

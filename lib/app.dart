@@ -685,6 +685,17 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     ref.listen(landingDipProvider, (previous, next) {
       if (previous != next) _triggerDip();
     });
+    // Fallo de reproducción: el motivo real se muestra, nunca
+    // silencio (Windows lo manda en errorMessage al fallar la carga).
+    ref.listen(playerStateProvider.select((s) => s.errorMessage), (
+      previous,
+      next,
+    ) {
+      if (next == null || next.isEmpty || next == previous) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(next), duration: const Duration(seconds: 6)),
+      );
+    });
     // Hay versión nueva (opcional): hoja de vidrio con Actualizar /
     // Ahora no. Cerrar la hoja por fuera equivale a "Ahora no".
     ref.listen(updateControllerProvider, (previous, next) {
@@ -692,10 +703,9 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
       // la hoja por fuera también cuenta como entendido.
       if (next.whatsNewNotes != null && previous?.whatsNewNotes == null) {
         unawaited(
-          showMornyeSheet<void>(
-            context,
-            child: const WhatsNewSheet(),
-          ).then((_) {
+          showMornyeSheet<void>(context, child: const WhatsNewSheet()).then((
+            _,
+          ) {
             if (!mounted) return;
             final current = ref.read(updateControllerProvider);
             if (current.whatsNewNotes != null) {
