@@ -4,12 +4,12 @@
   "versionCode": 33,
   "minVersionCode": 1,
   "channel": "official",
-  "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube_v1.0.1.apk",
+  "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube.apk",
   "apkUrls": {
-    "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube_v1.0.1-arm64-v8a.apk",
-    "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube_v1.0.1-armeabi-v7a.apk",
-    "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube_v1.0.1-x86_64.apk",
-    "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube_v1.0.1.apk"
+    "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube-arm64-v8a.apk",
+    "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube-armeabi-v7a.apk",
+    "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube-x86_64.apk",
+    "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube.apk"
   },
   "notes": "PocoyiTUBE Music 1.0.1: pausar con los audífonos o la bocina ya no cierra la app, solo pausa y reanudas con el mismo botón. Las actualizaciones ahora se buscan solo al entrar a la aplicación."
 }

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -278,9 +279,48 @@ void main() {
       );
       final update = File('update.json').readAsStringSync();
       expect(update, contains('"versionCode": 33'));
-      expect(update, contains('pocoyitube_v1.0.1.apk'));
+      expect(update, contains('/v1.0.1/pocoyitube.apk'));
       expect(whatsNewNotes(33, 'es'), contains('1.0.1'));
       expect(whatsNewNotes(33, 'en'), contains('headphones'));
+    });
+  });
+
+  group('URLs del actualizador contra nombres del workflow', () {
+    test('workflow extrae la versión completa de pubspec', () {
+      final workflow = File('.github/workflows/build.yml').readAsStringSync();
+      // Regex completa: 1.0.1, no recortada a 1.0.
+      expect(workflow, contains(r'([0-9]+(\.[0-9]+)+)'));
+      expect(workflow, isNot(contains(r'([0-9]+\.[0-9]+).*')));
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      final version = RegExp(
+        r'^version: *([0-9]+(?:\.[0-9]+)+)',
+        multiLine: true,
+      ).firstMatch(pubspec)!.group(1);
+      expect(version, '1.0.1');
+    });
+
+    test('update.json apunta a copias fijas que el workflow sí crea', () {
+      final workflow = File('.github/workflows/build.yml').readAsStringSync();
+      // Nombres fijos que el workflow siempre publica.
+      expect(workflow, contains('"dist/pocoyitube.apk"'));
+      expect(workflow, contains('"dist/pocoyitube-\${abi}.apk"'));
+      final update =
+          jsonDecode(File('update.json').readAsStringSync())
+              as Map<String, dynamic>;
+      final tag = 'v${update['version']}';
+      final urls = <String>[
+        update['apkUrl'] as String,
+        ...(update['apkUrls'] as Map<String, dynamic>).values.cast<String>(),
+      ];
+      for (final url in urls) {
+        expect(url, contains('/releases/download/$tag/pocoyitube'));
+        expect(url, isNot(contains('pocoyitube_v')));
+      }
+      final apkUrls = update['apkUrls'] as Map<String, dynamic>;
+      expect(apkUrls['arm64-v8a'], endsWith('pocoyitube-arm64-v8a.apk'));
+      expect(apkUrls['armeabi-v7a'], endsWith('pocoyitube-armeabi-v7a.apk'));
+      expect(apkUrls['x86_64'], endsWith('pocoyitube-x86_64.apk'));
+      expect(apkUrls['universal'], endsWith('/pocoyitube.apk'));
     });
   });
 }
