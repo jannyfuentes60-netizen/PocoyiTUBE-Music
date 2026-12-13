@@ -16,6 +16,7 @@ import '../../widgets/mornye_menu.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/song_actions.dart';
 import '../downloads/download_sheet.dart';
+import 'animated_artwork.dart';
 import 'artwork_mesh.dart';
 import 'audio_info_sheet.dart';
 import 'audio_output_sheet.dart';
@@ -317,9 +318,30 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             backgroundColor: Colors.transparent,
             body: Stack(
               children: <Widget>[
+                // 1.0.4: portada a pantalla completa como la
+                // referencia: imagen arriba y colores que continúan
+                // abajo con blur; animada si el álbum tiene. En
+                // letra/cola la capa nítida baja para leer el texto,
+                // y en PC queda el blur de fondo sin estirar.
                 Positioned.fill(
                   child: RepaintBoundary(
-                    child: MornyePlayerBackground(sourceColor: _sourceColor),
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _pageProgress,
+                      builder: (context, progress, _) =>
+                          FullBleedArtworkBackground(
+                            thumbnailUrl: player.thumbnailUrl,
+                            videoId: player.videoId,
+                            artist: player.channel ?? '',
+                            album: player.albumTitle,
+                            title: player.title ?? '',
+                            isPlaying: player.isPlaying,
+                            sharpOpacity: isDesktopPlatform
+                                ? 0
+                                : isLandscape
+                                ? 0.35
+                                : 1 - progress.clamp(0.0, 1.0) * 0.9,
+                          ),
+                    ),
                   ),
                 ),
                 SafeArea(
@@ -476,9 +498,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           0.0,
           (height - 8).clamp(0.0, coverMax),
         );
+        // 1.0.4: ya no hay cuadrado simple en la página de portada
+        // (la imagen llena el fondo). El rect grande solo ancla el
+        // header abajo, sobre la continuación con blur, y el morph
+        // a la carátula compacta de letra/cola.
         final fullRect = Rect.fromLTWH(
           (width - coverSize) / 2,
-          ((height - 116 - coverSize) / 2).clamp(8.0, height),
+          (height - 132 - coverSize).clamp(8.0, height),
           coverSize,
           coverSize,
         );
@@ -612,30 +638,36 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         builder: (context, scale, child) {
                           return Transform.scale(scale: scale, child: child);
                         },
-                        child: RepaintBoundary(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                MornyePlayer.coverRadius,
-                              ),
-                              boxShadow: const <BoxShadow>[
-                                BoxShadow(
-                                  color: Colors.black38,
-                                  blurRadius: 24,
-                                  offset: Offset(0, 8),
+                        child: Opacity(
+                          // En portada manda el fondo a pantalla
+                          // completa; el cuadrado solo aparece al
+                          // morphar a header compacto.
+                          opacity: morph.clamp(0.0, 1.0),
+                          child: RepaintBoundary(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(
+                                  MornyePlayer.coverRadius,
                                 ),
-                              ],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(
-                                MornyePlayer.coverRadius,
+                                boxShadow: const <BoxShadow>[
+                                  BoxShadow(
+                                    color: Colors.black38,
+                                    blurRadius: 24,
+                                    offset: Offset(0, 8),
+                                  ),
+                                ],
                               ),
-                              child: Container(
-                                color: PocoyiColors.darkSurfaceVariant,
-                                child: CoverImage(
-                                  url: player.thumbnailUrl,
-                                  videoId: player.videoId,
-                                  iconSize: 96,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  MornyePlayer.coverRadius,
+                                ),
+                                child: Container(
+                                  color: PocoyiColors.darkSurfaceVariant,
+                                  child: CoverImage(
+                                    url: player.thumbnailUrl,
+                                    videoId: player.videoId,
+                                    iconSize: 96,
+                                  ),
                                 ),
                               ),
                             ),
@@ -686,7 +718,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     required LyricsResult? lyrics,
   }) {
     final size = MediaQuery.sizeOf(context);
-    final coverSize = (size.height * 0.40).clamp(240.0, 430.0);
+    // Tarjeta alta tipo referencia, sin estirar la portada.
+    final coverSize = (size.height * 0.34).clamp(220.0, 380.0);
     final showQueue = _page >= 1.5;
     return Focus(
       autofocus: true,
@@ -763,7 +796,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                   borderRadius: BorderRadius.circular(16),
                                   child: SizedBox(
                                     width: coverSize,
-                                    height: coverSize,
+                                    height: coverSize * 1.2,
                                     child: Container(
                                       color: PocoyiColors.darkSurfaceVariant,
                                       child: CoverImage(

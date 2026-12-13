@@ -108,6 +108,22 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
             '• In the three-dot menu the glass and the big options '
             'stay put: only the options list scrolls.',
       ),
+      36: (
+        es:
+            'PocoyiTUBE Music 1.0.4\n\n'
+            '• El reproductor ya no es un cuadrado simple: la '
+            'portada llena la pantalla y sus colores continúan '
+            'abajo con blur hasta los controles.\n'
+            '• Si el álbum tiene portada animada, se pone sola '
+            'en el reproductor.',
+        en:
+            'PocoyiTUBE Music 1.0.4\n\n'
+            '• The player is no longer a plain square: the '
+            'artwork fills the screen and its colors continue '
+            'below with blur all the way to the controls.\n'
+            '• If the album has animated artwork, it shows up '
+            'in the player by itself.',
+      ),
     };
 
 /// Notas de novedades para [baseVersionCode] en [languageCode]

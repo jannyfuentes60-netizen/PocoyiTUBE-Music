@@ -789,7 +789,7 @@ class _HomeSectionView extends ConsumerWidget {
                 onLongPress: (item, anchor) =>
                     _showItemMenu(context, ref, item, anchor, section.items),
               ),
-              'quickPlay' => _QuickPlayGrid(
+              'quickPlay' => QuickPicksGrid(
                 items: section.items,
                 origin: origin,
                 onTap: (item, heroTag, heroRadius) => HomeScreen._play(
@@ -1183,11 +1183,15 @@ class _ShelfRow extends StatelessWidget {
   }
 }
 
-/// 'quickPlay': cuadrícula de 3 columnas (Mornye `_HomeQuickPlay` /
-/// `_HomeQuickTile`); cada cuadro es la portada cuadrada con el título
-/// dentro, sobre el borde inferior oscurecido. Gap 4, radio 10.
-class _QuickPlayGrid extends StatelessWidget {
-  const _QuickPlayGrid({
+/// 'quickPlay' / selecciones rápidas: diseño tipo BitChord pedido
+/// por el usuario (2026-12-13): lista de 3 en 3 de izquierda a
+/// derecha. Cada columna trae 3 filas de rola (portada chica a la
+/// izquierda, título y artista a la derecha) y las columnas se
+/// deslizan en horizontal, con la siguiente asomando en el borde.
+/// Solo el acomodo es de BitChord; el código es propio.
+class QuickPicksGrid extends StatelessWidget {
+  const QuickPicksGrid({
+    super.key,
     required this.items,
     required this.onTap,
     required this.onLongPress,
@@ -1199,121 +1203,102 @@ class _QuickPlayGrid extends StatelessWidget {
   final void Function(MediaItem item, String heroTag, double heroRadius) onTap;
   final void Function(MediaItem item, Offset anchor) onLongPress;
 
+  static const int rows = 3;
+  static const double rowHeight = 64;
+  static const double rowGap = 4;
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // PC: columnas según el ancho real del contenido.
-          final columns = isDesktopPlatform
-              ? (constraints.maxWidth / 190).floor().clamp(3, 7)
-              : 3;
-          final cellSize = (constraints.maxWidth - 4 * (columns - 1)) / columns;
-          return GridView.count(
-            crossAxisCount: columns,
-            mainAxisSpacing: 4,
-            crossAxisSpacing: 4,
-            childAspectRatio: 1,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            children: <Widget>[
-              for (var index = 0; index < items.length; index++)
-                () {
-                  final item = items[index];
-                  // Sin RepaintBoundary manual: el grid ya pone uno
-                  // por celda (1.0.3, capas duplicadas fuera).
-                  return _withSongMenu(
-                    item,
-                    onLongPress,
-                    child: InkWell(
-                      onTap: () =>
-                          onTap(item, coverHeroTag('$origin:$index', item), 10),
-                      borderRadius: BorderRadius.circular(10),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: <Widget>[
-                            // Base teñida que nunca es negro vacío, igual
-                            // que en Top Picks: mientras la portada carga
-                            // (o si falla) el cuadro es una superficie
-                            // diseñada, no un hueco.
-                            Container(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerHigh,
-                            ),
-                            // 4.1: portada con caché + fallback de YouTube
-                            // (las recuperadas ya no caen al ♪). Sin tamaño:
-                            // llena la celda del grid; el decode va al
-                            // tamaño exacto de la celda (1.0.3).
-                            CoverHero(
-                              tag: item.browseId == null
-                                  ? null
-                                  : coverHeroTag('$origin:$index', item),
-                              radius: 10,
-                              otherRadius: item.isArtist ? 0 : 16,
-                              imageUrl: item.thumbnailUrl,
-                              child: CoverImage.forItem(
-                                item,
-                                iconSize: 40,
-                                decodeLogicalSize: cellSize,
-                              ),
-                            ),
-                            Container(
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: <Color>[
-                                    Colors.transparent,
-                                    Color(0x99000000),
-                                  ],
-                                  stops: <double>[0.45, 1.0],
-                                ),
-                                // Borde fino que define el cuadro sobre arte
-                                // oscuro, igual que en Top Picks.
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.08),
-                                ),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            // Botón de descarga VISIBLE arriba a la derecha
-                            // (4.1): abre la hoja directo.
-                            Positioned(
-                              top: 6,
-                              right: 6,
-                              child: _HomeMenuButton(item: item),
-                            ),
-                            Align(
-                              alignment: Alignment.bottomLeft,
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(8, 0, 8, 7),
-                                child: Text(
-                                  item.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelLarge
-                                      ?.copyWith(
-                                        color: Colors.white,
-                                        fontSize: 13,
-                                        height: 1.2,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                ),
-                              ),
-                            ),
-                          ],
+    final columns = (items.length + rows - 1) ~/ rows;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Móvil: una columna casi completa con la siguiente
+        // asomando (vistazo que invita a deslizar). PC: columnas
+        // de 360, varias visibles sin estirar la lista.
+        final columnWidth = isDesktopPlatform
+            ? 360.0
+            : math.min(constraints.maxWidth - 64, 420.0);
+        return SizedBox(
+          height: rows * rowHeight + (rows - 1) * rowGap,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            itemExtent: columnWidth + 16,
+            padding: const EdgeInsets.only(left: 20, right: 4),
+            itemCount: columns,
+            itemBuilder: (context, column) {
+              return Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: SizedBox(
+                  width: columnWidth,
+                  child: Column(
+                    children: <Widget>[
+                      for (var row = 0; row < rows; row++) ...<Widget>[
+                        if (row > 0) const SizedBox(height: rowGap),
+                        Expanded(
+                          child: _row(context, column * rows + row),
                         ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _row(BuildContext context, int index) {
+    if (index >= items.length) return const SizedBox.expand();
+    final theme = Theme.of(context);
+    final item = items[index];
+    return _withSongMenu(
+      item,
+      onLongPress,
+      child: InkWell(
+        onTap: () => onTap(item, coverHeroTag('$origin:$index', item), 8),
+        borderRadius: BorderRadius.circular(12),
+        child: Row(
+          children: <Widget>[
+            _coverImage(
+              item,
+              width: 52,
+              height: 52,
+              radius: 8,
+              heroTag: coverHeroTag('$origin:$index', item),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  ExplicitTitle(
+                    title: item.title,
+                    explicit: item.explicit,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurface,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (item.channel.isNotEmpty)
+                    Text(
+                      item.channel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 13,
                       ),
                     ),
-                  );
-                }(),
-            ],
-          );
-        },
+                ],
+              ),
+            ),
+            _HomeMenuButton(item: item),
+          ],
+        ),
       ),
     );
   }
