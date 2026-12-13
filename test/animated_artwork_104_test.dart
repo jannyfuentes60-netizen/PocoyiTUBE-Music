@@ -151,9 +151,12 @@ tall_2160_-.m3u8
       );
     });
 
-    testWidgets('fondo a pantalla completa con blur de continuación', (
+    testWidgets('portada cuadrada arriba fundida al blur, sin cuadrado', (
       tester,
     ) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -178,6 +181,16 @@ tall_2160_-.m3u8
       );
       expect(find.byType(ImageFiltered), findsOneWidget);
       expect(find.byType(ShaderMask), findsOneWidget);
+      // Más cuadrada y sin agrandar: alto = ancho, pegada arriba y
+      // a todo el ancho (sin márgenes ni borde de tarjeta), y no
+      // llega tan abajo como la pantalla completa de antes.
+      final sharp = find.byKey(
+        const ValueKey('player-artwork-sharp-square'),
+      );
+      expect(sharp, findsOneWidget);
+      expect(tester.getSize(sharp), const Size(400, 400));
+      expect(tester.getTopLeft(sharp), Offset.zero);
+      expect(find.byType(ClipRRect), findsNothing);
     });
   });
 }

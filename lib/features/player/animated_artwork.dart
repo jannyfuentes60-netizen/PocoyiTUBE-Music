@@ -362,9 +362,11 @@ class AnimatedArtworkService {
   }
 }
 
-/// Fondo del reproductor como la referencia: la portada llena la
-/// pantalla arriba (nada de cuadrado simple) y sus colores continúan
-/// abajo con blur hasta los controles. Si el álbum tiene portada
+/// Fondo del reproductor como la referencia: la portada va arriba,
+/// más cuadrada y sin agrandar de más, pero sin que se vea el
+/// cuadrado (sin márgenes ni bordes): a todo el ancho y fundida
+/// hacia abajo, donde sus colores continúan con blur hasta los
+/// controles. Si el álbum tiene portada
 /// animada, el video en bucle y sin sonido ocupa el lugar de la
 /// imagen nítida; si no, la portada normal. [sharpOpacity] baja la
 /// capa nítida en letra/cola y en PC para que el texto se lea.
@@ -446,65 +448,91 @@ class _FullBleedArtworkBackgroundState
       videoId: widget.videoId,
       iconSize: 96,
     );
-    return Stack(
-      key: const ValueKey('player-fullbleed-artwork'),
-      fit: StackFit.expand,
-      children: <Widget>[
-        // Continuación de colores: la misma portada, estirada y con
-        // blur fuerte, es lo que se ve abajo tras los controles.
-        RepaintBoundary(
-          child: ImageFiltered(
-            key: const ValueKey('player-artwork-blur-continuation'),
-            imageFilter: ui.ImageFilter.blur(sigmaX: 48, sigmaY: 48),
-            child: Transform.scale(scale: 1.3, child: cover),
-          ),
-        ),
-        const ColoredBox(color: Color(0x59000000)),
-        // Capa nítida (o animada) arriba, desvanecida hacia el blur.
-        Opacity(
-          opacity: widget.sharpOpacity.clamp(0.0, 1.0),
-          child: ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (rect) => const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[Colors.white, Colors.white, Colors.transparent],
-              stops: <double>[0, 0.58, 0.82],
-            ).createShader(rect),
-            child: Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                cover,
-                if (_animatedUrl != null)
-                  _AnimatedArtworkVideo(
-                    key: ValueKey('animated-artwork-$_animatedUrl'),
-                    url: _animatedUrl!,
-                    isPlaying: widget.isPlaying,
-                    onError: () {
-                      if (mounted) setState(() => _animatedUrl = null);
-                    },
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // La capa nítida es cuadrada (alto = ancho), no llega tan
+        // abajo ni se agranda como al llenar toda la pantalla; en
+        // apaisado se acota al alto disponible. Sin márgenes ni
+        // radio: el cuadrado no se ve porque su borde inferior se
+        // desvanece por completo hacia la continuación con blur.
+        final sharpHeight = constraints.maxWidth.clamp(
+          0.0,
+          constraints.maxHeight,
+        );
+        return Stack(
+          key: const ValueKey('player-fullbleed-artwork'),
+          fit: StackFit.expand,
+          children: <Widget>[
+            // Continuación de colores: la misma portada, estirada y
+            // con blur fuerte, es lo que se ve abajo tras los
+            // controles.
+            RepaintBoundary(
+              child: ImageFiltered(
+                key: const ValueKey('player-artwork-blur-continuation'),
+                imageFilter: ui.ImageFilter.blur(sigmaX: 48, sigmaY: 48),
+                child: Transform.scale(scale: 1.3, child: cover),
+              ),
+            ),
+            const ColoredBox(color: Color(0x59000000)),
+            // Capa nítida (o animada) cuadrada arriba, desvanecida
+            // hacia el blur sin borde visible.
+            Positioned(
+              key: const ValueKey('player-artwork-sharp-square'),
+              top: 0,
+              left: 0,
+              right: 0,
+              height: sharpHeight,
+              child: Opacity(
+                opacity: widget.sharpOpacity.clamp(0.0, 1.0),
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (rect) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      Colors.white,
+                      Colors.white,
+                      Colors.transparent,
+                    ],
+                    stops: <double>[0, 0.72, 1],
+                  ).createShader(rect),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      cover,
+                      if (_animatedUrl != null)
+                        _AnimatedArtworkVideo(
+                          key: ValueKey('animated-artwork-$_animatedUrl'),
+                          url: _animatedUrl!,
+                          isPlaying: widget.isPlaying,
+                          onError: () {
+                            if (mounted) setState(() => _animatedUrl = null);
+                          },
+                        ),
+                    ],
                   ),
-              ],
+                ),
+              ),
             ),
-          ),
-        ),
-        // Velo inferior para que título y controles se lean sobre
-        // cualquier portada.
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[
-                Color(0x33000000),
-                Colors.transparent,
-                Color(0x8C000000),
-              ],
-              stops: <double>[0, 0.35, 1],
+            // Velo inferior para que título y controles se lean
+            // sobre cualquier portada.
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[
+                    Color(0x33000000),
+                    Colors.transparent,
+                    Color(0x8C000000),
+                  ],
+                  stops: <double>[0, 0.35, 1],
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }

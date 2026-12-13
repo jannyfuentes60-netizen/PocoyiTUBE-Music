@@ -335,10 +335,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                             album: player.albumTitle,
                             title: player.title ?? '',
                             isPlaying: player.isPlaying,
-                            sharpOpacity: isDesktopPlatform
+                            // Apaisado igual que PC: solo la
+                            // continuación con blur de fondo. La capa
+                            // nítida a todo el ancho se agrandaba
+                            // detrás de los controles y rompía el
+                            // acomodo; la portada nítida vive en su
+                            // columna.
+                            sharpOpacity: isDesktopPlatform || isLandscape
                                 ? 0
-                                : isLandscape
-                                ? 0.35
                                 : 1 - progress.clamp(0.0, 1.0) * 0.9,
                           ),
                     ),
@@ -352,7 +356,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         child: isDesktopPlatform
                             ? _buildDesktopBody(player: player, lyrics: lyrics)
                             : isLandscape
-                            ? _buildLandscapeBody(player: player)
+                            ? _buildLandscapeBody(
+                                player: player,
+                                lyrics: lyrics,
+                              )
                             : _buildPortraitStage(
                                 player: player,
                                 lyrics: lyrics,
@@ -370,7 +377,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       // `ClipRect` recorta el desborde mientras se
                       // encoge y el fade/slide interno del cluster
                       // sigue corriendo.
-                      if (!isDesktopPlatform)
+                      // En apaisado los controles viven en la
+                      // columna derecha del cuerpo, no a todo el
+                      // ancho abajo sobre la portada.
+                      if (!isDesktopPlatform && !isLandscape)
                         AnimatedSize(
                           duration: _panelMotion.duration,
                           curve: _panelMotion.curve,
@@ -937,23 +947,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
   }
 
-  /// Apaisado: dos columnas (portada + header 0.45 / letra o cola
-  /// 0.55). La pestaña vive en el estado, no en la orientación: al
-  /// rotar se conserva.
-  Widget _buildLandscapeBody({required PlayerState player}) {
-    final screenSize = MediaQuery.sizeOf(context);
-    final coverSize = (screenSize.height * 0.52).clamp(0.0, 300.0);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Expanded(
-          flex: 45,
-          child: SingleChildScrollView(
-            physics: const NeverScrollableScrollPhysics(),
-            child: Column(
-              children: <Widget>[
-                const SizedBox(height: 4),
-                Hero(
+  /// Apaisado: dos columnas sobre la continuación con blur.
+  /// Izquierda la portada cuadrada centrada, acotada al alto real
+  /// disponible; derecha header, letra/cola y los controles en su
+  /// columna. Antes la portada nítida de fondo se agrandaba a todo
+  /// el ancho, la tarjeta quedaba chica arriba y el cluster inferior
+  /// cruzaba toda la pantalla sobre la imagen.
+  Widget _buildLandscapeBody({
+    required PlayerState player,
+    required LyricsResult? lyrics,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final leftWidth = constraints.maxWidth * 0.42;
+        final coverSize = (leftWidth - 40)
+            .clamp(0.0, constraints.maxHeight - 24)
+            .clamp(0.0, 340.0);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SizedBox(
+              width: leftWidth,
+              child: Center(
+                child: Hero(
                   tag: 'now-playing-artwork',
                   child: TweenAnimationBuilder<double>(
                     tween: Tween(
@@ -968,6 +984,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     },
                     child: RepaintBoundary(
                       child: SizedBox(
+                        key: const ValueKey('landscape-player-artwork'),
                         width: coverSize,
                         height: coverSize,
                         child: ClipRRect(
@@ -987,49 +1004,70 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                _buildHeader(player: player, lyrics: null, progress: 0),
-              ],
+              ),
             ),
-          ),
-        ),
-        Expanded(
-          flex: 55,
-          // Las dos páginas viven montadas y hacen crossfade: cambiar
-          // no desmonta la letra (su timer y su scroll sobreviven).
-          child: Stack(
-            children: <Widget>[
-              Opacity(
-                opacity: _page >= 0.5 && _page < 1.5 ? 1.0 : 0.0,
-                child: IgnorePointer(
-                  ignoring: _page < 0.5 || _page >= 1.5,
-                  child: RepaintBoundary(
-                    child: SyncedLyricsView(
-                      videoId: player.videoId,
-                      title: player.title ?? '',
-                      artist: player.channel ?? '',
-                      durationMs: player.durationMs,
-                    ),
-                  ),
-                ),
-              ),
-              Opacity(
-                opacity: _page >= 1.5 ? 1.0 : 0.0,
-                child: IgnorePointer(
-                  ignoring: _page < 1.5,
-                  child: RepaintBoundary(
-                    child: UpNextPage(
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 20, 8),
+                child: Column(
+                  children: <Widget>[
+                    _buildHeader(
                       player: player,
-                      onPlayAt: (index) =>
-                          ref.read(hostChannelProvider).playAt(index),
+                      lyrics: _page < 0.5 ? lyrics : null,
+                      progress: 0,
                     ),
-                  ),
+                    // Letra/cola en el hueco entre header y
+                    // controles; en portada queda libre y los
+                    // controles no se mueven al cambiar de página.
+                    Expanded(
+                      child: Stack(
+                        children: <Widget>[
+                          Opacity(
+                            opacity: _page >= 0.5 && _page < 1.5 ? 1.0 : 0.0,
+                            child: IgnorePointer(
+                              ignoring: _page < 0.5 || _page >= 1.5,
+                              child: RepaintBoundary(
+                                child: SyncedLyricsView(
+                                  videoId: player.videoId,
+                                  title: player.title ?? '',
+                                  artist: player.channel ?? '',
+                                  durationMs: player.durationMs,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Opacity(
+                            opacity: _page >= 1.5 ? 1.0 : 0.0,
+                            child: IgnorePointer(
+                              ignoring: _page < 1.5,
+                              child: RepaintBoundary(
+                                child: UpNextPage(
+                                  player: player,
+                                  onPlayAt: (index) => ref
+                                      .read(hostChannelProvider)
+                                      .playAt(index),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Consumer(
+                      builder: (context, ref, _) => KeyedSubtree(
+                        key: const ValueKey('landscape-player-controls'),
+                        child: _buildBottomCluster(
+                          player: ref.watch(playerStateProvider),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 
