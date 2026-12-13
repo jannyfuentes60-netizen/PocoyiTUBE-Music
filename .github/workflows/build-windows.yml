@@ -47,6 +47,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # La imagen windows-latest nueva ya no trae unzip en PATH y
+      # subosito/flutter-action lo ocupa para descomprimir Flutter
+      # (setup.sh: unzip: command not found, exit 127). Chocolatey
+      # viene preinstalado en el runner: se instala unzip con él y
+      # se verifica; si no queda, el paso truena claro aquí y no
+      # a media instalación de Flutter.
+      - name: Instalar unzip (falta en el runner Windows)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "choco install unzip falló con código $LASTEXITCODE" }
+          }
+          $chocoBin = Join-Path $env:ProgramData 'chocolatey\bin'
+          if ((Test-Path $chocoBin) -and ($env:PATH -notlike "*$chocoBin*")) {
+            $chocoBin >> $env:GITHUB_PATH
+            $env:PATH = "$chocoBin;$env:PATH"
+          }
+          $unzip = Get-Command unzip -ErrorAction SilentlyContinue
+          if (-not $unzip) { throw 'unzip sigue sin estar en PATH tras instalarlo con Chocolatey' }
+          Write-Host "unzip: $($unzip.Source)"
+          unzip -v | Select-Object -First 1
+
       - name: Set up Flutter 3.47.9
         uses: subosito/flutter-action@v2
         with:
