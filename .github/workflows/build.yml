@@ -80,7 +80,7 @@ jobs:
       - name: Nombrar APKs pocoyitube_v<versión>
         id: apks
         run: |
-          VERSION=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([0-9]+\.[0-9]+).*/\1/')
+          VERSION=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([0-9]+(\.[0-9]+)+).*/\1/')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/pocoyitube_v${VERSION}.apk"
