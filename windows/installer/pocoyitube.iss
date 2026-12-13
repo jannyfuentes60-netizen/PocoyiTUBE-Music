@@ -113,9 +113,19 @@ Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; S
 #endif
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
+; Sin [UninstallDelete] de datos de usuario a propósito: desinstalar
+; quita el programa de Program Files y deja intactos los datos en
+; %AppData% (preferencias/biblioteca), como hacen los instaladores
+; normales. Borrarlos sería decisión aparte.
+;
+; OJO: [Code] tiene que ser la ÚLTIMA sección y después de ella ya
+; no van comentarios con ';' (eso solo vale fuera de [Code]; dentro
+; manda Pascal Script, donde el comentario es '//'). Un ';' tras el
+; #endif tronó ISCC 6.7.1: "Parsing [LangOptions]... 'BEGIN'
+; expected" en la línea del comentario.
 #ifdef BundleVCRedist
 [Code]
-function VCRedistNeedsInstall: Boolean;
+function VCRedistNeedsInstall(): Boolean;
 var
   Installed: Cardinal;
 begin
@@ -125,8 +135,3 @@ begin
       'Installed', Installed) and (Installed = 1));
 end;
 #endif
-
-; Sin [UninstallDelete] de datos de usuario a propósito: desinstalar
-; quita el programa de Program Files y deja intactos los datos en
-; %AppData% (preferencias/biblioteca), como hacen los instaladores
-; normales. Borrarlos sería decisión aparte.
