@@ -1,15 +1,18 @@
 {
-  "version": "1.0.1",
-  "versionName": "1.0.1",
-  "versionCode": 33,
-  "minVersionCode": 1,
-  "channel": "official",
-  "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube.apk",
-  "apkUrls": {
-    "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube-arm64-v8a.apk",
-    "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube-armeabi-v7a.apk",
-    "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube-x86_64.apk",
-    "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.1/pocoyitube.apk"
-  },
-  "notes": "PocoyiTUBE Music 1.0.1: pausar con los audífonos o la bocina ya no cierra la app, solo pausa y reanudas con el mismo botón. Las actualizaciones ahora se buscan solo al entrar a la aplicación."
+    "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.2/pocoyitube.apk",
+    "apkUrls": {
+        "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.2/pocoyitube-arm64-v8a.apk",
+        "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.2/pocoyitube-armeabi-v7a.apk",
+        "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.2/pocoyitube.apk",
+        "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.2/pocoyitube-x86_64.apk"
+    },
+    "channel": "official",
+    "minVersionCode": 1,
+    "notes": "PocoyiTUBE Music 1.0.2: el bot\u00f3n de actualizaciones ya funciona, t\u00f3calo y busca de verdad con el resultado a la vista. En PC ya no sale el icono de la personita y el bot\u00f3n de Ajustes abre como debe.",
+    "version": "1.0.2",
+    "versionCode": 34,
+    "versionName": "1.0.2",
+    "windowsUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/windows-prueba/pocoyitube-windows-setup.exe",
+    "windowsVersionCode": 34,
+    "windowsVersionName": "1.0.2"
 }
