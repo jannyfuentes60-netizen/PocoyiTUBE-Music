@@ -751,6 +751,17 @@ class HostChannel {
     return YouTubeAccount.fromJson(_deepCast(result) as Map<String, dynamic>);
   }
 
+  /// Respaldo si Google bloquea el navegador interno: cookie pegada
+  /// por el usuario; el host la cifra y valida la cuenta.
+  Future<YouTubeAccount> saveYouTubeCookie(String cookie) async {
+    final result = await _call<Map<Object?, Object?>>(
+      'saveYouTubeCookie',
+      <String, dynamic>{'cookie': cookie},
+    );
+    if (result == null) return const YouTubeAccount(error: 'waiting');
+    return YouTubeAccount.fromJson(_deepCast(result) as Map<String, dynamic>);
+  }
+
   Future<YouTubeAccount> disconnectYouTube() async {
     final result = await _call<Map<Object?, Object?>>('disconnectYouTube');
     if (result == null) return const YouTubeAccount();

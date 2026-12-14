@@ -36,11 +36,17 @@ class YouTubeLoginView(context: Context) : PlatformView {
         settings.setSupportZoom(true)
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
-        // UA de escritorio: el login web de YouTube Music es el que
-        // deja las cookies WEB_REMIX que usa el motor InnerTube.
+        // UA de Firefox de escritorio, la ruta que usan InnerTune y
+        // Metrolist: con UA de Chrome Google detecta el WebView y
+        // bloquea con "No puedes acceder / navegador no seguro"
+        // (captura del A07, 2026-12-14). Firefox no manda client
+        // hints de Chrome y el login web deja las cookies WEB_REMIX
+        // que usa el motor InnerTube.
         settings.userAgentString =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) " +
+                "Gecko/20100101 Firefox/140.0"
+        settings.javaScriptCanOpenWindowsAutomatically = true
+        settings.mediaPlaybackRequiresUserGesture = false
         val cookies = CookieManager.getInstance()
         cookies.setAcceptCookie(true)
         cookies.setAcceptThirdPartyCookies(this, true)
@@ -62,8 +68,13 @@ class YouTubeLoginView(context: Context) : PlatformView {
 
     companion object {
         const val VIEW_TYPE = "djfaraon.pocoyitube.music/youtube-login"
+        // URL de login de InnerTune/Metrolist: ltmpl=music +
+        // passive + continue por youtube.com/signin hacia Music.
         private const val LOGIN_URL =
-            "https://accounts.google.com/ServiceLogin?service=youtube" +
-                "&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+            "https://accounts.google.com/ServiceLogin?ltmpl=music" +
+                "&service=youtube&passive=true" +
+                "&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin" +
+                "%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A" +
+                "%252F%252Fmusic.youtube.com%252F"
     }
 }

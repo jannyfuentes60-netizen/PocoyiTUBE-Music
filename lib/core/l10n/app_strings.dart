@@ -44,6 +44,12 @@ class AppStrings {
     'Todavía no quedó la sesión. Termina de iniciar sesión e inténtalo otra vez.',
     'The session is not ready yet. Finish signing in and try again.',
   );
+  String get pasteYouTubeCookie =>
+      _t('Pegar cookie de YouTube', 'Paste YouTube cookie');
+  String get pasteYouTubeCookieHint => _t(
+    'Si Google bloquea el navegador interno, inicia sesión en music.youtube.com en tu navegador, copia el header Cookie y pégalo aquí. Se guarda solo en este teléfono.',
+    'If Google blocks the in-app browser, sign in at music.youtube.com in your browser, copy the Cookie header and paste it here. It stays only on this phone.',
+  );
   String get done => _t('Listo', 'Done');
   String get close => _t('Cerrar', 'Close');
   String get back => _t('Atrás', 'Back');

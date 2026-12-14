@@ -107,6 +107,32 @@ object YouTubeSession {
         return refreshAccount(context)
     }
 
+    /**
+     * Respaldo si Google bloquea el WebView: el usuario pega el
+     * header Cookie de su navegador ya con sesión. Se valida igual
+     * que la captura y se guarda cifrado; nunca se loguea.
+     */
+    fun savePastedCookie(context: Context, raw: String): Account {
+        val merged = linkedMapOf<String, String>()
+        for (part in raw.split(';', '\n')) {
+            val pair = part.trim().removePrefix("Cookie:").trim()
+            val eq = pair.indexOf('=')
+            if (eq <= 0) continue
+            val name = pair.substring(0, eq).trim()
+            val value = pair.substring(eq + 1).trim()
+            if (name.isNotEmpty() && value.isNotEmpty()) merged[name] = value
+        }
+        val hasAuth = merged.keys.any {
+            it == "SAPISID" || it == "__Secure-3PAPISID" || it == "__Secure-1PAPISID"
+        }
+        if (!hasAuth) return Account(connected = false, error = "waiting")
+        storeCookies(
+            context,
+            merged.entries.joinToString("; ") { "${it.key}=${it.value}" },
+        )
+        return refreshAccount(context)
+    }
+
     /** Valida la sesión guardada y actualiza nombre/foto cacheados. */
     fun refreshAccount(context: Context): Account {
         val header = cookieHeader(context)

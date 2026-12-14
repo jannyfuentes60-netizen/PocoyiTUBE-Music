@@ -402,6 +402,10 @@ class MainActivity : FlutterFragmentActivity() {
                 // estado cruzan a Dart; las cookies nunca).
                 "getYouTubeAccount" -> youTubeAccount(result, refresh = true)
                 "captureYouTubeSession" -> youTubeAccount(result, capture = true)
+                "saveYouTubeCookie" -> youTubeAccount(
+                    result,
+                    pastedCookie = call.argument<String>("cookie") ?: "",
+                )
                 "disconnectYouTube" -> {
                     YouTubeSession.disconnect(this)
                     lastGoodHomeSections = emptyList()
@@ -534,10 +538,13 @@ class MainActivity : FlutterFragmentActivity() {
         result: MethodChannel.Result,
         refresh: Boolean = false,
         capture: Boolean = false,
+        pastedCookie: String? = null,
     ) {
         hostScope.launch(Dispatchers.IO) {
             val account = runCatching {
                 when {
+                    pastedCookie != null ->
+                        YouTubeSession.savePastedCookie(this@MainActivity, pastedCookie)
                     capture -> YouTubeSession.captureFromWebView(this@MainActivity)
                     refresh && YouTubeSession.isConnected(this@MainActivity) ->
                         YouTubeSession.refreshAccount(this@MainActivity)

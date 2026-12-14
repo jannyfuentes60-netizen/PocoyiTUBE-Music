@@ -94,6 +94,18 @@ class ConnectionsScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+                if (!account.connected) ...<Widget>[
+                  const SizedBox(height: 12),
+                  SettingsGroupCard(
+                    children: <Widget>[
+                      SettingsRow(
+                        icon: CupertinoIcons.doc_on_clipboard,
+                        title: s.pasteYouTubeCookie,
+                        onTap: () => unawaited(_pasteCookie(context, ref)),
+                      ),
+                    ],
+                  ),
+                ],
                 SettingsNote(text: s.youtubeLoginHint),
               ],
             ),
@@ -113,6 +125,56 @@ class ConnectionsScreen extends ConsumerWidget {
     if (account == true) {
       await ref.read(youTubeAccountProvider.notifier).refresh();
       ref.invalidate(homeSectionsProvider);
+    }
+  }
+
+  Future<void> _pasteCookie(BuildContext context, WidgetRef ref) async {
+    final s = context.s;
+    final controller = TextEditingController();
+    final cookie = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(s.pasteYouTubeCookie),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(s.pasteYouTubeCookieHint),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              maxLines: 4,
+              obscureText: true,
+              decoration: const InputDecoration(
+                hintText: 'SAPISID=...; SID=...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(s.close),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: Text(s.done),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (cookie == null || cookie.isEmpty || !context.mounted) return;
+    final account =
+        await ref.read(hostChannelProvider).saveYouTubeCookie(cookie);
+    if (!context.mounted) return;
+    if (account.connected) {
+      ref.read(youTubeAccountProvider.notifier).setAccount(account);
+      ref.invalidate(homeSectionsProvider);
+    } else {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.youtubeLoginFailed)));
     }
   }
 
