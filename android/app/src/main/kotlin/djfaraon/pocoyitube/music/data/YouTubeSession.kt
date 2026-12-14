@@ -67,7 +67,7 @@ object YouTubeSession {
 
     /** ¿Hay sesión guardada? (sin descifrar de más ni loguear nada). */
     fun isConnected(context: Context): Boolean =
-        prefs(context).contains(KEY_COOKIES)
+        cookieHeader(context) != null
 
     /**
      * Lee las cookies que el WebView ya dejó en el CookieManager de
@@ -103,8 +103,7 @@ object YouTubeSession {
             return Account(connected = false, error = "waiting")
         }
         val header = merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
-        storeCookies(context, header)
-        return refreshAccount(context)
+        return validateAndStore(context, header)
     }
 
     /**
@@ -126,11 +125,35 @@ object YouTubeSession {
             it == "SAPISID" || it == "__Secure-3PAPISID" || it == "__Secure-1PAPISID"
         }
         if (!hasAuth) return Account(connected = false, error = "waiting")
-        storeCookies(
+        return validateAndStore(
             context,
             merged.entries.joinToString("; ") { "${it.key}=${it.value}" },
         )
-        return refreshAccount(context)
+    }
+
+    /**
+     * Valida las cookies candidatas contra account_menu ANTES de
+     * guardarlas. Antes se guardaban primero y se validaban después:
+     * si Google había bloqueado el login y las cookies eran parciales
+     * o muertas, quedaban guardadas igual (el error de red/HTTP se
+     * devolvía como "conectado" cacheado) y desde ahí cada petición
+     * de Inicio/buscar/resolve salía con credenciales muertas. Eso
+     * tumbaba la música tras intentar conectar. Ahora una sesión que
+     * YouTube no reconoce jamás se guarda.
+     */
+    private fun validateAndStore(context: Context, header: String): Account {
+        val parsed = try {
+            parseAccount(postAccountMenu(header))
+        } catch (e: Exception) {
+            return Account(connected = false, error = e.message ?: "expired")
+        } ?: return Account(connected = false, error = "waiting")
+        storeCookies(context, header)
+        prefs(context).edit()
+            .putString(KEY_NAME, parsed.name)
+            .putString(KEY_PHOTO, parsed.photoUrl)
+            .putString(KEY_HANDLE, parsed.handle)
+            .apply()
+        return parsed
     }
 
     /** Valida la sesión guardada y actualiza nombre/foto cacheados. */
@@ -155,7 +178,15 @@ object YouTubeSession {
                 parsed
             }
         } catch (e: Exception) {
-            // Sin red no se borra la sesión: se devuelve lo cacheado.
+            // HTTP 400/401/403 = YouTube rechazó la sesión: se borra
+            // para no seguir mandando credenciales muertas. Sin red
+            // (excepción de IO) no se borra: se devuelve lo cacheado.
+            val code = (e as? IllegalStateException)?.message
+                ?.removePrefix("HTTP ")?.toIntOrNull()
+            if (code == 400 || code == 401 || code == 403) {
+                disconnect(context)
+                return Account(connected = false, error = "expired")
+            }
             val cached = cachedAccount(context)
             if (cached.connected) cached
             else Account(connected = false, error = e.message)

@@ -650,7 +650,8 @@ class YoutubeDlRepository(
     private fun ytmusicSearchJson(
         query: String,
         params: String?,
-        continuation: String?
+        continuation: String?,
+        useAuth: Boolean = true
     ): JSONObject {
         val url = URL(
             "https://music.youtube.com/youtubei/v1/search" +
@@ -687,13 +688,18 @@ class YoutubeDlRepository(
             setRequestProperty("Referer", "https://music.youtube.com/")
             // Conexiones: con cuenta, Inicio/buscar/recomendaciones
             // salen personalizados; sin cuenta, anónimo como antes.
-            YouTubeSession.applyAuth(context, this)
+            // Si la sesión está muerta, el llamador reintenta anónimo
+            // (useAuth=false): la cuenta nunca tumba la música.
+            if (useAuth) YouTubeSession.applyAuth(context, this)
         }
         try {
             connection.outputStream.use {
                 it.write(bodyObj.toString().toByteArray(Charsets.UTF_8))
             }
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                if (useAuth && YouTubeSession.isConnected(context)) {
+                    return ytmusicSearchJson(query, params, continuation, useAuth = false)
+                }
                 error("HTTP ${connection.responseCode}")
             }
             val text = connection.inputStream.bufferedReader(Charsets.UTF_8)
@@ -914,7 +920,8 @@ class YoutubeDlRepository(
     private fun postYtmusicNext(
         videoId: String,
         playlistId: String?,
-        params: String?
+        params: String?,
+        useAuth: Boolean = true
     ): JSONObject? {
         val url = URL(
             "https://music.youtube.com/youtubei/v1/next" +
@@ -943,11 +950,18 @@ class YoutubeDlRepository(
             setRequestProperty("Referer", "https://music.youtube.com/")
             // Conexiones: con cuenta, Inicio/buscar/recomendaciones
             // salen personalizados; sin cuenta, anónimo como antes.
-            YouTubeSession.applyAuth(context, this)
+            // Si la sesión está muerta, el llamador reintenta anónimo
+            // (useAuth=false): la cuenta nunca tumba la música.
+            if (useAuth) YouTubeSession.applyAuth(context, this)
         }
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                if (useAuth && YouTubeSession.isConnected(context)) {
+                    return postYtmusicNext(videoId, playlistId, params, useAuth = false)
+                }
+                return null
+            }
             val text = connection.inputStream.bufferedReader(Charsets.UTF_8)
                 .use { it.readText() }
             return JSONObject(text)
@@ -1813,7 +1827,8 @@ class YoutubeDlRepository(
     private fun ytmusicBrowseJson(
         browseId: String,
         params: String?,
-        continuation: String? = null
+        continuation: String? = null,
+        useAuth: Boolean = true
     ): JSONObject? {
         // La key es la pública del cliente web de YouTube Music.
         val url = URL(
@@ -1857,13 +1872,20 @@ class YoutubeDlRepository(
             setRequestProperty("Referer", "https://music.youtube.com/")
             // Conexiones: con cuenta, Inicio/buscar/recomendaciones
             // salen personalizados; sin cuenta, anónimo como antes.
-            YouTubeSession.applyAuth(context, this)
+            // Si la sesión está muerta, el llamador reintenta anónimo
+            // (useAuth=false): la cuenta nunca tumba la música.
+            if (useAuth) YouTubeSession.applyAuth(context, this)
         }
         try {
             connection.outputStream.use {
                 it.write(bodyObj.toString().toByteArray(Charsets.UTF_8))
             }
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                if (useAuth && YouTubeSession.isConnected(context)) {
+                    return ytmusicBrowseJson(
+                        browseId, params, continuation, useAuth = false
+                    )
+                }
                 AppLog.logAction(
                     context,
                     "ytmusic browse FALLO: HTTP ${connection.responseCode} ($browseId)"
@@ -3177,7 +3199,10 @@ class YoutubeDlRepository(
     // POST next de YouTube Music (radio RDAMVM + solo audio), como en
     // fetchRecommendations. Es el que trae las pestañas (A
     // continuación / Letra / Comentarios / Relacionado).
-    private fun ytmusicNextJson(videoId: String): JSONObject? {
+    private fun ytmusicNextJson(
+        videoId: String,
+        useAuth: Boolean = true
+    ): JSONObject? {
         val url = URL(
             "https://music.youtube.com/youtubei/v1/next" +
                 "?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
@@ -3201,11 +3226,18 @@ class YoutubeDlRepository(
             setRequestProperty("Referer", "https://music.youtube.com/")
             // Conexiones: con cuenta, Inicio/buscar/recomendaciones
             // salen personalizados; sin cuenta, anónimo como antes.
-            YouTubeSession.applyAuth(context, this)
+            // Si la sesión está muerta, el llamador reintenta anónimo
+            // (useAuth=false): la cuenta nunca tumba la música.
+            if (useAuth) YouTubeSession.applyAuth(context, this)
         }
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                if (useAuth && YouTubeSession.isConnected(context)) {
+                    return ytmusicNextJson(videoId, useAuth = false)
+                }
+                return null
+            }
             val text = connection.inputStream.bufferedReader(Charsets.UTF_8)
                 .use { it.readText() }
             return JSONObject(text)
@@ -3219,7 +3251,11 @@ class YoutubeDlRepository(
     // X-YouTube-Client-Name 21 / X-YouTube-Client-Version 7.21.50.
     // Solo este cliente devuelve timedLyricsData; el web devuelve la
     // letra sin tiempos.
-    private fun ytmusicBrowseMobileJson(browseId: String, params: String?): JSONObject? {
+    private fun ytmusicBrowseMobileJson(
+        browseId: String,
+        params: String?,
+        useAuth: Boolean = true
+    ): JSONObject? {
         val url = URL("https://music.youtube.com/youtubei/v1/browse")
         val bodyObj = JSONObject().apply {
             put("context", JSONObject().apply {
@@ -3248,7 +3284,9 @@ class YoutubeDlRepository(
             setRequestProperty("Referer", "https://music.youtube.com/")
             // Conexiones: con cuenta, Inicio/buscar/recomendaciones
             // salen personalizados; sin cuenta, anónimo como antes.
-            YouTubeSession.applyAuth(context, this)
+            // Si la sesión está muerta, el llamador reintenta anónimo
+            // (useAuth=false): la cuenta nunca tumba la música.
+            if (useAuth) YouTubeSession.applyAuth(context, this)
             setRequestProperty("X-YouTube-Client-Name", "21")
             setRequestProperty("X-YouTube-Client-Version", "7.21.50")
         }
@@ -3256,7 +3294,12 @@ class YoutubeDlRepository(
             connection.outputStream.use {
                 it.write(bodyObj.toString().toByteArray(Charsets.UTF_8))
             }
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                if (useAuth && YouTubeSession.isConnected(context)) {
+                    return ytmusicBrowseMobileJson(browseId, params, useAuth = false)
+                }
+                return null
+            }
             val text = connection.inputStream.bufferedReader(Charsets.UTF_8)
                 .use { it.readText() }
             return JSONObject(text)
@@ -3887,17 +3930,17 @@ class YoutubeDlRepository(
         // él: una URL buena ahora vale más que la preferida en 10 s.
         if (videoId != null) {
             val wonUrl: String? = coroutineScope {
-                // Con cuenta conectada entra un tercer intento
-                // autenticado (VISIONOS + sesión) en la misma
-                // carrera: escuchar con la cuenta sin frenar el
-                // camino anónimo si ese intento no da URL.
-                val attempts = mutableListOf(
+                // Solo intentos ANÓNIMOS en la carrera, como en la
+                // 1.0.4. El intento autenticado corría aquí y podía
+                // ganar con una URL atada a la cuenta (los bytes se
+                // piden sin cookies: 403/estrangulada) o abortar
+                // toda la carrera con un NotPlayable permanente
+                // antes de que los anónimos respondieran. La cuenta
+                // entra abajo, solo como respaldo.
+                val attempts = listOf(
                     visionOsClient to false,
                     androidVrClient to false,
                 )
-                if (YouTubeSession.isConnected(context)) {
-                    attempts.add(0, visionOsClient to true)
-                }
                 val pending = attempts.map { (client, authenticated) ->
                     (client to authenticated) to async {
                         runCatching {
@@ -3946,6 +3989,31 @@ class YoutubeDlRepository(
                 won
             }
             if (wonUrl != null) return wonUrl
+
+            // Respaldo con la cuenta (Conexiones): solo si el camino
+            // anónimo no dio URL (p. ej. rola que pide login). Su
+            // resultado jamás aborta el resolve: si tampoco da URL
+            // usable, se cae a yt-dlp como siempre.
+            if (YouTubeSession.isConnected(context)) {
+                val authOutcome = runCatching {
+                    resolveViaPlayerClient(
+                        videoId, isVideo, visionOsClient, bitrateTier,
+                        authenticated = true,
+                    )
+                }.getOrNull()
+                if (authOutcome is PlayerOutcome.Url) {
+                    accept(authOutcome.url)?.let { return it }
+                    AppLog.logAction(
+                        context,
+                        "visionOS autenticado: URL no pasó el probe, cae a yt-dlp"
+                    )
+                } else {
+                    AppLog.logAction(
+                        context,
+                        "visionOS autenticado: sin URL, cae a yt-dlp"
+                    )
+                }
+            }
         }
         return null
     }
