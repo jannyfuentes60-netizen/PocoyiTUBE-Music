@@ -31,6 +31,7 @@ object LosslessAddons {
         val bitrateKbps: Int?,
         val addonName: String,
         val allowDownloads: Boolean,
+        val verifiedLossless: Boolean = true,
     ) {
         fun formatInfoMap(): Map<String, Any?> = mapOf(
             "format" to codec,
@@ -93,6 +94,7 @@ object LosslessAddons {
         artist: String,
         durationSeconds: Long,
         forDownload: Boolean = false,
+        acceptLossyForDownload: Boolean = false,
     ): Resolved? {
         for (addon in load(context)) {
             if (forDownload && !addon.allowDownloads) continue
@@ -104,7 +106,7 @@ object LosslessAddons {
                 continue
             }
             val resolved = runCatching {
-                resolveIn(context, addon, title, artist, durationSeconds)
+                resolveIn(context, addon, title, artist, durationSeconds, acceptLossyForDownload)
             }.onFailure {
                 AppLog.logAction(
                     context,
@@ -122,6 +124,7 @@ object LosslessAddons {
         title: String,
         artist: String,
         durationSeconds: Long,
+        acceptLossyForDownload: Boolean = false,
     ): Resolved? {
         val query = if (artist.isBlank()) title else "$title $artist"
         val searchUrl = "${addon.baseUrl}/search?q=" +
@@ -184,24 +187,37 @@ object LosslessAddons {
         if (!mediaUrl.startsWith("https://") && !mediaUrl.startsWith("http://")) {
             return null
         }
-        if (codec.isNotEmpty() && codec !in setOf("flac", "alac", "wav", "wave")) {
-            return null
-        }
         // Verificación real: los primeros bytes mandan. Etiqueta
-        // lossless sobre stream con pérdida no cuenta.
-        val verified = verifyHeader(mediaUrl) ?: return null
+        // lossless sobre stream con pérdida no cuenta para sonar.
+        // Para descargar FLAC, si el addon entrega otro formato se
+        // acepta igual y ffmpeg lo convierte a FLAC (orden del
+        // usuario), dejando claro en el registro que la fuente era
+        // con pérdida cuando no verifica lossless.
+        val verified = verifyHeader(mediaUrl)
+        if (verified == null && !acceptLossyForDownload) return null
+        val realCodec = verified?.first ?: codec.ifEmpty {
+            mediaUrl.substringBefore('?').substringAfterLast('.', "")
+                .lowercase()
+        }.ifEmpty { "m4a" }
         AppLog.logAction(
             context,
-            "addon ${addon.name}: $title en ${verified.first} verificado"
+            if (verified != null) {
+                "addon ${addon.name}: $title en ${verified.first} verificado"
+            } else {
+                "addon ${addon.name}: $title en $realCodec SIN verificar " +
+                    "lossless (fuente con pérdida); para descarga se " +
+                    "convertirá a FLAC con ffmpeg"
+            }
         )
         return Resolved(
             url = mediaUrl,
-            codec = verified.first,
-            sampleRateHz = sampleRate ?: verified.second,
-            bitDepth = bitDepth ?: verified.third,
+            codec = realCodec,
+            sampleRateHz = sampleRate ?: verified?.second,
+            bitDepth = bitDepth ?: verified?.third,
             bitrateKbps = bitrateKbps,
             addonName = addon.name,
             allowDownloads = addon.allowDownloads,
+            verifiedLossless = verified != null,
         )
     }
 
@@ -229,6 +245,7 @@ object LosslessAddons {
             Regex("""\((official|video|audio|lyric|visualizer)[^)]*\)"""), " "
         )
         text = text.replace(Regex("""\[[^\]]*\]"""), " ")
+        text = text.replace(Regex("""\s*-\s*topic$"""), "")
         return text.replace(Regex("""[^a-z0-9]+"""), " ").trim()
             .replace(Regex("""\s+"""), " ")
     }

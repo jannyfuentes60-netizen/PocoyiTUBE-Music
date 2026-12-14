@@ -4293,6 +4293,14 @@ class YoutubeDlRepository(
                 // Addons lossless: descarga FLAC pedida + addon que
                 // permite descargas y tiene la grabación verificada
                 // = FLAC real, sin pasar por YouTube. Si no, como hoy.
+                // Orden del usuario: si existe addon, el audio se
+                // pide al addon primero. FLAC real verificado se
+                // guarda tal cual; otro formato del addon se
+                // convierte a FLAC con ffmpeg (convertNative). Solo
+                // sin addon o sin la rola en el addon entra yt-dlp,
+                // y queda el motivo real en el registro: ese FLAC
+                // sale de una fuente con pérdida, no es lossless.
+                var addonWarning: String? = null
                 if (isAudio &&
                     config.audioFormat == AudioFormatOption.FLAC &&
                     LosslessAddons.hasAddons(context)
@@ -4301,20 +4309,73 @@ class YoutubeDlRepository(
                         LosslessAddons.resolve(
                             context, config.media.title, config.media.channel,
                             config.media.durationSeconds, forDownload = true,
+                            acceptLossyForDownload = true,
+                        )
+                    }.onFailure {
+                        AppLog.logAction(
+                            context,
+                            "descarga addon FALLO al resolver: ${it.message}; " +
+                                "sigue yt-dlp (fuente con pérdida)"
                         )
                     }.getOrNull()
-                    if (addon != null && addon.codec == "flac") {
-                        onProgress(1f, -1L, "Descargando FLAC de ${addon.addonName}…")
+                    if (addon == null) {
+                        AppLog.logAction(
+                            context,
+                            "descarga FLAC: el addon no tiene " +
+                                "${config.media.title}; sigue yt-dlp " +
+                                "(fuente con pérdida, FLAC no lossless)"
+                        )
+                        addonWarning = "FLAC desde YouTube (con pérdida): " +
+                            "el addon no tenía la canción"
+                    } else {
+                        val sourceExt = when (addon.codec) {
+                            "flac" -> "flac"
+                            "alac", "aac" -> "m4a"
+                            "wav", "wave" -> "wav"
+                            "mp3" -> "mp3"
+                            "opus" -> "opus"
+                            "ogg", "vorbis" -> "ogg"
+                            else -> addon.codec
+                        }
+                        onProgress(
+                            1f, -1L,
+                            if (addon.verifiedLossless && sourceExt == "flac") {
+                                "Descargando FLAC de ${addon.addonName}…"
+                            } else {
+                                "Descargando de ${addon.addonName} y " +
+                                    "convirtiendo a FLAC…"
+                            }
+                        )
                         produced = runCatching {
-                            attemptNative(addon.url, knownSourceExt = "flac")
+                            attemptNative(addon.url, knownSourceExt = sourceExt)
                         }.onFailure {
                             lastError = it
                             AppLog.logAction(
                                 context,
-                                "descarga addon FLAC FALLO: ${it.message}"
+                                "descarga addon FLAC FALLO: ${it.message}; " +
+                                    "sigue yt-dlp (fuente con pérdida)"
                             )
+                            addonWarning = "FLAC desde YouTube (con pérdida): " +
+                                "falló el addon (${it.message})"
                         }.getOrNull()
+                        if (produced != null && !addon.verifiedLossless) {
+                            produced = produced.copy(
+                                warning = "FLAC convertido desde " +
+                                    "${addon.codec} del addon " +
+                                    "(fuente con pérdida)"
+                            )
+                        }
                     }
+                } else if (isAudio &&
+                    config.audioFormat == AudioFormatOption.FLAC
+                ) {
+                    AppLog.logAction(
+                        context,
+                        "descarga FLAC sin addon: yt-dlp " +
+                            "(fuente con pérdida, FLAC no lossless)"
+                    )
+                    addonWarning = "FLAC desde YouTube (con pérdida): " +
+                        "sin addon lossless"
                 }
                 if (isAudio && produced == null) {
                     val resolveStarted = System.currentTimeMillis()
@@ -4383,7 +4444,14 @@ class YoutubeDlRepository(
                 if (downloadId in cancelledDownloads) {
                     throw InterruptedException("Descarga cancelada")
                 }
-                produced ?: throw (lastError ?: error("No se pudo descargar"))
+                val finalProduced = produced ?: throw (
+                    lastError ?: error("No se pudo descargar")
+                )
+                if (addonWarning != null && finalProduced.warning == null) {
+                    finalProduced.copy(warning = addonWarning)
+                } else {
+                    finalProduced
+                }
             }.onFailure { AppLog.logAction(context, "descargar FALLO: ${it.message}") }
         } finally {
             cancelledDownloads.remove(downloadId)
