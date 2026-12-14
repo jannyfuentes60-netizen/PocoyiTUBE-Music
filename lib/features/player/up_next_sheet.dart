@@ -50,6 +50,7 @@ class UpNextPage extends ConsumerStatefulWidget {
     required this.player,
     required this.onPlayAt,
     this.onClose,
+    this.compact = false,
   });
 
   final PlayerState player;
@@ -59,6 +60,10 @@ class UpNextPage extends ConsumerStatefulWidget {
   /// del reproductor es null: ahí la cola se cierra volviendo a la
   /// página 0.
   final VoidCallback? onClose;
+
+  /// Apaisado: sin fila de modos y título pegado, para que la
+  /// lista tenga alto real en ~360 dp de pantalla.
+  final bool compact;
 
   @override
   ConsumerState<UpNextPage> createState() => _UpNextPageState();
@@ -88,51 +93,57 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         // Botones de modo: shuffle / repeat / autoplay (Mornye).
-        Padding(
-          padding: const EdgeInsets.fromLTRB(28, 8, 28, 0),
-          child: Row(
-            children: <Widget>[
-              _ModeButton(
-                icon: CupertinoIcons.shuffle,
-                label: player.shuffle
-                    ? context.s.shuffleOn
-                    : context.s.shuffleOff,
-                selected: player.shuffle,
-                onPressed: () {
-                  HapticFeedback.lightImpact();
-                  host.toggleShuffle();
-                },
-              ),
-              const SizedBox(width: 12),
-              _ModeButton(
-                icon: player.repeatMode == 2
-                    ? CupertinoIcons.repeat_1
-                    : CupertinoIcons.repeat,
-                label: switch (player.repeatMode) {
-                  1 => context.s.repeatAll,
-                  2 => context.s.repeatOne,
-                  _ => context.s.repeatOff,
-                },
-                selected: player.repeatMode != 0,
-                onPressed: () {
-                  HapticFeedback.lightImpact();
-                  host.cycleRepeatMode();
-                },
-              ),
-              const SizedBox(width: 12),
-              _ModeButton(
-                icon: CupertinoIcons.infinite,
-                label: context.s.autoplayOn,
-                selected: true,
-                onPressed: () => snack(context.s.autoplayHost),
-              ),
-            ],
+        if (!widget.compact)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 8, 28, 0),
+            child: Row(
+              children: <Widget>[
+                _ModeButton(
+                  icon: CupertinoIcons.shuffle,
+                  label: player.shuffle
+                      ? context.s.shuffleOn
+                      : context.s.shuffleOff,
+                  selected: player.shuffle,
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    host.toggleShuffle();
+                  },
+                ),
+                const SizedBox(width: 12),
+                _ModeButton(
+                  icon: player.repeatMode == 2
+                      ? CupertinoIcons.repeat_1
+                      : CupertinoIcons.repeat,
+                  label: switch (player.repeatMode) {
+                    1 => context.s.repeatAll,
+                    2 => context.s.repeatOne,
+                    _ => context.s.repeatOff,
+                  },
+                  selected: player.repeatMode != 0,
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    host.cycleRepeatMode();
+                  },
+                ),
+                const SizedBox(width: 12),
+                _ModeButton(
+                  icon: CupertinoIcons.infinite,
+                  label: context.s.autoplayOn,
+                  selected: true,
+                  onPressed: () => snack(context.s.autoplayHost),
+                ),
+              ],
+            ),
           ),
-        ),
         // Título + bloqueo de cola (Mornye: padding vertical 12
         // dentro de la columna con inset horizontal 28).
         Padding(
-          padding: const EdgeInsets.fromLTRB(28, 12, 28, 12),
+          padding: EdgeInsets.fromLTRB(
+            28,
+            widget.compact ? 2 : 12,
+            28,
+            widget.compact ? 2 : 12,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
@@ -149,7 +160,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                         color: Colors.white,
                       ),
                     ),
-                    if (autoplayOn && player.repeatMode == 0)
+                    if (autoplayOn && player.repeatMode == 0 && !widget.compact)
                       Text(
                         context.s.autoplayLibrary,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -182,14 +193,18 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
           ),
         ),
         if (upcoming.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(28),
-            child: Text(
-              player.queue.isEmpty
-                  ? context.s.emptyQueue
-                  : context.s.nothingAfterSong,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: Colors.white.withValues(alpha: 0.7),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: EdgeInsets.all(widget.compact ? 12 : 28),
+                child: Text(
+                  player.queue.isEmpty
+                      ? context.s.emptyQueue
+                      : context.s.nothingAfterSong,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.7),
+                  ),
+                ),
               ),
             ),
           )

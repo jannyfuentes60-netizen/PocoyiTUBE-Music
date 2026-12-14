@@ -45,7 +45,7 @@ void main() {
   testWidgets('apaisado: portada a un lado y controles en su columna', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(800, 400);
+    tester.view.physicalSize = const Size(800, 360);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -107,7 +107,7 @@ void main() {
     final controlsRect = tester.getRect(controls);
     expect(controlsRect.left, greaterThan(tester.getRect(artwork).right - 60));
     expect(controlsRect.width, lessThan(520));
-    expect(controlsRect.bottom, lessThanOrEqualTo(400));
+    expect(controlsRect.bottom, lessThanOrEqualTo(360));
 
     // La capa nítida de fondo va apagada en apaisado (solo blur):
     // su Opacity es 0, nada agrandado detrás de los controles.
@@ -117,5 +117,30 @@ void main() {
       find.descendant(of: sharp, matching: find.byType(Opacity)).first,
     );
     expect(opacity.opacity, 0);
+
+    // El panel tiene alto real en 360 dp: sin esto letra/cola
+    // abrían en una franja invisible y parecía que no entraba.
+    final panel = find.byKey(const ValueKey('landscape-player-panel'));
+    expect(tester.getSize(panel).height, greaterThan(70));
+
+    // Letra y A continuación abren su panel en la columna derecha
+    // y se puede volver a la portada con el mismo botón.
+    await tester.tap(find.byTooltip('Letra'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byTooltip('Volver al reproductor'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('A continuación'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byTooltip('Letra'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('A continuación'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byTooltip('Letra'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

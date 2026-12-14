@@ -351,7 +351,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 SafeArea(
                   child: Column(
                     children: <Widget>[
-                      _buildHandleRow(),
+                      _buildHandleRow(
+                        landscape: isLandscape && !isDesktopPlatform,
+                      ),
                       Expanded(
                         child: isDesktopPlatform
                             ? _buildDesktopBody(player: player, lyrics: lyrics)
@@ -416,7 +418,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// es este tirador). El arrastre vertical aquí cierra con landing.
   /// En escritorio (ratón) deslizar es difícil: en vez de la barra
   /// va una X arriba a la derecha para cerrar/minimizar.
-  Widget _buildHandleRow() {
+  Widget _buildHandleRow({bool landscape = false}) {
     if (isDesktopPlatform) {
       return SizedBox(
         height: 56,
@@ -448,7 +450,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       },
       onVerticalDragEnd: (details) => _endDrag(details.primaryVelocity ?? 0),
       child: SizedBox(
-        height: 56,
+        // Apaisado: el alto es escaso (~360 dp en el A07); un
+        // tirador de 56 empujaba la fila letra/cola fuera de
+        // pantalla y no se podía entrar a los paneles.
+        height: landscape ? 32 : 56,
         child: Center(
           child: IconButton(
             tooltip: context.s.minimize,
@@ -1011,15 +1016,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 padding: const EdgeInsets.fromLTRB(4, 0, 20, 8),
                 child: Column(
                   children: <Widget>[
-                    _buildHeader(
-                      player: player,
-                      lyrics: _page < 0.5 ? lyrics : null,
-                      progress: 0,
-                    ),
+                    // Header compacto y sin tira de letra: en
+                    // apaisado cada dp cuenta para que el panel
+                    // de letra/cola tenga alto real.
+                    _buildHeader(player: player, lyrics: null, progress: 1),
                     // Letra/cola en el hueco entre header y
                     // controles; en portada queda libre y los
                     // controles no se mueven al cambiar de página.
                     Expanded(
+                      key: const ValueKey('landscape-player-panel'),
                       child: Stack(
                         children: <Widget>[
                           Opacity(
@@ -1043,6 +1048,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               child: RepaintBoundary(
                                 child: UpNextPage(
                                   player: player,
+                                  compact: true,
                                   onPlayAt: (index) => ref
                                       .read(hostChannelProvider)
                                       .playAt(index),
@@ -1058,6 +1064,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         key: const ValueKey('landscape-player-controls'),
                         child: _buildBottomCluster(
                           player: ref.watch(playerStateProvider),
+                          compact: true,
                         ),
                       ),
                     ),
@@ -1300,6 +1307,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Widget _buildBottomCluster({
     required PlayerState player,
     bool desktop = false,
+    bool compact = false,
   }) {
     final host = ref.read(hostChannelProvider);
     final screenHeight = MediaQuery.sizeOf(context).height;
@@ -1470,7 +1478,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               ),
             ),
             // Volumen del reproductor (Mornye).
-            if (_showVolume) ...<Widget>[
+            if (_showVolume && !compact) ...<Widget>[
               SizedBox(
                 height:
                     volumeGap - transportShift + MornyePlayer.controlsHeadroom,
@@ -2284,10 +2292,10 @@ class _PlayPauseButtonState extends State<_PlayPauseButton> {
                   switchInCurve: _replaceCurve,
                   switchOutCurve: Curves.easeOut,
                   transitionBuilder: (child, animation) {
-                    final leaving = animation.status == AnimationStatus.reverse;
-                    final scale = leaving
-                        ? animation.value
-                        : _replaceCurve.transform(animation.value);
+                    // switchInCurve ya aplicó la curva spring al
+                    // valor; transformarla otra vez pasaba de 1 y
+                    // tronaba el assert de ParametricCurve.
+                    final scale = animation.value;
                     return Opacity(
                       opacity: scale.clamp(0.0, 1.0),
                       child: Transform.scale(scale: scale, child: child),
