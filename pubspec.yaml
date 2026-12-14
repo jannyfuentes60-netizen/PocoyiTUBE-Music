@@ -3,7 +3,10 @@ description: "PocoyiTUBE Music — reproductor y descargador de YouTube Music co
 # NO publicar en pub.dev: app privada del usuario (GPL-3.0, repo público en GitHub).
 publish_to: 'none'
 
-# Versión 1.0.5+37: Conexiones con cuenta de YouTube (navegador
+# Versión 1.0.6+42 de PRUEBA: addons lossless tipo BitChord por URL
+# en Ajustes → Conexiones → Fuentes lossless (sin ninguno precargado;
+# update.json sigue anunciando la 1.0.5 oficial hasta que se apruebe).
+# La 1.0.5+41 oficial: Conexiones con cuenta de YouTube (navegador
 # interno, recomendaciones con la cuenta y foto de perfil en Inicio).
 # La 1.0.4+36: reproductor con portada a pantalla completa,
 # colores que continúan abajo con blur y portada animada del
@@ -21,7 +24,7 @@ publish_to: 'none'
 # flutter-2.0) EN EL MISMO PUSH: versionName, versionCode y notes. Si no,
 # la app vieja no se entera de la versión nueva. `minVersionCode` en ese
 # archivo es lo que vuelve obligatoria una actualización.
-version: 1.0.5+41
+version: 1.0.6+42
 
 environment:
   sdk: ^3.13.7

@@ -768,6 +768,15 @@ class HostChannel {
     return YouTubeAccount.fromJson(_deepCast(result) as Map<String, dynamic>);
   }
 
+  /// Sincroniza los addons lossless con el host nativo: la
+  /// reproducción y las descargas corren en Kotlin, así que el host
+  /// guarda su copia y resuelve contra los addons antes de YouTube.
+  Future<void> setLosslessAddons(String addonsJson) async {
+    await _call<Object?>('setLosslessAddons', <String, dynamic>{
+      'addonsJson': addonsJson,
+    });
+  }
+
   Future<bool> showSystemOutputSwitcher() async {
     try {
       await _methods.invokeMethod<void>('showSystemOutputSwitcher');

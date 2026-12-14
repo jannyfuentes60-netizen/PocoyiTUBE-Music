@@ -27,6 +27,7 @@ import androidx.mediarouter.app.MediaRouteChooserDialog
 import androidx.mediarouter.app.MediaRouteChooserDialogFragment
 import djfaraon.pocoyitube.music.audio.RemoteSink
 import djfaraon.pocoyitube.music.data.DownloadFolder
+import djfaraon.pocoyitube.music.data.LosslessAddons
 import djfaraon.pocoyitube.music.data.YouTubeSession
 import djfaraon.pocoyitube.music.data.local.DownloadDao
 import djfaraon.pocoyitube.music.data.local.DownloadEntity
@@ -286,6 +287,16 @@ class MainActivity : FlutterFragmentActivity() {
                     )
                 }
                 "resolveStreamUrl" -> resolveStreamUrl(call, result)
+                // Addons lossless: Dart sincroniza la lista; el host
+                // resuelve contra ellos antes de YouTube.
+                "setLosslessAddons" -> {
+                    val args = callArgs(call)
+                    LosslessAddons.save(
+                        this,
+                        (args["addonsJson"] as? String).orEmpty()
+                    )
+                    result.success(null)
+                }
                 // Descargas (fase 4): yt-dlp dentro del teléfono.
                 "startDownload" -> startDownload(call, result)
                 "cancelDownload" -> cancelDownload(call, result)

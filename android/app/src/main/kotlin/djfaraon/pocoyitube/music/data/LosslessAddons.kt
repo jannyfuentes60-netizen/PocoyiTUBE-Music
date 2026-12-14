@@ -1,0 +1,303 @@
+package djfaraon.pocoyitube.music.data
+
+import android.content.Context
+import djfaraon.pocoyitube.music.util.AppLog
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/**
+ * Addons lossless del usuario (protocolo abierto de BitChord:
+ * manifest.json + search + stream, GET/JSON). Dart guarda la lista
+ * y la sincroniza por el canal del host; aquí se resuelve antes de
+ * YouTube: si un addon tiene la misma grabación en FLAC/ALAC/WAV
+ * VERIFICADO contra los bytes reales, suena eso; si no, el camino
+ * normal de YouTube Music. Ningún addon viene precargado.
+ *
+ * Los addons con `"bitchordAuth": true` solo aceptan la app oficial
+ * de BitChord (401 aquí): se saltan y queda el motivo en el registro.
+ */
+object LosslessAddons {
+    private const val PREFS = "lossless_addons"
+    private const val KEY = "addons_json"
+
+    data class Resolved(
+        val url: String,
+        val codec: String,
+        val sampleRateHz: Int?,
+        val bitDepth: Int?,
+        val bitrateKbps: Int?,
+        val addonName: String,
+        val allowDownloads: Boolean,
+    ) {
+        fun formatInfoMap(): Map<String, Any?> = mapOf(
+            "format" to codec,
+            "sampleRateHz" to sampleRateHz,
+            "bitDepth" to bitDepth,
+            "bitrateKbps" to bitrateKbps,
+        )
+    }
+
+    private data class Addon(
+        val baseUrl: String,
+        val name: String,
+        val allowDownloads: Boolean,
+        val bitchordAuth: Boolean,
+        val quality: String,
+        val enabled: Boolean,
+    )
+
+    fun save(context: Context, addonsJson: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, addonsJson).apply()
+    }
+
+    private fun load(context: Context): List<Addon> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { i ->
+                val row = array.optJSONObject(i) ?: return@mapNotNull null
+                val base = row.optString("baseUrl").trimEnd('/')
+                if (base.isEmpty()) return@mapNotNull null
+                val options = row.optJSONArray("qualityOptions")
+                val firstQuality = options?.optJSONObject(0)?.optString("value")
+                val selected = row.optString("selectedQuality")
+                    .takeIf { it.isNotEmpty() }
+                Addon(
+                    baseUrl = base,
+                    name = row.optString("name", base),
+                    allowDownloads = row.optBoolean("allowDownloads", true),
+                    bitchordAuth = row.optBoolean("bitchordAuth", false),
+                    quality = selected ?: firstQuality?.takeIf { it.isNotEmpty() }
+                        ?: "LOSSLESS",
+                    enabled = row.optBoolean("enabled", true),
+                )
+            }.filter { it.enabled }
+        }.getOrDefault(emptyList())
+    }
+
+    fun hasAddons(context: Context): Boolean = load(context).isNotEmpty()
+
+    /**
+     * Busca la misma grabación en los addons en orden y devuelve el
+     * primer stream lossless verificado. Null = seguir con YouTube.
+     * [forDownload] salta addons con allowDownloads=0.
+     */
+    fun resolve(
+        context: Context,
+        title: String,
+        artist: String,
+        durationSeconds: Long,
+        forDownload: Boolean = false,
+    ): Resolved? {
+        for (addon in load(context)) {
+            if (forDownload && !addon.allowDownloads) continue
+            if (addon.bitchordAuth) {
+                AppLog.logAction(
+                    context,
+                    "addon ${addon.name}: solo acepta la app oficial de BitChord, se salta"
+                )
+                continue
+            }
+            val resolved = runCatching {
+                resolveIn(context, addon, title, artist, durationSeconds)
+            }.onFailure {
+                AppLog.logAction(
+                    context,
+                    "addon ${addon.name} FALLO: ${it.message}"
+                )
+            }.getOrNull()
+            if (resolved != null) return resolved
+        }
+        return null
+    }
+
+    private fun resolveIn(
+        context: Context,
+        addon: Addon,
+        title: String,
+        artist: String,
+        durationSeconds: Long,
+    ): Resolved? {
+        val query = if (artist.isBlank()) title else "$title $artist"
+        val searchUrl = "${addon.baseUrl}/search?q=" +
+            URLEncoder.encode(query, "UTF-8") +
+            "&quality=" + URLEncoder.encode(addon.quality, "UTF-8")
+        val search = getJson(searchUrl) ?: return null
+        val tracks = search.optJSONArray("tracks") ?: return null
+        val wantTitle = normalize(title)
+        val wantArtist = normalize(artist)
+        var bestId: String? = null
+        var bestStreamUrl: String? = null
+        var bestScore = -1
+        for (i in 0 until tracks.length()) {
+            val row = tracks.optJSONObject(i) ?: continue
+            val id = row.optString("id")
+            if (id.isEmpty()) continue
+            if (normalize(row.optString("title")) != wantTitle) continue
+            val gotArtist = normalize(row.optString("artist"))
+            val artistOk = wantArtist.isEmpty() ||
+                (gotArtist.isNotEmpty() &&
+                    (gotArtist == wantArtist ||
+                        gotArtist.contains(wantArtist) ||
+                        wantArtist.contains(gotArtist)))
+            if (!artistOk) continue
+            var score = 2
+            val duration = row.optDouble("duration", -1.0)
+            if (durationSeconds > 0 && duration > 0) {
+                val diff = kotlin.math.abs(duration - durationSeconds)
+                if (diff > 10) continue
+                score += if (diff <= 3) 2 else 1
+            }
+            if (score > bestScore) {
+                bestScore = score
+                bestId = id
+                bestStreamUrl = row.optString("streamURL").takeIf { it.isNotEmpty() }
+            }
+        }
+        val trackId = bestId ?: return null
+        val streamUrl = "${addon.baseUrl}/stream/" +
+            URLEncoder.encode(trackId, "UTF-8").replace("+", "%20") +
+            "?quality=" + URLEncoder.encode(addon.quality, "UTF-8")
+        val stream = getJson(streamUrl)
+        val mediaUrl: String
+        var codec = ""
+        var sampleRate: Int? = null
+        var bitDepth: Int? = null
+        var bitrateKbps: Int? = null
+        if (stream != null) {
+            if (stream.optBoolean("encrypted", false)) return null
+            mediaUrl = stream.optString("url").trim()
+            codec = stream.optString("codec")
+                .ifEmpty { stream.optString("format") }
+                .lowercase().trim()
+            sampleRate = normalizeSampleRate(stream.optDouble("sampleRate", -1.0))
+            bitDepth = stream.optInt("bitDepth", -1).takeIf { it > 0 }
+            bitrateKbps = normalizeBitrate(stream.optDouble("bitrate", -1.0))
+        } else {
+            mediaUrl = bestStreamUrl ?: return null
+        }
+        if (!mediaUrl.startsWith("https://") && !mediaUrl.startsWith("http://")) {
+            return null
+        }
+        if (codec.isNotEmpty() && codec !in setOf("flac", "alac", "wav", "wave")) {
+            return null
+        }
+        // Verificación real: los primeros bytes mandan. Etiqueta
+        // lossless sobre stream con pérdida no cuenta.
+        val verified = verifyHeader(mediaUrl) ?: return null
+        AppLog.logAction(
+            context,
+            "addon ${addon.name}: $title en ${verified.first} verificado"
+        )
+        return Resolved(
+            url = mediaUrl,
+            codec = verified.first,
+            sampleRateHz = sampleRate ?: verified.second,
+            bitDepth = bitDepth ?: verified.third,
+            bitrateKbps = bitrateKbps,
+            addonName = addon.name,
+            allowDownloads = addon.allowDownloads,
+        )
+    }
+
+    private fun normalizeSampleRate(value: Double): Int? = when {
+        value <= 0 -> null
+        value < 1000 -> (value * 1000).toInt()
+        else -> value.toInt()
+    }
+
+    private fun normalizeBitrate(value: Double): Int? = when {
+        value <= 0 -> null
+        value > 10000 -> (value / 1000).toInt()
+        else -> value.toInt()
+    }
+
+    private fun normalize(value: String): String {
+        var text = value.lowercase()
+        for ((from, to) in mapOf(
+            "á" to "a", "é" to "e", "í" to "i", "ó" to "o",
+            "ú" to "u", "ü" to "u", "ñ" to "n",
+        )) {
+            text = text.replace(from, to)
+        }
+        text = text.replace(
+            Regex("""\((official|video|audio|lyric|visualizer)[^)]*\)"""), " "
+        )
+        text = text.replace(Regex("""\[[^\]]*\]"""), " ")
+        return text.replace(Regex("""[^a-z0-9]+"""), " ").trim()
+            .replace(Regex("""\s+"""), " ")
+    }
+
+    private fun getJson(url: String): JSONObject? {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 6_000
+            readTimeout = 8_000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "PocoyiTUBE Music (addon client)")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) return null
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            return runCatching { JSONObject(body) }.getOrNull()
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Cabecera real: FLAC STREAMINFO, WAV RIFF/fmt o ALAC en MP4. */
+    private fun verifyHeader(url: String): Triple<String, Int?, Int?>? {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 6_000
+            readTimeout = 8_000
+            setRequestProperty("Range", "bytes=0-8191")
+            setRequestProperty("User-Agent", "PocoyiTUBE Music (addon client)")
+        }
+        try {
+            if (connection.responseCode !in 200..299) return null
+            val bytes = connection.inputStream.use { it.readBytes() }
+            return verifyHeaderBytes(bytes)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    internal fun verifyHeaderBytes(bytes: ByteArray): Triple<String, Int?, Int?>? {
+        fun u(i: Int) = bytes[i].toInt() and 0xFF
+        if (bytes.size >= 42 &&
+            u(0) == 0x66 && u(1) == 0x4C && u(2) == 0x61 && u(3) == 0x43
+        ) {
+            val sampleRate = (u(18) shl 12) or (u(19) shl 4) or (u(20) shr 4)
+            val bitDepth = (((u(20) and 0x01) shl 4) or (u(21) shr 4)) + 1
+            return Triple(
+                "flac",
+                sampleRate.takeIf { it > 0 },
+                bitDepth.takeIf { it > 1 },
+            )
+        }
+        if (bytes.size >= 44 &&
+            String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+            String(bytes, 8, 4, Charsets.US_ASCII) == "WAVE"
+        ) {
+            val audioFormat = u(20) or (u(21) shl 8)
+            if (audioFormat != 1 && audioFormat != 3) return null
+            val sampleRate = u(24) or (u(25) shl 8) or (u(26) shl 16) or (u(27) shl 24)
+            val bitDepth = u(34) or (u(35) shl 8)
+            return Triple("wav", sampleRate.takeIf { it > 0 }, bitDepth.takeIf { it > 0 })
+        }
+        if (bytes.size >= 12 &&
+            String(bytes, 4, 4, Charsets.US_ASCII) == "ftyp" &&
+            String(bytes, Charsets.US_ASCII).contains("alac")
+        ) {
+            return Triple("alac", null, null)
+        }
+        return null
+    }
+}

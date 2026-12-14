@@ -50,6 +50,26 @@ class AppStrings {
     'Si Google bloquea el navegador interno, inicia sesión en music.youtube.com en tu navegador, copia el header Cookie y pégalo aquí. Se guarda solo en este teléfono.',
     'If Google blocks the in-app browser, sign in at music.youtube.com in your browser, copy the Cookie header and paste it here. It stays only on this phone.',
   );
+  String get losslessSources => _t('Fuentes lossless', 'Lossless sources');
+  String get losslessSourcesHint => _t(
+    'Agrega tus addons lossless por URL. Si un addon tiene la canción en FLAC real, suena eso; si no, YouTube Music normal. La app no trae ninguno precargado.',
+    'Add your lossless addons by URL. If an addon has the song in real FLAC, that plays; otherwise normal YouTube Music. The app ships with none preloaded.',
+  );
+  String get addAddon => _t('Agregar addon', 'Add addon');
+  String get addonUrlHint => _t(
+    'Pega la URL del addon o de su manifest.json',
+    'Paste the addon URL or its manifest.json URL',
+  );
+  String get addonCheck => _t('Probar', 'Test');
+  String get addonRemove => _t('Quitar', 'Remove');
+  String get addonOk => _t('Jalando', 'Working');
+  String get addonUntested => _t('Sin probar', 'Untested');
+  String get addonBitchordOnly => _t(
+    'Solo acepta la app oficial de BitChord',
+    'Only accepts the official BitChord app',
+  );
+  String get addonStreamingOnly => _t('Solo streaming', 'Streaming only');
+  String get addonQuality => _t('Calidad', 'Quality');
   String get done => _t('Listo', 'Done');
   String get close => _t('Cerrar', 'Close');
   String get back => _t('Atrás', 'Back');

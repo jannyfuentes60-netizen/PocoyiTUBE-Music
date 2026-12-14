@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.media3.common.Player
+import djfaraon.pocoyitube.music.data.LosslessAddons
 import djfaraon.pocoyitube.music.data.ytdlp.YoutubeDlRepository
 import djfaraon.pocoyitube.music.model.MediaItem
 import djfaraon.pocoyitube.music.player.PlayerManager
@@ -218,7 +219,27 @@ class PlayerHost(
             // nada: solo los fallos permanentes van a la memoria de
             // 10 min del repo, así que el segundo intento resuelve
             // de verdad.
+            // Addons lossless del usuario: si uno tiene la misma
+            // grabación en FLAC real verificado, suena eso; si no,
+            // YouTube Music normal. Solo audio, con tope de espera
+            // para no frenar el tap si el addon cuelga.
             var resolvedUrl: String? = null
+            if (!isVideo && LosslessAddons.hasAddons(context)) {
+                val addon = withContext(Dispatchers.IO) {
+                    runCatching {
+                        kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                            LosslessAddons.resolve(
+                                context, item.title, item.channel,
+                                item.durationSeconds,
+                            )
+                        }
+                    }.getOrNull()
+                }
+                if (addon != null) {
+                    resolvedUrl = addon.url
+                    currentFormatInfo = addon.formatInfoMap()
+                }
+            }
             var resolveError: Throwable? = null
             var attempt = 0
             while (resolvedUrl == null) {
@@ -467,7 +488,21 @@ class PlayerHost(
                 if (!awaitBufferHeadroom(seedVideoId)) return
             }
             val url = prefetchMutex.withLock {
-                repo.resolveStreamUrl(track, isVideo).getOrNull()
+                val addonUrl = if (!isVideo && LosslessAddons.hasAddons(context)) {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                                LosslessAddons.resolve(
+                                    context, track.title, track.channel,
+                                    track.durationSeconds,
+                                )?.url
+                            }
+                        }.getOrNull()
+                    }
+                } else {
+                    null
+                }
+                addonUrl ?: repo.resolveStreamUrl(track, isVideo).getOrNull()
             } ?: continue
             if (playerManager.state.value.current?.videoId != seedVideoId) return
             playerManager.appendStreamTrack(

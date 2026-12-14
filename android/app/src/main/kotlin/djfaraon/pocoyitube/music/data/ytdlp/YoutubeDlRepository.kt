@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import djfaraon.pocoyitube.music.LiquidDropApp
 import djfaraon.pocoyitube.music.data.DownloadFolder
+import djfaraon.pocoyitube.music.data.LosslessAddons
 import djfaraon.pocoyitube.music.data.YouTubeSession
 import djfaraon.pocoyitube.music.data.local.UserPreferencesRepository
 import djfaraon.pocoyitube.music.model.AudioFormatOption
@@ -4245,10 +4246,14 @@ class YoutubeDlRepository(
                 }
 
                 // Camino rápido: HTTP nativo + ffmpeg directo/copia.
-                suspend fun attemptNative(directUrl: String): DownloadedFileResult {
+                suspend fun attemptNative(
+                    directUrl: String,
+                    knownSourceExt: String? = null,
+                ): DownloadedFileResult {
                     stagingDir.listFiles()?.forEach { it.deleteRecursively() }
                     val resolveDone = System.currentTimeMillis()
-                    val sourceExt = directSourceExtension(directUrl, isAudio)
+                    val sourceExt = knownSourceExt
+                        ?: directSourceExtension(directUrl, isAudio)
                     val sourceFile = File(stagingDir, "fuente.$sourceExt")
                     AppLog.logAction(
                         context,
@@ -4285,7 +4290,33 @@ class YoutubeDlRepository(
                 }
 
                 var produced: DownloadedFileResult? = null
-                if (isAudio) {
+                // Addons lossless: descarga FLAC pedida + addon que
+                // permite descargas y tiene la grabación verificada
+                // = FLAC real, sin pasar por YouTube. Si no, como hoy.
+                if (isAudio &&
+                    config.audioFormat == AudioFormatOption.FLAC &&
+                    LosslessAddons.hasAddons(context)
+                ) {
+                    val addon = runCatching {
+                        LosslessAddons.resolve(
+                            context, config.media.title, config.media.channel,
+                            config.media.durationSeconds, forDownload = true,
+                        )
+                    }.getOrNull()
+                    if (addon != null && addon.codec == "flac") {
+                        onProgress(1f, -1L, "Descargando FLAC de ${addon.addonName}…")
+                        produced = runCatching {
+                            attemptNative(addon.url, knownSourceExt = "flac")
+                        }.onFailure {
+                            lastError = it
+                            AppLog.logAction(
+                                context,
+                                "descarga addon FLAC FALLO: ${it.message}"
+                            )
+                        }.getOrNull()
+                    }
+                }
+                if (isAudio && produced == null) {
                     val resolveStarted = System.currentTimeMillis()
                     val directUrl = runCatching {
                         resolveStreamUrl(config.media, isVideo = false).getOrNull()
@@ -4562,6 +4593,12 @@ class YoutubeDlRepository(
         }
 
         val wanted = config.audioFormat
+        // FLAC real de un addon lossless pedido como FLAC: se guarda
+        // tal cual, sin recodificar ni tocar bits.
+        if (wanted == AudioFormatOption.FLAC && sourceExt == "flac") {
+            onFraction(1f)
+            return sourceFile
+        }
         // AAC en MP4 pedido como M4A: mismo contenedor, cero trabajo.
         if (wanted == AudioFormatOption.M4A && sourceExt == "m4a") {
             onFraction(1f)
