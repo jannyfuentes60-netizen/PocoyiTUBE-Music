@@ -76,35 +76,74 @@ object YouTubeSession {
      * sesión completa.
      */
     fun captureFromWebView(context: Context): Account {
-        val merged = linkedMapOf<String, String>()
         val manager = CookieManager.getInstance()
-        for (url in listOf(
+        runCatching { manager.flush() }
+        // Candidatos en orden, cada uno validado contra account_menu
+        // antes de guardarse. Antes se mezclaban los cuatro dominios
+        // en un solo mapa y el ÚLTIMO ganaba: las cookies de
+        // google.com pisaban las de youtube.com (SAPISID y compañía
+        // existen en ambos dominios con valores distintos), así que
+        // a music.youtube.com le llegaba una mezcla que no reconoce
+        // y respondía sin cuenta aunque el WebView ya estaba dentro
+        // (captura del A07, 2026-12-14: YouTube Music con su cuenta
+        // y la app diciendo "todavía no quedó la sesión"). La ruta
+        // de InnerTune/Metrolist es leer solo music.youtube.com.
+        val perUrl = listOf(
             "https://music.youtube.com",
             "https://www.youtube.com",
             "https://accounts.google.com",
             "https://www.google.com",
-        )) {
-            val raw = runCatching { manager.getCookie(url) }.getOrNull() ?: continue
-            for (part in raw.split(';')) {
-                val pair = part.trim()
-                val eq = pair.indexOf('=')
-                if (eq <= 0) continue
-                val name = pair.substring(0, eq).trim()
-                val value = pair.substring(eq + 1).trim()
-                if (name.isNotEmpty() && value.isNotEmpty()) merged[name] = value
+        ).map { url ->
+            parseCookieHeader(runCatching { manager.getCookie(url) }.getOrNull())
+        }
+        val candidates = mutableListOf<Map<String, String>>()
+        // 1) Solo music.youtube.com, 2) solo www.youtube.com,
+        // 3) mezcla con prioridad YouTube (el primero gana, Google
+        // solo rellena lo que falte, p. ej. SID).
+        candidates += perUrl[0]
+        candidates += perUrl[1]
+        val merged = linkedMapOf<String, String>()
+        for (cookies in perUrl) {
+            for ((name, value) in cookies) {
+                if (name !in merged) merged[name] = value
             }
         }
-        val hasAuth = merged.keys.any {
-            it == "SAPISID" || it == "__Secure-3PAPISID" || it == "__Secure-1PAPISID"
-        } && merged.keys.any {
-            it == "SID" || it == "__Secure-3PSID" || it == "__Secure-1PSID"
+        candidates += merged
+        var lastError: Account? = null
+        for (candidate in candidates.distinct()) {
+            if (!hasAuthCookie(candidate)) continue
+            val header = candidate.entries
+                .joinToString("; ") { "${it.key}=${it.value}" }
+            val account = validateAndStore(context, header)
+            if (account.connected) return account
+            lastError = account
         }
-        if (!hasAuth) {
-            return Account(connected = false, error = "waiting")
-        }
-        val header = merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
-        return validateAndStore(context, header)
+        return lastError ?: Account(connected = false, error = "waiting")
     }
+
+    private fun parseCookieHeader(raw: String?): Map<String, String> {
+        val cookies = linkedMapOf<String, String>()
+        if (raw.isNullOrBlank()) return cookies
+        for (part in raw.split(';')) {
+            val pair = part.trim()
+            val eq = pair.indexOf('=')
+            if (eq <= 0) continue
+            val name = pair.substring(0, eq).trim()
+            val value = pair.substring(eq + 1).trim()
+            if (name.isNotEmpty() && value.isNotEmpty()) cookies[name] = value
+        }
+        return cookies
+    }
+
+    /**
+     * ¿Trae cookie de autenticación? Solo SAPISID y variantes: el
+     * SID vive en .google.com y no siempre viene en las cookies de
+     * youtube.com, así que exigirlo rechazaba sesiones buenas.
+     */
+    private fun hasAuthCookie(cookies: Map<String, String>): Boolean =
+        cookies.keys.any {
+            it == "SAPISID" || it == "__Secure-3PAPISID" || it == "__Secure-1PAPISID"
+        }
 
     /**
      * Respaldo si Google bloquea el WebView: el usuario pega el
@@ -209,20 +248,43 @@ object YouTubeSession {
      */
     fun applyAuth(context: Context, connection: HttpURLConnection, origin: String = ORIGIN) {
         val header = cookieHeader(context) ?: return
-        val sapisid = cookieValue(header, "SAPISID")
-            ?: cookieValue(header, "__Secure-3PAPISID")
-            ?: cookieValue(header, "__Secure-1PAPISID")
-            ?: return
+        applyAuthHeader(connection, header, origin)
+    }
+
+    /**
+     * Cookie + Authorization SAPISIDHASH. Cada variante de cookie
+     * lleva su propio esquema (como yt-dlp): SAPISID → SAPISIDHASH,
+     * __Secure-1PAPISID → SAPISID1PHASH, __Secure-3PAPISID →
+     * SAPISID3PHASH. Antes el valor de __Secure-3PAPISID se mandaba
+     * como SAPISIDHASH y YouTube no reconocía la sesión cuando no
+     * venía el SAPISID pelón.
+     */
+    private fun applyAuthHeader(
+        connection: HttpURLConnection,
+        header: String,
+        origin: String,
+    ): Boolean {
         val timestamp = System.currentTimeMillis() / 1000
-        val digest = MessageDigest.getInstance("SHA-1")
-            .digest("$timestamp $sapisid $origin".toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        val schemes = listOf(
+            "SAPISID" to "SAPISIDHASH",
+            "__Secure-1PAPISID" to "SAPISID1PHASH",
+            "__Secure-3PAPISID" to "SAPISID3PHASH",
+        )
+        val authorization = schemes.mapNotNull { (cookie, scheme) ->
+            val value = cookieValue(header, cookie) ?: return@mapNotNull null
+            val digest = MessageDigest.getInstance("SHA-1")
+                .digest("$timestamp $value $origin".toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            "$scheme ${timestamp}_$digest"
+        }
+        if (authorization.isEmpty()) return false
         connection.setRequestProperty("Cookie", header)
         connection.setRequestProperty(
-            "Authorization", "SAPISIDHASH ${timestamp}_$digest"
+            "Authorization", authorization.joinToString(" ")
         )
         connection.setRequestProperty("X-Origin", origin)
         connection.setRequestProperty("X-Goog-AuthUser", "0")
+        return true
     }
 
     private fun cookieValue(header: String, name: String): String? {
@@ -266,21 +328,7 @@ object YouTubeSession {
             setRequestProperty("Referer", "$ORIGIN/")
         }
         // Auth con el header recién capturado (aún no releído de prefs).
-        val sapisid = cookieValue(cookieHeader, "SAPISID")
-            ?: cookieValue(cookieHeader, "__Secure-3PAPISID")
-            ?: cookieValue(cookieHeader, "__Secure-1PAPISID")
-        if (sapisid != null) {
-            val timestamp = System.currentTimeMillis() / 1000
-            val digest = MessageDigest.getInstance("SHA-1")
-                .digest("$timestamp $sapisid $ORIGIN".toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-            connection.setRequestProperty("Cookie", cookieHeader)
-            connection.setRequestProperty(
-                "Authorization", "SAPISIDHASH ${timestamp}_$digest"
-            )
-            connection.setRequestProperty("X-Origin", ORIGIN)
-            connection.setRequestProperty("X-Goog-AuthUser", "0")
-        }
+        applyAuthHeader(connection, cookieHeader, ORIGIN)
         try {
             connection.outputStream.use {
                 it.write(body.toString().toByteArray(Charsets.UTF_8))
