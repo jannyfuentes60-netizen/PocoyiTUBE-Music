@@ -77,6 +77,32 @@ class InitialPermissions {
   final bool notificationsRequired;
 }
 
+/// Cuenta de YouTube conectada (Conexiones). Solo nombre/foto/estado:
+/// las cookies de sesión nunca cruzan a Dart.
+class YouTubeAccount {
+  const YouTubeAccount({
+    this.connected = false,
+    this.name,
+    this.photoUrl,
+    this.handle,
+    this.error,
+  });
+
+  factory YouTubeAccount.fromJson(Map<String, dynamic> json) => YouTubeAccount(
+    connected: json['connected'] as bool? ?? false,
+    name: json['name'] as String?,
+    photoUrl: json['photoUrl'] as String?,
+    handle: json['handle'] as String?,
+    error: json['error'] as String?,
+  );
+
+  final bool connected;
+  final String? name;
+  final String? photoUrl;
+  final String? handle;
+  final String? error;
+}
+
 class HostChannel {
   HostChannel({MethodChannel? methodChannel})
     : _methods = methodChannel ?? const MethodChannel(hostChannelName) {
@@ -710,6 +736,27 @@ class HostChannel {
   /// diálogo falla, devuelve false y el botón lo dice con un mensaje
   /// honesto, nunca muere en silencio. El Cast/DLNA/FCast real llega
   /// en fase 5.
+  Future<YouTubeAccount> getYouTubeAccount() async {
+    final result = await _call<Map<Object?, Object?>>('getYouTubeAccount');
+    if (result == null) return const YouTubeAccount();
+    return YouTubeAccount.fromJson(_deepCast(result) as Map<String, dynamic>);
+  }
+
+  /// Tras iniciar sesión en el navegador interno: el host captura las
+  /// cookies del WebView, las cifra en el teléfono y devuelve la
+  /// cuenta real (nombre/foto) si la sesión quedó completa.
+  Future<YouTubeAccount> captureYouTubeSession() async {
+    final result = await _call<Map<Object?, Object?>>('captureYouTubeSession');
+    if (result == null) return const YouTubeAccount(error: 'waiting');
+    return YouTubeAccount.fromJson(_deepCast(result) as Map<String, dynamic>);
+  }
+
+  Future<YouTubeAccount> disconnectYouTube() async {
+    final result = await _call<Map<Object?, Object?>>('disconnectYouTube');
+    if (result == null) return const YouTubeAccount();
+    return YouTubeAccount.fromJson(_deepCast(result) as Map<String, dynamic>);
+  }
+
   Future<bool> showSystemOutputSwitcher() async {
     try {
       await _methods.invokeMethod<void>('showSystemOutputSwitcher');

@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import djfaraon.pocoyitube.music.LiquidDropApp
 import djfaraon.pocoyitube.music.data.DownloadFolder
+import djfaraon.pocoyitube.music.data.YouTubeSession
 import djfaraon.pocoyitube.music.data.local.UserPreferencesRepository
 import djfaraon.pocoyitube.music.model.AudioFormatOption
 import djfaraon.pocoyitube.music.model.DownloadConfig
@@ -684,6 +685,9 @@ class YoutubeDlRepository(
             )
             setRequestProperty("Origin", "https://music.youtube.com")
             setRequestProperty("Referer", "https://music.youtube.com/")
+            // Conexiones: con cuenta, Inicio/buscar/recomendaciones
+            // salen personalizados; sin cuenta, anónimo como antes.
+            YouTubeSession.applyAuth(context, this)
         }
         try {
             connection.outputStream.use {
@@ -937,6 +941,9 @@ class YoutubeDlRepository(
             )
             setRequestProperty("Origin", "https://music.youtube.com")
             setRequestProperty("Referer", "https://music.youtube.com/")
+            // Conexiones: con cuenta, Inicio/buscar/recomendaciones
+            // salen personalizados; sin cuenta, anónimo como antes.
+            YouTubeSession.applyAuth(context, this)
         }
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
@@ -1848,6 +1855,9 @@ class YoutubeDlRepository(
             )
             setRequestProperty("Origin", "https://music.youtube.com")
             setRequestProperty("Referer", "https://music.youtube.com/")
+            // Conexiones: con cuenta, Inicio/buscar/recomendaciones
+            // salen personalizados; sin cuenta, anónimo como antes.
+            YouTubeSession.applyAuth(context, this)
         }
         try {
             connection.outputStream.use {
@@ -3189,6 +3199,9 @@ class YoutubeDlRepository(
             )
             setRequestProperty("Origin", "https://music.youtube.com")
             setRequestProperty("Referer", "https://music.youtube.com/")
+            // Conexiones: con cuenta, Inicio/buscar/recomendaciones
+            // salen personalizados; sin cuenta, anónimo como antes.
+            YouTubeSession.applyAuth(context, this)
         }
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
@@ -3233,6 +3246,9 @@ class YoutubeDlRepository(
             )
             setRequestProperty("Origin", "https://music.youtube.com")
             setRequestProperty("Referer", "https://music.youtube.com/")
+            // Conexiones: con cuenta, Inicio/buscar/recomendaciones
+            // salen personalizados; sin cuenta, anónimo como antes.
+            YouTubeSession.applyAuth(context, this)
             setRequestProperty("X-YouTube-Client-Name", "21")
             setRequestProperty("X-YouTube-Client-Version", "7.21.50")
         }
@@ -3373,6 +3389,7 @@ class YoutubeDlRepository(
         isVideo: Boolean,
         client: InnerTubeClient,
         bitrateTier: Int = 0,
+        authenticated: Boolean = false,
     ): PlayerOutcome {
         val url = URL(
             "https://www.youtube.com/youtubei/v1/player" +
@@ -3395,6 +3412,12 @@ class YoutubeDlRepository(
             setRequestProperty("User-Agent", client.userAgent)
             client.xClientName?.let { setRequestProperty("X-YouTube-Client-Name", it) }
             client.xClientVersion?.let { setRequestProperty("X-YouTube-Client-Version", it) }
+            // Conexiones: intento autenticado en paralelo (ver
+            // resolveViaFastPath); si la cuenta no ayuda, los
+            // intentos anónimos de siempre siguen en la carrera.
+            if (authenticated) {
+                YouTubeSession.applyAuth(context, this, "https://www.youtube.com")
+            }
         }
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
@@ -3864,21 +3887,37 @@ class YoutubeDlRepository(
         // él: una URL buena ahora vale más que la preferida en 10 s.
         if (videoId != null) {
             val wonUrl: String? = coroutineScope {
-                val pending = listOf(visionOsClient, androidVrClient).map { client ->
-                    client to async {
+                // Con cuenta conectada entra un tercer intento
+                // autenticado (VISIONOS + sesión) en la misma
+                // carrera: escuchar con la cuenta sin frenar el
+                // camino anónimo si ese intento no da URL.
+                val attempts = mutableListOf(
+                    visionOsClient to false,
+                    androidVrClient to false,
+                )
+                if (YouTubeSession.isConnected(context)) {
+                    attempts.add(0, visionOsClient to true)
+                }
+                val pending = attempts.map { (client, authenticated) ->
+                    (client to authenticated) to async {
                         runCatching {
-                            resolveViaPlayerClient(videoId, isVideo, client, bitrateTier)
+                            resolveViaPlayerClient(
+                                videoId, isVideo, client, bitrateTier,
+                                authenticated = authenticated,
+                            )
                         }.getOrNull()
                     }
                 }.toMutableList()
                 var won: String? = null
                 while (pending.isNotEmpty() && won == null) {
-                    val (client, fastOutcome) = select<Pair<InnerTubeClient, PlayerOutcome?>> {
-                        pending.forEach { (c, deferred) ->
-                            deferred.onAwait { outcome -> c to outcome }
+                    val (attempt, fastOutcome) =
+                        select<Pair<Pair<InnerTubeClient, Boolean>, PlayerOutcome?>> {
+                            pending.forEach { (a, deferred) ->
+                                deferred.onAwait { outcome -> a to outcome }
+                            }
                         }
-                    }
-                    pending.removeAll { it.first == client }
+                    val client = attempt.first
+                    pending.removeAll { it.first == attempt }
                     when (fastOutcome) {
                         is PlayerOutcome.Url -> {
                             won = accept(fastOutcome.url)

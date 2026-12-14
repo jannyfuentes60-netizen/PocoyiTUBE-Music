@@ -23,6 +23,28 @@ class AppStrings {
   String get settingsSectionPersonalize => _t('Personaliza', 'Personalize');
   String get settingsSectionYourMusic => _t('Tu música', 'Your music');
   String get settingsSectionApp => _t('La app', 'The app');
+  String get connections => _t('Conexiones', 'Connections');
+  String get connectionsSubtitle => _t(
+    'Tu cuenta de YouTube para recomendaciones',
+    'Your YouTube account for recommendations',
+  );
+  String get youtubeConnected => _t('Conectado', 'Connected');
+  String get youtubeNotConnected => _t('Sin conectar', 'Not connected');
+  String get connectYouTube => _t('Conectar YouTube', 'Connect YouTube');
+  String get disconnectYouTube => _t('Desconectar', 'Disconnect');
+  String get youtubeLoginHint => _t(
+    'Inicia sesión con tu cuenta de YouTube. Tu sesión se guarda solo en este teléfono y se usa para tus recomendaciones y para escuchar música con tu cuenta.',
+    'Sign in with your YouTube account. Your session stays only on this phone and is used for your recommendations and to listen with your account.',
+  );
+  String get youtubeLoginWaiting => _t(
+    'Cuando termines de iniciar sesión, toca Listo.',
+    'When you finish signing in, tap Done.',
+  );
+  String get youtubeLoginFailed => _t(
+    'Todavía no quedó la sesión. Termina de iniciar sesión e inténtalo otra vez.',
+    'The session is not ready yet. Finish signing in and try again.',
+  );
+  String get done => _t('Listo', 'Done');
   String get close => _t('Cerrar', 'Close');
   String get back => _t('Atrás', 'Back');
   String get clear => _t('Limpiar', 'Clear');

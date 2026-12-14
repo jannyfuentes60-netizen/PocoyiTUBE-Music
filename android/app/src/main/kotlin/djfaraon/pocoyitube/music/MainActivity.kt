@@ -27,6 +27,7 @@ import androidx.mediarouter.app.MediaRouteChooserDialog
 import androidx.mediarouter.app.MediaRouteChooserDialogFragment
 import djfaraon.pocoyitube.music.audio.RemoteSink
 import djfaraon.pocoyitube.music.data.DownloadFolder
+import djfaraon.pocoyitube.music.data.YouTubeSession
 import djfaraon.pocoyitube.music.data.local.DownloadDao
 import djfaraon.pocoyitube.music.data.local.DownloadEntity
 import djfaraon.pocoyitube.music.data.local.SearchHistoryEntity
@@ -44,6 +45,8 @@ import djfaraon.pocoyitube.music.host.parseHomeLayout
 import djfaraon.pocoyitube.music.host.parseRecentlyPlayed
 import djfaraon.pocoyitube.music.host.playerStateToMap
 import djfaraon.pocoyitube.music.host.PlayerHost
+import djfaraon.pocoyitube.music.host.YouTubeLoginView
+import djfaraon.pocoyitube.music.host.YouTubeLoginViewFactory
 import djfaraon.pocoyitube.music.host.ytmSearchResultToMap
 import djfaraon.pocoyitube.music.model.AudioFormatOption
 import djfaraon.pocoyitube.music.model.DownloadConfig
@@ -395,6 +398,15 @@ class MainActivity : FlutterFragmentActivity() {
                     File(cacheDir, "updates/pocoyitube-update.apk").absolutePath
                 )
                 "openUnknownSourcesSettings" -> openUnknownSourcesSettings(result)
+                // Conexiones: cuenta de YouTube (solo nombre/foto/
+                // estado cruzan a Dart; las cookies nunca).
+                "getYouTubeAccount" -> youTubeAccount(result, refresh = true)
+                "captureYouTubeSession" -> youTubeAccount(result, capture = true)
+                "disconnectYouTube" -> {
+                    YouTubeSession.disconnect(this)
+                    lastGoodHomeSections = emptyList()
+                    result.success(YouTubeSession.cachedAccount(this).toMap())
+                }
                 else -> result.notImplemented()
             }
         }
@@ -405,6 +417,11 @@ class MainActivity : FlutterFragmentActivity() {
         // del reproductor emite de verdad desde la fase 3 (ticker 250 ms,
         // solo si algo cambió); la ruta de audio sigue vacía hasta la
         // fase 5.
+        // Navegador de inicio de sesión de YouTube dentro de la app.
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            YouTubeLoginView.VIEW_TYPE,
+            YouTubeLoginViewFactory()
+        )
         registerPlayerStateEventChannel(flutterEngine)
         registerDownloadsEventChannel(flutterEngine)
         registerAudioRouteEventChannel(flutterEngine)
@@ -512,6 +529,30 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // ---- Métodos del canal host (fase 2) ----
+
+    private fun youTubeAccount(
+        result: MethodChannel.Result,
+        refresh: Boolean = false,
+        capture: Boolean = false,
+    ) {
+        hostScope.launch(Dispatchers.IO) {
+            val account = runCatching {
+                when {
+                    capture -> YouTubeSession.captureFromWebView(this@MainActivity)
+                    refresh && YouTubeSession.isConnected(this@MainActivity) ->
+                        YouTubeSession.refreshAccount(this@MainActivity)
+                    else -> YouTubeSession.cachedAccount(this@MainActivity)
+                }
+            }.getOrElse {
+                YouTubeSession.Account(connected = false, error = it.message)
+            }
+            if (account.connected) {
+                // Inicio personalizado: la caché anónima ya no vale.
+                lastGoodHomeSections = emptyList()
+            }
+            launch(Dispatchers.Main) { result.success(account.toMap()) }
+        }
+    }
 
     private fun ensureEngineReady(result: MethodChannel.Result) {
         hostScope.launch {

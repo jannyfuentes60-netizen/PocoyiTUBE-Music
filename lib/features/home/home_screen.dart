@@ -23,6 +23,7 @@ import '../../widgets/mornye_sheet.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
+import '../settings/connections_screen.dart';
 import '../settings/settings_screen.dart';
 import 'visible_songs.dart';
 
@@ -162,6 +163,7 @@ class HomeScreen extends ConsumerWidget {
     });
     final layoutAsync = ref.watch(homeLayoutProvider);
     final glassEnabled = ref.watch(glassActuallyEnabledProvider);
+    final youTubeAccount = ref.watch(youTubeAccountProvider);
     // 4.2/5.0: el despeje inferior vive DENTRO de la deslizada y lo
     // observa solo el pie (BottomClearanceSpace), no esta pantalla:
     // plegar la barra al deslizar ya no reconstruye el Inicio entero.
@@ -224,17 +226,24 @@ class HomeScreen extends ConsumerWidget {
                     radius: 20,
                     child: GestureDetector(
                       onTap: () => _openSettings(context, ref),
-                      child: MornyeGlass.navigation(
-                        radius: 20,
-                        blurEnabled: glassEnabled,
-                        child: const SizedBox(
-                          width: 40,
-                          height: 40,
-                          child: Center(
-                            child: Icon(CupertinoIcons.person, size: 24),
-                          ),
-                        ),
-                      ),
+                      child:
+                          youTubeAccount.connected &&
+                              (youTubeAccount.photoUrl?.isNotEmpty ?? false)
+                          ? AccountAvatar(
+                              photoUrl: youTubeAccount.photoUrl,
+                              size: 40,
+                            )
+                          : MornyeGlass.navigation(
+                              radius: 20,
+                              blurEnabled: glassEnabled,
+                              child: const SizedBox(
+                                width: 40,
+                                height: 40,
+                                child: Center(
+                                  child: Icon(CupertinoIcons.person, size: 24),
+                                ),
+                              ),
+                            ),
                     ),
                   ),
               ],
@@ -1234,9 +1243,7 @@ class QuickPicksGrid extends StatelessWidget {
                     children: <Widget>[
                       for (var row = 0; row < rows; row++) ...<Widget>[
                         if (row > 0) const SizedBox(height: rowGap),
-                        Expanded(
-                          child: _row(context, column * rows + row),
-                        ),
+                        Expanded(child: _row(context, column * rows + row)),
                       ],
                     ],
                   ),

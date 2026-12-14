@@ -14,6 +14,7 @@ import '../../widgets/mornye_sheet.dart';
 import '../player/audio_output_sheet.dart';
 import '../update/update_controller.dart';
 import 'appearance_screen.dart';
+import 'connections_screen.dart';
 import 'profile_screen.dart';
 import 'settings_controls.dart';
 import 'settings_layout.dart';
@@ -269,6 +270,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
     final glassEnabled = ref.watch(glassActuallyEnabledProvider);
     final updateState = ref.watch(updateControllerProvider);
     final profileName = ref.watch(profileNameProvider);
+    final youTubeAccount = ref.watch(youTubeAccountProvider);
     final language = ref.watch(appLanguageProvider);
     final downloads = ref.watch(downloadsProvider).value ?? const [];
     final completedCount = downloads
@@ -303,6 +305,20 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
     // ellas (Personaliza / Tu música / La app), no una lista
     // amontonada copiada de Mornye. Solo ajustes reales.
     final groups = <({String title, List<_Category> categories})>[
+      (
+        title: context.s.connections,
+        categories: <_Category>[
+          _Category(
+            icon: CupertinoIcons.play_rectangle_fill,
+            color: Colors.red,
+            title: 'YouTube',
+            subtitle: youTubeAccount.connected
+                ? (youTubeAccount.name ?? context.s.youtubeConnected)
+                : context.s.youtubeNotConnected,
+            page: const ConnectionsScreen(),
+          ),
+        ],
+      ),
       (
         title: context.s.settingsSectionPersonalize,
         categories: <_Category>[
@@ -511,19 +527,9 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                       // Como en la captura del Mornye original: círculo
                       // oscuro con la personita en rojo. Sin foto real
                       // que mostrar (no hay selector de foto en la app).
-                      Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest,
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          CupertinoIcons.person,
-                          size: 35,
-                          color: Colors.red,
-                        ),
+                      AccountAvatar(
+                        photoUrl: youTubeAccount.photoUrl,
+                        size: 64,
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -531,7 +537,10 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              profileName.isEmpty
+                              youTubeAccount.connected &&
+                                      (youTubeAccount.name?.isNotEmpty ?? false)
+                                  ? youTubeAccount.name!
+                                  : profileName.isEmpty
                                   ? context.s.setUpProfile
                                   : profileName,
                               maxLines: 1,

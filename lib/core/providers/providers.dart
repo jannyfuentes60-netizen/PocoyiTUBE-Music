@@ -303,6 +303,31 @@ final downloadsProvider =
 /// Sin host conectado viene vacío y el inicio usa el orden de fábrica
 /// (Top Picks, Recently Played, Quick play, Añadidos recientemente,
 /// Recommended for you).
+/// Cuenta de YouTube conectada (Conexiones). Al conectar/desconectar
+/// se invalida Inicio para que las recomendaciones sean las de la
+/// cuenta (o vuelvan a las anónimas).
+class YouTubeAccountNotifier extends Notifier<YouTubeAccount> {
+  @override
+  YouTubeAccount build() {
+    unawaited(refresh());
+    return const YouTubeAccount();
+  }
+
+  Future<void> refresh() async {
+    state = await ref.read(hostChannelProvider).getYouTubeAccount();
+  }
+
+  void setAccount(YouTubeAccount account) {
+    state = account;
+    ref.invalidate(homeSectionsProvider);
+  }
+}
+
+final youTubeAccountProvider =
+    NotifierProvider<YouTubeAccountNotifier, YouTubeAccount>(
+      YouTubeAccountNotifier.new,
+    );
+
 final homeLayoutProvider = FutureProvider<List<({String id, bool visible})>>((
   ref,
 ) async {
