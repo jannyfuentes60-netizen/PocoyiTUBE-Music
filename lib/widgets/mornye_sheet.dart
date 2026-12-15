@@ -68,22 +68,29 @@ Future<T?> showMornyeSheet<T>(
       // duración de asentamiento de cada spring coincide con los 500 /
       // 250 ms de arriba; `SpringCurve.of` corre la simulación una
       // sola vez por apertura.
-      curve: SpringCurve.of(MornyeSprings.slow.description),
-      reverseCurve: SpringCurve.of(MornyeSprings.fast.description),
+      curve: MornyeMotion.slowCurve,
+      reverseCurve: MornyeMotion.fastCurve,
     ),
     builder: (context) {
       if (fullScreen) {
         return SizedBox(
           height: MediaQuery.sizeOf(context).height - topMargin,
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            child: MornyeGlass.navigation(
-              radius: 0,
-              refracts: false,
-              blurEnabled: glassEnabled,
-              child: Material(
-                color: Colors.transparent,
-                child: SafeArea(top: false, child: child),
+          // 1.0.6+58: igual que la hoja normal, el contenido no se
+          // re-rasteriza en cada frame de la entrada (Ajustes es
+          // la hoja más grande: sin esto abrirla costaba frames).
+          child: RepaintBoundary(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
+              ),
+              child: MornyeGlass.navigation(
+                radius: 0,
+                refracts: false,
+                blurEnabled: glassEnabled,
+                child: Material(
+                  color: Colors.transparent,
+                  child: SafeArea(top: false, child: child),
+                ),
               ),
             ),
           ),

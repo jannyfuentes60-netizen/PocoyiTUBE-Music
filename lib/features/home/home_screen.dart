@@ -535,7 +535,7 @@ class _CuratedSection extends StatelessWidget {
       child: AnimatedSize(
         alignment: AlignmentDirectional.topStart,
         duration: const Duration(milliseconds: 350),
-        curve: SpringCurve.of(MornyeSprings.standard.description),
+        curve: MornyeMotion.standardCurve,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -716,7 +716,7 @@ class _HomeSectionView extends ConsumerWidget {
       child: AnimatedSize(
         alignment: AlignmentDirectional.topStart,
         duration: const Duration(milliseconds: 350),
-        curve: SpringCurve.of(MornyeSprings.standard.description),
+        curve: MornyeMotion.standardCurve,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[

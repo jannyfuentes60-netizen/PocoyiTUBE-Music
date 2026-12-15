@@ -27,7 +27,7 @@ class SectionFadeVeil extends StatefulWidget {
   /// Color del velo (fondo del scaffold).
   final Color color;
 
-  static const Duration duration = Duration(milliseconds: 220);
+  static const Duration duration = Duration(milliseconds: 160);
 
   @override
   State<SectionFadeVeil> createState() => _SectionFadeVeilState();
@@ -40,10 +40,10 @@ class _SectionFadeVeilState extends State<SectionFadeVeil>
     duration: SectionFadeVeil.duration,
     value: 1,
   );
-  late final Animation<double> _opacity = Tween<double>(begin: 1, end: 0)
-      .animate(
-        CurvedAnimation(parent: _progress, curve: Curves.easeOutCubic),
-      );
+  late final Animation<double> _opacity = Tween<double>(
+    begin: 1,
+    end: 0,
+  ).animate(CurvedAnimation(parent: _progress, curve: Curves.easeOutCubic));
 
   Timer? _failsafe;
 
@@ -59,7 +59,7 @@ class _SectionFadeVeilState extends State<SectionFadeVeil>
     // Seguridad: pase lo que pase con el ticker, a los 400 ms el
     // velo desaparece. Nunca puede quedarse tapando la pantalla.
     _failsafe?.cancel();
-    _failsafe = Timer(const Duration(milliseconds: 400), _finish);
+    _failsafe = Timer(const Duration(milliseconds: 320), _finish);
   }
 
   void _finish() {

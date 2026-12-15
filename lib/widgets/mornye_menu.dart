@@ -1,5 +1,9 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/services.dart';
 
 import '../core/theme/mornye_motion.dart';
@@ -308,22 +312,61 @@ class _MenuRow extends StatelessWidget {
   }
 }
 
-/// Curva glassMorph construida una sola vez: `SpringCurve.of` corre
-/// la simulación de asentamiento y el `transitionsBuilder` se
-/// reconstruye en cada tick de la animación de entrada.
-final _glassMorphCurve = SpringCurve.of(MornyeSprings.glassMorph.description);
+/// Progreso de vertido del menú en un eje (1.0.6+58): el alto
+/// sale primero y el ancho lo sigue con retraso, como el menú de
+/// Mornye (`_LiquidMenuGlass`/`_pour` en
+/// `mornye_context_menu.dart`): una gota en el botón se estira
+/// hacia abajo como un trapo/toallita que se saca y luego se
+/// extiende al ancho del menú, asentándose con el spring
+/// glassMorph (480 ms / 0.22, leve rebote). Al cerrar es al
+/// revés: el ancho se recoge primero y el alto después, de vuelta
+/// al botón, con el spring rápido.
+@visibleForTesting
+({double width, double height}) mornyeMenuPour(
+  double progress, {
+  required bool closing,
+}) {
+  final p = progress.clamp(0.0, 1.0);
+  if (closing) {
+    final closingProgress = 1 - p;
+    return (
+      width:
+          1 -
+          MornyeMotion.fastCurve.transform(
+            (closingProgress * 1.15).clamp(0.0, 1.0),
+          ),
+      height: 1 - MornyeMotion.fastCurve.transform(closingProgress),
+    );
+  }
+  return (
+    width: MornyeMotion.glassMorphCurve.transform(
+      ((p - 0.08) / 0.92).clamp(0.0, 1.0),
+    ),
+    height: MornyeMotion.glassMorphCurve.transform(p),
+  );
+}
 
-/// Escala de entrada del menú construida una sola vez (fase 3.6,
-/// fluidez): el `transitionsBuilder` se reconstruye en cada tick y
-/// crear el `Tween` ahí era una asignación por frame.
-final _menuScaleTween = Tween<double>(begin: 0.92, end: 1);
-
-/// Abre un [MornyeContextMenu] de vidrio cerca de [anchor] (punto global
-/// donde se tocó: centro del botón o posición del long-press).
+/// Abre un [MornyeContextMenu] de vidrio saliendo de [anchor]
+/// (centro del botón de 3 puntos o posición del long-press).
 ///
-/// El menú entra con glassMorph (480 ms / 0.22) y sale en 240 ms, con
-/// escala desde el ancla y fundido. Se coloca debajo del ancla si cabe y
-/// si no encima, siempre dentro de la pantalla con 12 de margen.
+/// 1.0.6+58: ya no entra escalando 0.92→1 desde el centro (eso se
+/// veía como un cuadro que aparece); se vierte desde el botón
+/// como Mornye: gota redonda del tamaño del botón (44) que se
+/// estira en alto y luego en ancho hasta el menú, con las filas
+/// quietas en su sitio final revelándose dentro del vidrio (no se
+/// estiran). Al cerrar se recoge de vuelta al botón. Se coloca
+/// debajo del ancla si cabe y si no encima, siempre dentro de la
+/// pantalla con 12 de margen.
+///
+/// Fluidez: el contenido se construye y rasteriza UNA vez a su
+/// tamaño final dentro de un [RepaintBoundary]; por frame solo
+/// cambian el recorte y la posición (composición), sin re-layout
+/// ni re-raster del vidrio. Mornye redimensiona el vidrio de
+/// verdad para que la lente sea exacta en cada frame; aquí el
+/// recorte sobre el vidrio ya rasterizado es lo que sostiene
+/// 90/120 Hz en gama baja, y el vidrio en reposo es el mismo
+/// exacto de siempre. La ruta corre sobre `SteadyStartTicks`: el
+/// frame pesado de construir el menú no se come el arranque.
 Future<T?> showMornyeContextMenu<T>(
   BuildContext context, {
   required Offset anchor,
@@ -334,80 +377,200 @@ Future<T?> showMornyeContextMenu<T>(
 }) {
   HapticFeedback.lightImpact();
   final menuWidth = width.clamp(220.0, MediaQuery.sizeOf(context).width - 24);
-  // Alto estimado: atajos (~64 + divisor 17) + filas de 44 + divisores
-  // + padding vertical 20.
+  // Alto estimado solo para COLOCAR el menú (debajo o encima del
+  // ancla); el alto real lo mide el contenido ya construido.
   final rowCount = groups.fold<int>(0, (sum, g) => sum + g.length);
   final estimatedHeight =
       20.0 +
       rowCount * 44.0 +
       (groups.length - 1) * 17.0 +
       (quickActions.isEmpty ? 0.0 : 64.0 + 17.0);
-  // La posición se calcula con la pantalla del llamador: el menú va
-  // debajo del ancla si cabe y si no encima, siempre con 12 de margen.
   final media = MediaQuery.of(context);
   final screen = media.size;
   final padding = media.padding;
   final maxHeight = screen.height * 0.7;
   final height = estimatedHeight.clamp(0.0, maxHeight);
   var top = anchor.dy + 8;
-  var above = false;
   if (top + height > screen.height - padding.bottom - 12) {
     top = anchor.dy - 8 - height;
-    above = true;
   }
   top = top.clamp(padding.top + 8, screen.height - height - 12);
   final left = (anchor.dx - menuWidth / 2).clamp(
     12.0,
     screen.width - menuWidth - 12,
   );
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
   return Navigator.of(context, rootNavigator: true).push<T>(
-    PageRouteBuilder<T>(
+    SteadyPageRoute<T>(
       opaque: false,
       barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.12),
       barrierLabel: 'Cerrar',
-      transitionDuration: Duration(
-        milliseconds: MornyeSprings.glassMorph.durationMs,
-      ),
-      reverseTransitionDuration: const Duration(milliseconds: 240),
+      transitionDuration: reduceMotion
+          ? Duration.zero
+          : Duration(milliseconds: MornyeSprings.glassMorph.durationMs),
+      reverseTransitionDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
       pageBuilder: (context, animation, secondaryAnimation) {
+        return _PouringMenu(
+          animation: animation,
+          anchor: anchor,
+          left: left,
+          top: top,
+          width: menuWidth,
+          estimatedHeight: height,
+          maxHeight: maxHeight,
+          child: MornyeContextMenu(
+            quickActions: quickActions,
+            groups: groups,
+            dense: dense,
+          ),
+        );
+      },
+      // Sin fundido ni escala de ruta: el vertido ES la transición
+      // (un Opacity sobre el vidrio aislaría el backdrop y costaría
+      // un saveLayer por frame, como advierte Mornye).
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          child,
+    ),
+  );
+}
+
+/// El menú vertiéndose desde el botón: recorte que crece de gota
+/// (44, redonda) al rectángulo final, con el contenido fijo en su
+/// sitio de reposo revelándose dentro.
+class _PouringMenu extends StatefulWidget {
+  const _PouringMenu({
+    required this.animation,
+    required this.anchor,
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.estimatedHeight,
+    required this.maxHeight,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Offset anchor;
+  final double left;
+  final double top;
+  final double width;
+  final double estimatedHeight;
+  final double maxHeight;
+  final Widget child;
+
+  @override
+  State<_PouringMenu> createState() => _PouringMenuState();
+}
+
+class _PouringMenuState extends State<_PouringMenu> {
+  /// Gota inicial: el tamaño del botón redondo de donde sale.
+  static const double _dropSize = 44;
+
+  /// Radio del menú en reposo.
+  static const double _restingRadius = 28;
+
+  final GlobalKey _contentKey = GlobalKey();
+  double? _measuredHeight;
+
+  void _measure() {
+    final box = _contentKey.currentContext?.findRenderObject();
+    if (box is RenderBox && box.hasSize && box.size.height > 0) {
+      if (_measuredHeight != box.size.height && mounted) {
+        setState(() => _measuredHeight = box.size.height);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_measuredHeight == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    }
+    final restingHeight = _measuredHeight ?? widget.estimatedHeight;
+    return AnimatedBuilder(
+      animation: widget.animation,
+      // El contenido no se reconstruye por tick: entra como hijo
+      // cacheado y su raster vive en su propia capa.
+      child: RepaintBoundary(
+        child: KeyedSubtree(
+          key: _contentKey,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: widget.maxHeight),
+            child: widget.child,
+          ),
+        ),
+      ),
+      builder: (context, content) {
+        final animation = widget.animation;
+        final closing = animation.status == AnimationStatus.reverse;
+        final pour = mornyeMenuPour(animation.value, closing: closing);
+        final currentWidth = math.max<double>(
+          lerpDouble(_dropSize, widget.width, pour.width)!,
+          0,
+        );
+        final currentHeight = math.max<double>(
+          lerpDouble(_dropSize, restingHeight, pour.height)!,
+          0,
+        );
+        final currentLeft = lerpDouble(
+          widget.anchor.dx - _dropSize / 2,
+          widget.left,
+          pour.width,
+        )!;
+        final currentTop = lerpDouble(
+          widget.anchor.dy - _dropSize / 2,
+          widget.top,
+          pour.height,
+        )!;
+        // Gota redonda al salir; las esquinas se aprietan al
+        // extenderse hasta el radio de reposo (Mornye).
+        final shortest = math.min(currentWidth, currentHeight);
+        final radius = math.min(
+          shortest / 2,
+          lerpDouble(
+            shortest / 2,
+            _restingRadius,
+            Curves.easeInCubic.transform(pour.width.clamp(0.0, 1.0)),
+          )!,
+        );
         return Stack(
           children: <Widget>[
             Positioned(
-              left: left,
-              top: top,
-              width: menuWidth,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxHeight),
-                // Sin scroll aquí fuera: el panel de vidrio queda fijo
-                // y el único scroll vertical es el de la lista de
-                // opciones dentro del menú.
-                child: MornyeContextMenu(
-                  quickActions: quickActions,
-                  groups: groups,
-                  dense: dense,
+              left: currentLeft,
+              top: currentTop,
+              width: currentWidth,
+              height: currentHeight,
+              child: IgnorePointer(
+                // Como Mornye: las filas aceptan toques desde el
+                // 38% de la apertura; al cerrar, ya no.
+                ignoring: closing || animation.value < 0.38,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(radius),
+                  child: OverflowBox(
+                    alignment: Alignment.topLeft,
+                    minWidth: widget.width,
+                    maxWidth: widget.width,
+                    minHeight: 0,
+                    maxHeight: widget.maxHeight,
+                    // El contenido queda quieto en su sitio final
+                    // en pantalla; el recorte lo va revelando.
+                    child: Transform.translate(
+                      offset: Offset(
+                        widget.left - currentLeft,
+                        widget.top - currentTop,
+                      ),
+                      child: content,
+                    ),
+                  ),
                 ),
               ),
             ),
           ],
         );
       },
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: _glassMorphCurve,
-          reverseCurve: Curves.easeIn,
-        );
-        // El menú crece desde el ancla: desde abajo si quedó encima.
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
-            scale: _menuScaleTween.animate(curved),
-            alignment: above ? Alignment.bottomCenter : Alignment.topCenter,
-            child: child,
-          ),
-        );
-      },
-    ),
-  );
+    );
+  }
 }

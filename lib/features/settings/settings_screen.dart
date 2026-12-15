@@ -11,6 +11,7 @@ import '../../core/addons/lossless_addon.dart';
 import '../../core/addons/lossless_addons_provider.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/theme/mornye_motion.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../player/audio_output_sheet.dart';
@@ -188,7 +189,7 @@ void _openSettingsPage(BuildContext context, Widget page) {
   HapticFeedback.selectionClick();
   unawaited(
     Navigator.of(context).push<void>(
-      PageRouteBuilder<void>(
+      SteadyPageRoute<void>(
         transitionDuration: const Duration(milliseconds: 300),
         reverseTransitionDuration: const Duration(milliseconds: 250),
         pageBuilder: (context, animation, secondaryAnimation) => page,

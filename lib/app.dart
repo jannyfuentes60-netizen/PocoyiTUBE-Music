@@ -183,7 +183,7 @@ class PocoyiTubeApp extends ConsumerWidget {
             // en 300 ms (playerClose).
             final curved = CurvedAnimation(
               parent: animation,
-              curve: SpringCurve.of(MornyeSprings.slow.description),
+              curve: MornyeMotion.slowCurve,
               reverseCurve: Curves.easeIn,
             );
             return SlideTransition(

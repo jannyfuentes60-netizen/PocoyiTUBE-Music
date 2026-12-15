@@ -1,5 +1,8 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart' show Ticker, TickerCallback;
+import 'package:flutter/widgets.dart'
+    show AnimationController, PageRouteBuilder, TickerProvider, WidgetsBinding;
 
 import 'mornye_tokens.dart';
 
@@ -59,10 +62,104 @@ abstract final class MornyeMotion {
   /// standard spring 350 ms / 0. Mueve el cambio de página del
   /// reproductor (portada ↔ letra ↔ cola), el morph del header y el
   /// fondo. La duración es el tiempo de asentamiento del spring.
-  static ({Duration duration, Curve curve}) get panelMotion {
-    final curve = SpringCurve.of(MornyeSprings.standard.description);
-    return (duration: curve.duration, curve: curve);
+  static ({Duration duration, Curve curve}) get panelMotion =>
+      (duration: standardCurve.duration, curve: standardCurve);
+
+  /// Curvas spring construidas UNA sola vez (1.0.6+58, fluidez):
+  /// `SpringCurve.of` corre la simulación de asentamiento paso a
+  /// paso (miles de iteraciones); crearla en cada apertura de hoja
+  /// o en cada tick de una transición (reproductor, secciones de
+  /// Inicio) robaba frames justo al animar. Mornye cachea sus
+  /// specs igual (`app_motion.dart`: specs `static final`).
+  static final SpringCurve fastCurve = SpringCurve.of(
+    MornyeSprings.fast.description,
+  );
+  static final SpringCurve standardCurve = SpringCurve.of(
+    MornyeSprings.standard.description,
+  );
+  static final SpringCurve slowCurve = SpringCurve.of(
+    MornyeSprings.slow.description,
+  );
+  static final SpringCurve glassMorphCurve = SpringCurve.of(
+    MornyeSprings.glassMorph.description,
+  );
+}
+
+/// Ticks que no cuentan el tiempo de los primeros frames pesados
+/// de una transición (concepto de Mornye `SteadyStartTicks`,
+/// `app_motion.dart`, código propio): el primer frame de una ruta
+/// nueva es el más caro (build + layout + primer raster del
+/// vidrio); sin esto el siguiente frame ya muestra la animación
+/// avanzada y se pierde el arranque. Un frame tardío entre los
+/// primeros cuenta como un solo frame: la transición arranca
+/// tarde pero se reproduce entera, a la tasa del panel
+/// (90/120/144 Hz, sin tope).
+class SteadyStartTicks implements TickerProvider {
+  const SteadyStartTicks(this.vsync);
+
+  final TickerProvider vsync;
+
+  /// Solo estos primeros frames pueden venir tarde; si siguen
+  /// lentos después, ese es el ritmo del equipo.
+  static const int _firstFrames = 3;
+
+  /// Un frame es tardío si trae más de estos frames de golpe.
+  static const double _lateFactor = 2.5;
+
+  static Duration get _frameDuration {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    final rate = views.isEmpty ? 0.0 : views.first.display.refreshRate;
+    return Duration(microseconds: (1e6 / (rate > 0 ? rate : 60)).round());
   }
+
+  @override
+  Ticker createTicker(TickerCallback onTick) {
+    var last = Duration.zero;
+    var leftOut = Duration.zero;
+    var frames = 0;
+    return vsync.createTicker((elapsed) {
+      if (elapsed < last) {
+        // La animación volvió a empezar: cuenta desde cero.
+        last = Duration.zero;
+        leftOut = Duration.zero;
+        frames = 0;
+      }
+      final step = elapsed - last;
+      last = elapsed;
+      if (step > Duration.zero) frames++;
+      final frame = _frameDuration;
+      if (frames <= _firstFrames && step > frame * _lateFactor) {
+        leftOut += step - frame;
+      }
+      onTick(elapsed - leftOut);
+    });
+  }
+}
+
+/// Ruta de página cuyo controlador corre sobre [SteadyStartTicks]:
+/// menús y subpáginas no pierden el arranque de su animación en
+/// el frame pesado de construirlas.
+class SteadyPageRoute<T> extends PageRouteBuilder<T> {
+  SteadyPageRoute({
+    required super.pageBuilder,
+    super.transitionsBuilder,
+    super.transitionDuration,
+    super.reverseTransitionDuration,
+    super.opaque,
+    super.barrierDismissible,
+    super.barrierColor,
+    super.barrierLabel,
+    super.maintainState,
+    super.fullscreenDialog,
+  });
+
+  @override
+  AnimationController createAnimationController() => AnimationController(
+    duration: transitionDuration,
+    reverseDuration: reverseTransitionDuration,
+    debugLabel: debugLabel,
+    vsync: SteadyStartTicks(navigator!),
+  );
 }
 
 /// Una [Curve] que sigue un spring liberado desde el reposo en 0 hacia 1.

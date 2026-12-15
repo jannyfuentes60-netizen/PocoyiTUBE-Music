@@ -107,6 +107,14 @@ class MainActivity : FlutterFragmentActivity() {
         requestMaxRefreshRate()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 1.0.6+58: el modo preferido se reaplica al volver (el
+        // sistema lo puede soltar al pasar a segundo plano o al
+        // cambiar de pantalla): la app siempre a la tasa máxima.
+        requestMaxRefreshRate()
+    }
+
     /**
      * 5.7 fluidez: pedir la frecuencia máxima del panel (90 Hz en el
      * A07, 120/144 donde haya). Sin esto Android puede dejar la app
@@ -122,9 +130,31 @@ class MainActivity : FlutterFragmentActivity() {
                 @Suppress("DEPRECATION")
                 windowManager.defaultDisplay.supportedModes
             }
-            val maxRate = modes?.maxOfOrNull { it.refreshRate } ?: return
+            if (modes.isNullOrEmpty()) return
+            // 1.0.6+58: pedir el MODO completo, no solo los Hz.
+            // `preferredRefreshRate` solo es una pista y en varios
+            // equipos (Samsung incluido) la ventana se queda en
+            // 60 Hz; `preferredDisplayModeId` sí cambia el modo.
+            // Se elige la tasa máxima A LA MISMA resolución actual
+            // para no bajar la resolución por ganar Hz.
+            val current = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display?.mode
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay.mode
+            }
+            val best = modes
+                .filter {
+                    current == null ||
+                        (it.physicalWidth == current.physicalWidth &&
+                            it.physicalHeight == current.physicalHeight)
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: modes.maxByOrNull { it.refreshRate }
+                ?: return
             val attrs = window.attributes
-            attrs.preferredRefreshRate = maxRate
+            attrs.preferredDisplayModeId = best.modeId
+            attrs.preferredRefreshRate = best.refreshRate
             window.attributes = attrs
         } catch (_: Exception) {
             // Si el equipo no deja, vsync manda como siempre.
