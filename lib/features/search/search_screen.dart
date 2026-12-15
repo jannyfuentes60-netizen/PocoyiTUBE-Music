@@ -17,7 +17,6 @@ import '../../widgets/mornye_chrome.dart';
 import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
-import '../downloads/deezer_client.dart';
 import '../downloads/download_sheet.dart';
 
 /// Buscar de Mornye (verificado contra mornyeapp/Mornye, clon fresco
@@ -62,11 +61,8 @@ import '../downloads/download_sheet.dart';
 /// La búsqueda es por envío (Enter), no en vivo con cada tecla: el host
 /// resuelve contra YT Music y no se quiere martillarlo por carácter.
 ///
-/// Fuente (fase 4.0): YouTube Music (host, con pre-buffer de las
-/// primeras 3 visibles) o Deezer (API pública sin cuenta, solo
-/// búsqueda: el audio completo no está en su API pública). Un resultado
-/// de Deezer NO se reproduce: al picarlo se abre la hoja de descarga
-/// (el audio se baja de YouTube vía yt-dlp).
+/// Fuente: solo YouTube Music (host, con pre-buffer de las primeras
+/// 3 visibles), sin selector de fuente (1.0.6+62).
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
@@ -82,10 +78,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   bool _searched = false;
   String? _error;
   String _filter = 'all';
-
-  /// Fuente de búsqueda: 'youtube' (host, YT Music) o 'deezer'
-  /// (API pública sin cuenta, solo búsqueda).
-  String _source = 'youtube';
 
   /// Sugerencias en vivo de YouTube Music mientras escribe.
   List<String> _suggestions = const <String>[];
@@ -111,7 +103,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     if (!mounted) return;
     final query = _controller.text.trim();
     _suggestTimer?.cancel();
-    if (query.isEmpty || _source != 'youtube') {
+    if (query.isEmpty) {
       setState(() {
         _suggestions = const <String>[];
         _showSuggestions = false;
@@ -161,15 +153,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     });
     try {
       final host = ref.read(hostChannelProvider);
-      // Deezer: búsqueda pública sin cuenta (los resultados traen id
-      // `deezer:` y NO se reproducen: el tap abre la descarga). El
-      // pre-buffer es solo para YouTube.
-      final results = _source == 'deezer'
-          ? CategorizedSearchResults(
-              songs: await DeezerClient(strings: context.s)
-                  .search(query, limit: 40),
-            )
-          : await host.searchYtmusicCategorized(query, limit: 40);
+      final results = await host.searchYtmusicCategorized(query, limit: 40);
       if (!mounted) return;
       setState(() {
         _results = results;
@@ -179,14 +163,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       // visibles del resultado, para que el tap suene al instante en
       // vez de esperar los ~5-7 s del primer byte. Fire-and-forget;
       // una búsqueda nueva cancela el pre-buffer anterior en el host.
-      if (_source == 'youtube') {
-        final firstSongs = _songs
-            .where((item) => !item.isLocal && item.id.isNotEmpty)
-            .take(3)
-            .toList();
-        if (firstSongs.isNotEmpty) {
-          unawaited(host.prebufferVisible(firstSongs));
-        }
+      final firstSongs = _songs
+          .where((item) => !item.isLocal && item.id.isNotEmpty)
+          .take(3)
+          .toList();
+      if (firstSongs.isNotEmpty) {
+        unawaited(host.prebufferVisible(firstSongs));
       }
     } catch (e) {
       if (!mounted) return;
@@ -364,9 +346,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             onSubmitted: (_) => _submit(),
                             onTapOutside: (_) => _focusNode.unfocus(),
                             decoration: InputDecoration(
-                              hintText: _source == 'deezer'
-                                  ? context.s.searchSongsArtists
-                                  : context.s.searchSongsArtistsLists,
+                              hintText: context.s.searchSongsArtistsLists,
                               hintStyle: TextStyle(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
@@ -440,34 +420,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
             ),
-            // Fuente de búsqueda (fase 4.0): YouTube Music o Deezer
-            // (búsqueda pública sin cuenta; el audio se baja de YouTube).
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-                child: Row(
-                  children: <Widget>[
-                    MornyeFilterChip(
-                      label: 'YouTube Music',
-                      selected: _source == 'youtube',
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _source = 'youtube');
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    MornyeFilterChip(
-                      label: 'Deezer',
-                      selected: _source == 'deezer',
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _source = 'deezer');
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
             if (_showSuggestions && query.isNotEmpty)
               SliverToBoxAdapter(
                 child: _SuggestionsCard(
@@ -489,12 +441,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   hasScrollBody: false,
                   child: _SearchEmptyState(
                     icon: CupertinoIcons.search,
-                    title: context.s.searchIn(
-                      _source == 'deezer' ? 'Deezer' : 'YouTube Music',
-                    ),
-                    message: _source == 'deezer'
-                        ? context.s.searchExternalHint
-                        : context.s.searchEmptyHint,
+                    title: context.s.searchIn('YouTube Music'),
+                    message: context.s.searchEmptyHint,
                   ),
                 )
               else ...<Widget>[
@@ -532,17 +480,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ),
                   ),
                 ),
-                SliverList(
-                  delegate: SliverChildBuilderDelegate((context, index) {
-                    final recent = recents[index];
-                    return _RecentSearchRow(
-                      query: recent,
-                      onTap: () => _runQuery(recent),
-                      onDelete: () => ref
-                          .read(recentSearchesProvider.notifier)
-                          .remove(recent),
-                    );
-                  }, childCount: recents.length),
+                SliverToBoxAdapter(
+                  child: _RecentsCard(
+                    recents: recents,
+                    glassEnabled: glassEnabled,
+                    onPick: _runQuery,
+                    onDelete: (recent) => ref
+                        .read(recentSearchesProvider.notifier)
+                        .remove(recent),
+                  ),
                 ),
               ]
             else if (_searching && _results.isEmpty)
@@ -678,47 +624,93 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 }
 
-/// Una consulta de Recientes: icono de búsqueda, la consulta y una ×
-/// para borrarla. Tocar la fila vuelve a buscar esa consulta.
-class _RecentSearchRow extends StatelessWidget {
-  const _RecentSearchRow({
-    required this.query,
-    required this.onTap,
+/// Recientes con el mismo diseño que las sugerencias (1.0.6+62):
+/// tarjeta de vidrio Mornye, filas agrupadas con lupa en círculo,
+/// divisores y × para borrar cada consulta. Tocar vuelve a buscar.
+class _RecentsCard extends StatelessWidget {
+  const _RecentsCard({
+    required this.recents,
+    required this.glassEnabled,
+    required this.onPick,
     required this.onDelete,
   });
 
-  final String query;
-  final VoidCallback onTap;
-  final VoidCallback onDelete;
+  final List<String> recents;
+  final bool glassEnabled;
+  final ValueChanged<String> onPick;
+  final ValueChanged<String> onDelete;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
-      leading: Icon(
-        CupertinoIcons.search,
-        size: 18,
-        color: theme.colorScheme.onSurfaceVariant,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      child: MornyeGlass.navigation(
+        radius: 26,
+        blurEnabled: glassEnabled,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (var i = 0; i < recents.length; i++) ...<Widget>[
+              if (i > 0)
+                Divider(
+                  height: 0.5,
+                  indent: 64,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                ),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onPick(recents[i]);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                    child: Row(
+                      children: <Widget>[
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: 0.14,
+                            ),
+                          ),
+                          child: Icon(
+                            CupertinoIcons.search,
+                            size: 17,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            recents[i],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 17),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(CupertinoIcons.xmark, size: 16),
+                          color: theme.colorScheme.onSurfaceVariant,
+                          tooltip: context.s.removeRecent,
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            onDelete(recents[i]);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
-      title: Text(
-        query,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 16),
-      ),
-      trailing: IconButton(
-        icon: const Icon(CupertinoIcons.xmark, size: 16),
-        tooltip: context.s.removeRecent,
-        onPressed: () {
-          HapticFeedback.selectionClick();
-          onDelete();
-        },
-      ),
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
     );
   }
 }
