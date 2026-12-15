@@ -20,10 +20,12 @@ import 'mornye_chrome.dart';
 /// (hojas con `SizedBox` de altura fija + `Expanded` dentro, como
 /// Ajustes o A continuación) siga funcionando igual que antes: la
 /// hoja recibe como máximo la altura de la pantalla. `useSafeArea:
-/// false` conserva el `SafeArea` interno. El tirador NO va aquí: cada
-/// llamador trae su propio `MornyeSheetHandle` (salvo
-/// `showUpNextSheet`, que aún no tiene — pendiente fuera de este
-/// frente).
+/// false` conserva el `SafeArea` interno. La barra de minimizar va
+/// AQUÍ, pegada arriba del menú flotante y fuera del contenido: no
+/// se desliza junto con la lista, y arrastrarla hacia abajo quita
+/// el menú (el arrastre de la hoja sigue el dedo desde esa zona,
+/// que no es desplazable). Los llamadores ya no traen su propio
+/// tirador, salvo la hoja a pantalla completa de Ajustes.
 ///
 /// Fase 3.8 — `fullScreen: true` (Ajustes, como Mornye): hoja a
 /// pantalla completa, sin márgenes laterales, pegada a los bordes;
@@ -105,8 +107,21 @@ Future<T?> showMornyeSheet<T>(
               child: SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-                  child: child,
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                  // Barra de minimizar fija arriba del menú: fuera
+                  // del contenido desplazable, no se va con la
+                  // lista. Zona de arrastre ancha y alta para que
+                  // deslizarla hacia abajo quite el menú.
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: MornyeSheetHandle(),
+                      ),
+                      Flexible(fit: FlexFit.loose, child: child),
+                    ],
+                  ),
                 ),
               ),
             ),

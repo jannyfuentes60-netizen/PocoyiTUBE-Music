@@ -205,24 +205,27 @@ class _LibrarySongPageState extends ConsumerState<LibrarySongPage> {
                 child: Column(
                   children: <Widget>[
                     RepaintBoundary(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(
-                            PocoyiDesign.detailCoverRadius,
-                          ),
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.38),
-                              blurRadius: 28,
-                              offset: const Offset(0, 14),
+                      // Sombra dentro del Hero (ver album_page): fuera
+                      // se veía el cuadro ya puesto mientras la
+                      // portada volaba, doble.
+                      child: CoverHero(
+                        tag: widget.args.heroTag,
+                        radius: PocoyiDesign.detailCoverRadius,
+                        otherRadius: widget.args.heroFromRadius ?? 12,
+                        imageUrl: item.thumbnailUrl,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(
+                              PocoyiDesign.detailCoverRadius,
                             ),
-                          ],
-                        ),
-                        child: CoverHero(
-                          tag: widget.args.heroTag,
-                          radius: PocoyiDesign.detailCoverRadius,
-                          otherRadius: widget.args.heroFromRadius ?? 12,
-                          imageUrl: item.thumbnailUrl,
+                            boxShadow: <BoxShadow>[
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.38),
+                                blurRadius: 28,
+                                offset: const Offset(0, 14),
+                              ),
+                            ],
+                          ),
                           child: CoverImage(
                             url: item.thumbnailUrl,
                             width: coverSize,

@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../widgets/mornye_chrome.dart';
 import '../../core/l10n/app_strings.dart';
-import '../../widgets/mornye_sheet.dart';
 import 'update_controller.dart';
 
 /// UI de actualización dentro de la app: hoja opcional + pantalla forzada.
@@ -90,8 +89,6 @@ class UpdateAvailableSheet extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const MornyeSheetHandle(),
-        const SizedBox(height: 12),
         Row(
           children: <Widget>[
             Icon(
@@ -205,8 +202,6 @@ class WhatsNewSheet extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const MornyeSheetHandle(),
-        const SizedBox(height: 12),
         Row(
           children: <Widget>[
             Icon(

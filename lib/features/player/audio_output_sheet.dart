@@ -106,8 +106,6 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            const MornyeSheetHandle(),
-            const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
               child: Text(

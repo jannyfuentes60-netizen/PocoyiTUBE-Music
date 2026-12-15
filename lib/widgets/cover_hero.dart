@@ -26,8 +26,12 @@ String coverHeroTag(String origin, MediaItem item) =>
 /// - `flightShuttleBuilder` pinta la misma imagen con el radio
 ///   interpolado entre el del origen y el del destino, para que el
 ///   recorte no salte al aterrizar.
-/// - `placeholderBuilder` deja la portada del origen en su sitio
-///   mientras vuela la copia: el hueco no parpadea.
+/// - `placeholderBuilder` deja el hueco INVISIBLE en ambos
+///   extremos mientras vuela la copia: solo se ve la portada en
+///   vuelo acomodándose donde va, y la de destino aparece al
+///   terminar la animación. Antes dejaba la portada puesta en su
+///   sitio y se veía doble (la del menú + la que volaba + la ya
+///   acomodada en el destino).
 /// - Con "reducir animaciones" no hay Hero en ningún extremo: la
 ///   navegación es directa, sin vuelo.
 class CoverHero extends StatelessWidget {
@@ -89,7 +93,8 @@ class CoverHero extends StatelessWidget {
               },
             );
           },
-      placeholderBuilder: (context, heroSize, child) => child,
+      placeholderBuilder: (context, heroSize, child) =>
+          SizedBox(width: heroSize.width, height: heroSize.height),
       child: child,
     );
   }

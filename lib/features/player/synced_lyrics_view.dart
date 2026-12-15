@@ -234,8 +234,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         ? 16.0
         : (elapsed - _lastTick!).inMicroseconds / 1000.0;
     _lastTick = elapsed;
-    final hostElapsed =
-        DateTime.now().difference(_anchorTime).inMilliseconds;
+    final hostElapsed = DateTime.now().difference(_anchorTime).inMilliseconds;
     final target = _anchorMs + hostElapsed * _anchorSpeed;
     // Acercamiento exponencial (~90 ms): continuo a vsync, sin el
     // micro-salto de cada reancla del host y sin inventar tiempos
@@ -908,8 +907,6 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const MornyeSheetHandle(),
-          const SizedBox(height: 8),
           MornyeMenuRow(
             icon: Icons.copy,
             label: strings.copyLyrics,

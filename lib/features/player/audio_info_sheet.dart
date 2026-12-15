@@ -194,8 +194,6 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              const MornyeSheetHandle(),
-              const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,

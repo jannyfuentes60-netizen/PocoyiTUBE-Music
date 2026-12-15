@@ -220,126 +220,134 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
         : null;
     return SafeArea(
       top: false,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            const MornyeSheetHandle(),
-            const SizedBox(height: 8),
-            _TrackInfoHeader(
-              countLabel: _countLabel,
-              title: widget.title,
-              artistName: first.channel,
-              coverUrl: first.thumbnailUrl,
-              videoId: first.id,
-              explicit: widget.tracks.length == 1
-                  ? first.explicit
-                  : widget.collectionExplicit,
-            ),
-            Divider(
-              height: 1,
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-            ),
-            _SectionTitle(context.s.format),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  _ServiceChip(
-                    label: 'MP3',
-                    isSelected: _mode == _Mode.audio && _audioFormat == 'MP3',
-                    onTap: busy
-                        ? null
-                        : () => setState(() {
-                            _mode = _Mode.audio;
-                            _audioFormat = 'MP3';
-                          }),
-                  ),
-                  _ServiceChip(
-                    label: 'M4A-AAC',
-                    isSelected: _mode == _Mode.audio && _audioFormat == 'M4A',
-                    onTap: busy
-                        ? null
-                        : () => setState(() {
-                            _mode = _Mode.audio;
-                            _audioFormat = 'M4A';
-                          }),
-                  ),
-                  _ServiceChip(
-                    label: 'Opus',
-                    isSelected: _mode == _Mode.audio && _audioFormat == 'OPUS',
-                    onTap: busy
-                        ? null
-                        : () => setState(() {
-                            _mode = _Mode.audio;
-                            _audioFormat = 'OPUS';
-                          }),
-                  ),
-                  _ServiceChip(
-                    label: 'FLAC',
-                    isSelected: _mode == _Mode.audio && _audioFormat == 'FLAC',
-                    onTap: busy
-                        ? null
-                        : () => setState(() {
-                            _mode = _Mode.audio;
-                            _audioFormat = 'FLAC';
-                          }),
-                  ),
-                  _ServiceChip(
-                    label: 'MP4',
-                    isSelected: _mode == _Mode.video,
-                    onTap: busy
-                        ? null
-                        : () => setState(() => _mode = _Mode.video),
-                  ),
-                ],
+      // No tan alto: tope del 78% de la pantalla y contenido
+      // compacto; si no cabe, se desliza la lista (la barra de
+      // minimizar queda fija arriba, la pone showMornyeSheet).
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _TrackInfoHeader(
+                countLabel: _countLabel,
+                title: widget.title,
+                artistName: first.channel,
+                coverUrl: first.thumbnailUrl,
+                videoId: first.id,
+                explicit: widget.tracks.length == 1
+                    ? first.explicit
+                    : widget.collectionExplicit,
               ),
-            ),
-            _SectionTitle(context.s.quality),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: RepaintBoundary(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (_mode == _Mode.audio && _audioFormat == 'FLAC')
-                      ..._flacRows(theme, busy)
-                    else if (_mode == _Mode.audio)
-                      ..._lossyRows(theme, busy)
-                    else
-                      ..._videoRows(theme, busy),
-                  ],
-                ),
+              Divider(
+                height: 1,
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
               ),
-            ),
-            if (_resolving)
+              _SectionTitle(context.s.format),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-                child: Row(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: <Widget>[
-                    const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                    _ServiceChip(
+                      label: 'MP3',
+                      isSelected: _mode == _Mode.audio && _audioFormat == 'MP3',
+                      onTap: busy
+                          ? null
+                          : () => setState(() {
+                              _mode = _Mode.audio;
+                              _audioFormat = 'MP3';
+                            }),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(context.s.findingSong)),
+                    _ServiceChip(
+                      label: 'M4A-AAC',
+                      isSelected: _mode == _Mode.audio && _audioFormat == 'M4A',
+                      onTap: busy
+                          ? null
+                          : () => setState(() {
+                              _mode = _Mode.audio;
+                              _audioFormat = 'M4A';
+                            }),
+                    ),
+                    _ServiceChip(
+                      label: 'Opus',
+                      isSelected:
+                          _mode == _Mode.audio && _audioFormat == 'OPUS',
+                      onTap: busy
+                          ? null
+                          : () => setState(() {
+                              _mode = _Mode.audio;
+                              _audioFormat = 'OPUS';
+                            }),
+                    ),
+                    _ServiceChip(
+                      label: 'FLAC',
+                      isSelected:
+                          _mode == _Mode.audio && _audioFormat == 'FLAC',
+                      onTap: busy
+                          ? null
+                          : () => setState(() {
+                              _mode = _Mode.audio;
+                              _audioFormat = 'FLAC';
+                            }),
+                    ),
+                    _ServiceChip(
+                      label: 'MP4',
+                      isSelected: _mode == _Mode.video,
+                      onTap: busy
+                          ? null
+                          : () => setState(() => _mode = _Mode.video),
+                    ),
                   ],
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-              child: Text(
-                context.s.downloadDestinationNote(folderName),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              _SectionTitle(context.s.quality),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: RepaintBoundary(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (_mode == _Mode.audio && _audioFormat == 'FLAC')
+                        ..._flacRows(theme, busy)
+                      else if (_mode == _Mode.audio)
+                        ..._lossyRows(theme, busy)
+                      else
+                        ..._videoRows(theme, busy),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+              if (_resolving)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                  child: Row(
+                    children: <Widget>[
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(context.s.findingSong)),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
+                child: Text(
+                  context.s.downloadDestinationNote(folderName),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -447,7 +455,7 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
       child: Text(
         label,
         style: Theme.of(context).textTheme.titleMedium
@@ -482,7 +490,7 @@ class _TrackInfoHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
       child: Row(
         children: <Widget>[
           RepaintBoundary(
@@ -490,8 +498,8 @@ class _TrackInfoHeader extends StatelessWidget {
             child: CoverImage(
               url: coverUrl,
               videoId: videoId,
-              width: 56,
-              height: 56,
+              width: 48,
+              height: 48,
               borderRadius: BorderRadius.circular(8),
             ),
           ),
@@ -565,7 +573,7 @@ class _ServiceChip extends StatelessWidget {
                 },
           borderRadius: BorderRadius.circular(24),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
               color: isSelected
                   ? theme.colorScheme.primary.withValues(alpha: 0.14)
@@ -634,7 +642,7 @@ class _QualityOption extends StatelessWidget {
                 }
               : null,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(
               children: <Widget>[
                 SizedBox(

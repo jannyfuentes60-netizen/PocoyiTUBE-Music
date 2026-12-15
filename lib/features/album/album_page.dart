@@ -90,10 +90,12 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
         : tracks;
     ref
         .read(hostChannelProvider)
-        .playStream(queue.first,
-            isVideo: queue.first.isVideo,
-            queue: queue,
-            orderedCollection: true);
+        .playStream(
+          queue.first,
+          isVideo: queue.first.isVideo,
+          queue: queue,
+          orderedCollection: true,
+        );
   }
 
   void _downloadAll(MediaItem item, List<MediaItem> tracks) {
@@ -201,22 +203,25 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                 child: Column(
                   children: <Widget>[
                     RepaintBoundary(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.38),
-                              blurRadius: 28,
-                              offset: const Offset(0, 14),
-                            ),
-                          ],
-                        ),
-                        child: CoverHero(
-                          tag: widget.args.heroTag,
-                          radius: PocoyiDesign.detailCoverRadius,
-                          otherRadius: widget.args.heroFromRadius ?? 10,
-                          imageUrl: coverUrl,
+                      // La sombra va DENTRO del Hero: fuera, el cuadro
+                      // de sombra ya estaba pintado donde aterriza la
+                      // portada mientras volaba y se veía doble.
+                      child: CoverHero(
+                        tag: widget.args.heroTag,
+                        radius: PocoyiDesign.detailCoverRadius,
+                        otherRadius: widget.args.heroFromRadius ?? 10,
+                        imageUrl: coverUrl,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: <BoxShadow>[
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.38),
+                                blurRadius: 28,
+                                offset: const Offset(0, 14),
+                              ),
+                            ],
+                          ),
                           child: CoverImage(
                             url: coverUrl,
                             width: 238,

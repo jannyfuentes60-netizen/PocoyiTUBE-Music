@@ -1848,8 +1848,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const MornyeSheetHandle(),
-          const SizedBox(height: 8),
           for (final speed in speeds)
             MornyeMenuRow(
               icon: CupertinoIcons.gauge,
@@ -1873,8 +1871,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const MornyeSheetHandle(),
-          const SizedBox(height: 8),
           for (final minutes in options)
             MornyeMenuRow(
               icon: CupertinoIcons.moon_zzz,

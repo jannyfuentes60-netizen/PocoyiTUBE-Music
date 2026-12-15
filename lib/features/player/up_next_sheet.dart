@@ -342,8 +342,6 @@ Future<void> showUpNextSheet(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        const MornyeSheetHandle(),
-        const SizedBox(height: 8),
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           // El arrastre hacia abajo en la hoja minimiza el reproductor
