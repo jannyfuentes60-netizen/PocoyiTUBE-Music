@@ -2117,7 +2117,7 @@ class PlayerManager(private val context: Context) {
                 waited += 50L
             }
             val effectiveFadeMs = maxOf(1_500L, fadeMs - waited)
-            if (custom?.preset == "alternado") {
+            if (custom != null && custom.preset == "alternado") {
                 runAlternado(
                     incoming, next, nextIndex, cueMs,
                     effectiveFadeMs, custom
@@ -2231,7 +2231,7 @@ class PlayerManager(private val context: Context) {
             incoming.seekTo(nextIndex, cueMs)
             incoming.volume = 0f
         }
-        repeat(cycles) {
+        for (cycle in 0 until cycles) {
             // Frase de la saliente a volumen completo.
             ramp(1f, 0f, 120L)
             hold(phraseMs - 120L)
