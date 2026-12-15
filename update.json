@@ -1,17 +1,17 @@
 {
-    "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.5/pocoyitube.apk",
+    "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.6/pocoyitube.apk",
     "apkUrls": {
-        "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.5/pocoyitube-arm64-v8a.apk",
-        "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.5/pocoyitube-armeabi-v7a.apk",
-        "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.5/pocoyitube.apk",
-        "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.5/pocoyitube-x86_64.apk"
+        "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.6/pocoyitube-arm64-v8a.apk",
+        "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.6/pocoyitube-armeabi-v7a.apk",
+        "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.6/pocoyitube.apk",
+        "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.6/pocoyitube-x86_64.apk"
     },
     "channel": "official",
     "minVersionCode": 1,
-    "notes": "PocoyiTUBE Music 1.0.5: inicia sesión con YouTube dentro de la app en Ajustes > Conexiones, con tus recomendaciones y tu foto de perfil. Portada a pantalla completa con colores que continúan en blur, portada animada de Apple Music cuando el álbum la tiene, selecciones rápidas 3 en 3 y reproductor en paisaje con letra y A continuación.",
-    "version": "1.0.5",
-    "versionCode": 41,
-    "versionName": "1.0.5",
+    "notes": "PocoyiTUBE Music 1.0.6: PocoyiTUBE Lossless integrado con FLAC real cuando existe, AutoMix profesional que mezcla como DJ sin retroceso, creador de transiciones tipo Spotify Mix con preset Alternado, playlists de tu cuenta de YouTube en Biblioteca, personita con liquid glass pegada arriba, Ajustes y Buscar súper iOS 27 con sugerencias en vivo, letras sin paréntesis con voces traseras solo en su parte, arranque con vidrio desde el primer frame y menús flotantes con más vidrio.",
+    "version": "1.0.6",
+    "versionCode": 63,
+    "versionName": "1.0.6",
     "windowsUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/windows-prueba/pocoyitube-windows-setup.exe",
     "windowsVersionCode": 34,
     "windowsVersionName": "1.0.2"
