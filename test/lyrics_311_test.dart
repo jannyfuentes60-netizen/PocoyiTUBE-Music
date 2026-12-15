@@ -8,6 +8,7 @@ import 'package:pocoyitube_music/features/player/lyrics_display.dart';
 // una copia. Las líneas de ejemplo son inventadas para la prueba;
 // los tiempos son del proveedor tal cual, sin síntesis ni offsets.
 void main() {
+  _bgParenTests();
   LyricLine line(
     String text,
     int startMs,
@@ -187,5 +188,28 @@ void main() {
       ], 0);
       expect(built.rows.where((r) => r.isGap), isEmpty);
     });
+  });
+}
+
+void _bgParenTests() {
+  test('paréntesis sin marcas y con su tiempo para el barrido', () {
+    const line = LyricLine(
+      text: 'Que lo voy (Tra, tra)',
+      startMs: 0,
+      endMs: 2000,
+      words: <LyricWord>[
+        LyricWord(text: 'Que', startMs: 0, endMs: 300),
+        LyricWord(text: 'lo', startMs: 300, endMs: 600),
+        LyricWord(text: 'voy', startMs: 600, endMs: 1000),
+        LyricWord(text: '(Tra,', startMs: 1000, endMs: 1400),
+        LyricWord(text: 'tra)', startMs: 1400, endMs: 1800),
+      ],
+    );
+    final split = splitLyricParens(line);
+    expect(split.text, 'Que lo voy');
+    expect(split.background, 'Tra, tra');
+    expect(split.backgroundWords.map((w) => w.text), <String>['Tra,', 'tra']);
+    expect(split.backgroundWords.first.startMs, 1000);
+    expect(stripParenMarks('(Tra, tra)'), 'Tra, tra');
   });
 }

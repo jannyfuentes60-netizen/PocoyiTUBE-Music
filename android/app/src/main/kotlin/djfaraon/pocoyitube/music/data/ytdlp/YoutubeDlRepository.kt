@@ -2787,7 +2787,11 @@ class YoutubeDlRepository(
         val endMs: Long? = null,
         val words: List<LyricWord> = emptyList(),
         val singer: String? = null,
-        val background: String? = null
+        val background: String? = null,
+        // Tiempos de las voces traseras (x-bg con spans): el
+        // subrenglón solo sale cuando el proveedor indica esa
+        // parte y lleva su propio barrido.
+        val backgroundWords: List<LyricWord> = emptyList()
     )
 
     // Resultado del fetch de letra (v1.10.3, punto 5): además de las
@@ -3230,6 +3234,7 @@ class YoutubeDlRepository(
             ?: paragraph.getAttribute("agent").takeIf { it.isNotBlank() }
         val background = collectTtmlBackground(paragraph)
             .takeIf { it.isNotBlank() }
+        val backgroundWords = collectTtmlBackgroundWords(paragraph)
         val words = mergeTtmlWords(pieces)
         if (words.isEmpty()) {
             // TTML por línea: <p> con stamp y texto sin spans.
@@ -3237,7 +3242,7 @@ class YoutubeDlRepository(
             val begin = ttmlTime(paragraph.getAttribute("begin")) ?: return null
             if (text.isEmpty()) return null
             val end = ttmlTime(paragraph.getAttribute("end"))?.takeIf { it > begin }
-            return LyricLine(text, begin, endMs = end, singer = agent, background = background)
+            return LyricLine(text, begin, endMs = end, singer = agent, background = background, backgroundWords = backgroundWords)
         }
         val begin = ttmlTime(paragraph.getAttribute("begin")) ?: words.first().startMs
         return LyricLine(
@@ -3246,7 +3251,8 @@ class YoutubeDlRepository(
             endMs = ttmlTime(paragraph.getAttribute("end")),
             words = words,
             singer = agent,
-            background = background
+            background = background,
+            backgroundWords = backgroundWords
         )
     }
 
@@ -3270,6 +3276,49 @@ class YoutubeDlRepository(
         }
         walk(node)
         return parts.joinToString(" ")
+    }
+
+    /// Palabras con tiempo de las voces traseras (x-bg): las
+    /// piezas cronometradas dentro de cada elemento x-bg, con el
+    /// mismo merge de sílabas que la voz principal.
+    private fun collectTtmlBackgroundWords(node: Node): List<LyricWord> {
+        val pieces = mutableListOf<TtmlPiece>()
+        fun walk(current: Node) {
+            val children = current.childNodes
+            for (i in 0 until children.length) {
+                val child = children.item(i) ?: continue
+                if (child is Element && ttmlRole(child) == "x-bg") {
+                    collectTtmlPieces(child, pieces)
+                } else {
+                    walk(child)
+                }
+            }
+        }
+        walk(node)
+        return mergeTtmlWords(pieces)
+    }
+
+    private fun collectTtmlPieces(node: Node, out: MutableList<TtmlPiece>) {
+        val children = node.childNodes
+        for (i in 0 until children.length) {
+            when (val child = children.item(i)) {
+                is Element -> {
+                    val role = ttmlRole(child)
+                    if (role in setOf("x-translation", "x-roman")) continue
+                    val begin = ttmlTime(child.getAttribute("begin"))
+                    val end = ttmlTime(child.getAttribute("end"))
+                    if (begin != null && end != null && !hasTtmlTimedChild(child)) {
+                        out += TtmlPiece.Timed(child.textContent.orEmpty(), begin, end)
+                    } else {
+                        collectTtmlPieces(child, out)
+                    }
+                }
+                else -> if (child.nodeType == Node.TEXT_NODE) {
+                    val text = child.textContent.orEmpty()
+                    if (text.isNotEmpty()) out += TtmlPiece.Text(text)
+                }
+            }
+        }
     }
 
     private fun collectTtml(node: Node, out: MutableList<TtmlPiece>) {

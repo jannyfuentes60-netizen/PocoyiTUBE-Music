@@ -230,6 +230,20 @@ fun lyricsResultToMap(result: LyricsResult): Map<String, Any?> = mapOf(
             // null en LRC/YTM) y voces traseras (x-bg o paréntesis).
             "singer" to line.singer,
             "background" to line.background,
+            "backgroundWords" to line.backgroundWords.map { word ->
+                mapOf<String, Any?>(
+                    "text" to word.text,
+                    "startMs" to word.startMs,
+                    "endMs" to word.endMs,
+                    "syllables" to word.syllables.map { syllable ->
+                        mapOf<String, Any?>(
+                            "text" to syllable.text,
+                            "startMs" to syllable.startMs,
+                            "endMs" to syllable.endMs
+                        )
+                    }
+                )
+            },
             "words" to line.words.map { word ->
                 mapOf<String, Any?>(
                     "text" to word.text,

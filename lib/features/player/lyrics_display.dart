@@ -74,8 +74,10 @@ const musicGapThresholdMs = 3000;
 /// las filas de música en los huecos. Devuelve las filas y el mapa
 /// línea cruda → fila (-1 si la línea se descartó por vacía; una
 /// línea plegada apunta a la fila en la que se plegó).
-({List<LyricDisplayLine> rows, List<int> indexOfLine})
-buildLyricDisplayLines(List<LyricLine> lines, int durationMs) {
+({List<LyricDisplayLine> rows, List<int> indexOfLine}) buildLyricDisplayLines(
+  List<LyricLine> lines,
+  int durationMs,
+) {
   // Paso 1: partir paréntesis y plegar líneas de solo paréntesis.
   final split = <LyricLine>[];
   final rawIndexOfSplit = <int>[];
@@ -95,6 +97,10 @@ buildLyricDisplayLines(List<LyricLine> lines, int durationMs) {
         split[split.length - 1] = withLyricBackground(
           prev,
           [prevBg, background].where((s) => s.isNotEmpty).join(' '),
+          backgroundWords: <LyricWord>[
+            ...prev.backgroundWords,
+            ...parts.backgroundWords,
+          ],
         );
         splitIndexOfRaw[i] = split.length - 1;
       } else {
@@ -157,9 +163,7 @@ buildLyricDisplayLines(List<LyricLine> lines, int durationMs) {
       final end = split[i].endMs;
       final nextStart = split[i + 1].startMs;
       if (end != null && nextStart - end >= musicGapThresholdMs) {
-        rows.add(
-          LyricDisplayLine.gap(gapStartMs: end, nextStartMs: nextStart),
-        );
+        rows.add(LyricDisplayLine.gap(gapStartMs: end, nextStartMs: nextStart));
       }
     }
   }
@@ -187,8 +191,12 @@ bool lyricLinesOverlap(LyricLine a, LyricLine b) {
   return a.startMs < bEnd && b.startMs < aEnd;
 }
 
-LyricLine withLyricBackground(LyricLine line, String? background) {
-  final trimmed = background?.trim() ?? '';
+LyricLine withLyricBackground(
+  LyricLine line,
+  String? background, {
+  List<LyricWord>? backgroundWords,
+}) {
+  final trimmed = stripParenMarks(background?.trim() ?? '');
   return LyricLine(
     text: line.text,
     startMs: line.startMs,
@@ -196,8 +204,17 @@ LyricLine withLyricBackground(LyricLine line, String? background) {
     words: line.words,
     singer: line.singer,
     background: trimmed.isEmpty ? null : trimmed,
+    backgroundWords: backgroundWords ?? line.backgroundWords,
   );
 }
+
+/// Quita SOLO los paréntesis de un texto de voces traseras:
+/// "(Tra, tra)" se lee "Tra, tra".
+String stripParenMarks(String text) => text
+    .replaceAll('(', '')
+    .replaceAll(')', '')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
 
 /// Quita los segmentos entre paréntesis de un texto y colapsa los
 /// espacios que quedan.
@@ -226,7 +243,7 @@ LyricLine splitLyricParens(LyricLine line) {
     final inner = (match.group(1) ?? '').trim();
     if (inner.isNotEmpty) parenParts.add(inner);
   }
-  final providerBg = line.background?.trim() ?? '';
+  final providerBg = stripParenMarks(line.background?.trim() ?? '');
   final background = [
     if (providerBg.isNotEmpty) providerBg,
     ...parenParts,
@@ -245,16 +262,30 @@ LyricLine splitLyricParens(LyricLine line) {
     var offset = 0;
     final keptWords = <LyricWord>[];
     final keptTexts = <String>[];
+    final parenWords = <LyricWord>[];
     for (final word in line.words) {
       final start = offset;
       final end = offset + word.text.length;
       offset = end + 1;
-      final inside = parenRanges.any(
-        (r) => start >= r.start && end <= r.end,
-      );
+      final inside = parenRanges.any((r) => start >= r.start && end <= r.end);
       if (!inside) {
         keptWords.add(word);
         keptTexts.add(word.text);
+      } else {
+        // La palabra del paréntesis conserva SU tiempo del
+        // proveedor: el subrenglón sale solo en esa parte y
+        // lleva su propio barrido, sin paréntesis.
+        final clean = stripParenMarks(word.text);
+        if (clean.isNotEmpty) {
+          parenWords.add(
+            LyricWord(
+              text: clean,
+              startMs: word.startMs,
+              endMs: word.endMs,
+              syllables: word.syllables,
+            ),
+          );
+        }
       }
     }
     return LyricLine(
@@ -264,6 +295,7 @@ LyricLine splitLyricParens(LyricLine line) {
       words: keptWords,
       singer: line.singer,
       background: backgroundValue,
+      backgroundWords: <LyricWord>[...line.backgroundWords, ...parenWords],
     );
   }
   // Sin join exacto (otra fuente): el texto se limpia por string y
@@ -277,5 +309,6 @@ LyricLine splitLyricParens(LyricLine line) {
     words: line.words,
     singer: line.singer,
     background: backgroundValue,
+    backgroundWords: line.backgroundWords,
   );
 }

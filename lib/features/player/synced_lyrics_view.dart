@@ -1109,15 +1109,85 @@ class _LyricLineRow extends StatelessWidget {
         },
       );
     }
-    if (background.isEmpty) return main;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        main,
-        const SizedBox(height: 4),
-        Text(background, style: _subStyle(context), textAlign: textAlign),
-      ],
+    // Ancho completo SIEMPRE: sin esto el Text se encogía a su
+    // contenido pegado a la izquierda y una línea de la derecha
+    // se veía (y se barría) a la izquierda.
+    final fullMain = SizedBox(width: double.infinity, child: main);
+    if (background.isEmpty) return fullMain;
+    // Voces traseras: solo salen cuando el proveedor indica esa
+    // parte (tiempos de backgroundWords; sin tiempos, mientras la
+    // línea está activa), subiendo la línea al aparecer, con su
+    // propio barrido, y se quitan al terminar esa parte.
+    return ValueListenableBuilder<int>(
+      valueListenable: clock,
+      builder: (context, positionMs, _) {
+        final bgWords = line.backgroundWords;
+        final bgStart = bgWords.isNotEmpty
+            ? bgWords.map((w) => w.startMs).reduce((a, b) => a < b ? a : b)
+            : line.startMs;
+        final bgEnd = bgWords.isNotEmpty
+            ? bgWords.map((w) => w.endMs).reduce((a, b) => a > b ? a : b)
+            : (line.endMs ?? line.startMs);
+        final showBg =
+            isActive &&
+            positionMs >= bgStart - 150 &&
+            positionMs <= bgEnd + 350;
+        final bgLine = LyricLine(
+          text: bgWords.isNotEmpty
+              ? bgWords.map((w) => w.text).join(' ')
+              : background,
+          startMs: bgStart,
+          endMs: bgEnd,
+          words: bgWords,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            fullMain,
+            AnimatedSize(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: AnimatedOpacity(
+                opacity: showBg ? 1 : 0,
+                duration: const Duration(milliseconds: 220),
+                child: showBg
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: bgWords.isEmpty
+                            ? Text(
+                                background,
+                                style: _subStyle(context),
+                                textAlign: textAlign,
+                              )
+                            : CustomPaint(
+                                foregroundPainter: _WordSweepPainter(
+                                  line: bgLine,
+                                  positionMs: positionMs,
+                                  dimStyle: _subStyle(context),
+                                  brightStyle: _subStyle(context).copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: 1.0),
+                                  ),
+                                  glassFull: glassFull,
+                                  textAlign: textAlign,
+                                ),
+                                child: Text(
+                                  bgLine.text,
+                                  style: _subStyle(context),
+                                  textAlign: textAlign,
+                                ),
+                              ),
+                      )
+                    : const SizedBox(width: double.infinity, height: 0),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

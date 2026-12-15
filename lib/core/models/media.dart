@@ -673,12 +673,14 @@ class LyricLine {
     // decide por el solape (segunda voz simultánea al lado opuesto).
     this.singer,
     this.background,
+    this.backgroundWords = const <LyricWord>[],
   });
 
   factory LyricLine.fromJson(Map<String, dynamic> json) {
     final rawWords = json['words'] as List<dynamic>? ?? <dynamic>[];
     final singer = (json['singer'] as String?)?.trim();
     final background = (json['background'] as String?)?.trim();
+    final rawBgWords = json['backgroundWords'] as List<dynamic>? ?? <dynamic>[];
     return LyricLine(
       text: json['text'] as String? ?? '',
       startMs: (json['startMs'] as num?)?.toInt() ?? 0,
@@ -688,6 +690,9 @@ class LyricLine {
           .toList(),
       singer: singer != null && singer.isEmpty ? null : singer,
       background: background != null && background.isEmpty ? null : background,
+      backgroundWords: rawBgWords
+          .map((e) => LyricWord.fromJson(e as Map<String, dynamic>))
+          .toList(),
     );
   }
 
@@ -697,6 +702,10 @@ class LyricLine {
   final List<LyricWord> words;
   final String? singer;
   final String? background;
+
+  /// Tiempos de las voces traseras: solo salen cuando el
+  /// proveedor indica esa parte, con su propio barrido.
+  final List<LyricWord> backgroundWords;
 }
 
 /// Resultado del fetch de letra (espejo de `LyricsResult`).
