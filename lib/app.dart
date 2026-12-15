@@ -377,6 +377,8 @@ class PocoyiTubeApp extends ConsumerWidget {
     final update = ref.watch(updateControllerProvider);
     final language = ref.watch(appLanguageProvider);
     final setupCompleted = ref.watch(initialSetupCompletedProvider);
+    // AutoMix: instanciar al arrancar empuja el ajuste guardado al motor.
+    ref.watch(autoMixProvider);
     // Sin alternador de temas (cancelado por el usuario): la app
     // sigue el tema del sistema. El idioma sí es ajuste (5.4): del
     // dispositivo o fijado, aplicado en vivo por MaterialApp.

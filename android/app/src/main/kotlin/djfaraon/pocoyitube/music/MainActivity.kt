@@ -373,6 +373,14 @@ class MainActivity : FlutterFragmentActivity() {
                     val volume = (call.arguments as? Map<*, *>)?.get("volume") as? Number
                     container().playerManager.setVolume(volume?.toFloat() ?: 1f)
                 }
+                "setAutoMix" -> runPlayerOp(result) {
+                    val args = call.arguments as? Map<*, *>
+                    container().playerManager.setAutoMix(
+                        enabled = args?.get("enabled") as? Boolean ?: true,
+                        seconds = (args?.get("seconds") as? Number)?.toInt() ?: 8,
+                        harmonic = args?.get("harmonic") as? Boolean ?: true
+                    )
+                }
                 "playAt" -> runPlayerOp(result) {
                     val index = (call.arguments as? Map<*, *>)?.get("index") as? Number
                     container().playerManager.playAt(index?.toInt() ?: 0)

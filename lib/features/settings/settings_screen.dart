@@ -804,15 +804,15 @@ class _UpdatesSettingsPage extends ConsumerWidget {
   }
 }
 
-/// Reproducción: salida de audio real + estado en vivo del
-/// reproductor. AutoMix/fundido no existen en el motor: no se
-/// muestran como si existieran.
+/// Reproducción: AutoMix con interruptor claro, salida de audio
+/// real y estado en vivo del reproductor.
 class _PlaybackSettingsPage extends ConsumerWidget {
   const _PlaybackSettingsPage();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final player = ref.watch(playerStateProvider);
+    final autoMix = ref.watch(autoMixProvider);
     final repeat = switch (player.repeatMode) {
       1 => context.s.repeatAll,
       2 => context.s.repeatOne,
@@ -829,6 +829,72 @@ class _PlaybackSettingsPage extends ConsumerWidget {
               subtitle: context.s.audioOutputSubtitle,
               onTap: () => showAudioOutputSheet(context, ref),
             ),
+          ],
+        ),
+        SettingsSectionHeader(title: context.s.autoMix),
+        SettingsGroupCard(
+          children: <Widget>[
+            SettingsRow(
+              icon: CupertinoIcons.waveform_path,
+              title: context.s.autoMix,
+              subtitle: context.s.autoMixSubtitle,
+              subtitleMaxLines: null,
+              trailing: CupertinoSwitch(
+                value: autoMix.enabled,
+                onChanged: (value) {
+                  HapticFeedback.selectionClick();
+                  unawaited(
+                    ref.read(autoMixProvider.notifier).setEnabled(value),
+                  );
+                },
+              ),
+            ),
+            if (autoMix.enabled) ...<Widget>[
+              SettingsRow(
+                icon: CupertinoIcons.timer,
+                title: context.s.autoMixSmart,
+                subtitle: context.s.autoMixSmartSubtitle,
+                subtitleMaxLines: null,
+              ),
+              SettingsRow(
+                icon: CupertinoIcons.music_note_2,
+                title: context.s.autoMixHarmonic,
+                subtitle: context.s.autoMixHarmonicSubtitle,
+                subtitleMaxLines: null,
+                trailing: CupertinoSwitch(
+                  value: autoMix.harmonic,
+                  onChanged: (value) {
+                    HapticFeedback.selectionClick();
+                    unawaited(
+                      ref.read(autoMixProvider.notifier).setHarmonic(value),
+                    );
+                  },
+                ),
+              ),
+            ] else
+              SettingsRow(
+                icon: CupertinoIcons.timer,
+                title: context.s.manualFade,
+                subtitle:
+                    '${context.s.manualFadeSubtitle} · ${autoMix.seconds} s',
+                subtitleMaxLines: null,
+                trailing: SizedBox(
+                  width: 150,
+                  child: CupertinoSlider(
+                    value: autoMix.seconds.toDouble(),
+                    min: 0,
+                    max: 16,
+                    divisions: 16,
+                    onChanged: (value) {
+                      unawaited(
+                        ref
+                            .read(autoMixProvider.notifier)
+                            .setSeconds(value.round()),
+                      );
+                    },
+                  ),
+                ),
+              ),
           ],
         ),
         SettingsSectionHeader(title: context.s.currentState),

@@ -250,3 +250,106 @@ class InitialSetupNotifier extends Notifier<bool> {
 
 final initialSetupCompletedProvider =
     NotifierProvider<InitialSetupNotifier, bool>(InitialSetupNotifier.new);
+
+/// AutoMix (1.0.6), dos modos:
+/// - Encendido: mezcla tipo DJ con duración INTELIGENTE según la
+///   rola (BPM, tonalidad y outro analizados en el teléfono).
+/// - Apagado: fundido cruzado MANUAL con la duración en segundos
+///   que pone el usuario, sin análisis (0 = sin fundido).
+class AutoMixSettings {
+  const AutoMixSettings({
+    this.enabled = true,
+    this.seconds = 6,
+    this.harmonic = true,
+  });
+
+
+  final bool enabled;
+  final int seconds;
+  final bool harmonic;
+
+  AutoMixSettings copyWith({bool? enabled, int? seconds, bool? harmonic}) =>
+      AutoMixSettings(
+        enabled: enabled ?? this.enabled,
+        seconds: seconds ?? this.seconds,
+        harmonic: harmonic ?? this.harmonic,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is AutoMixSettings &&
+      other.enabled == enabled &&
+      other.seconds == seconds &&
+      other.harmonic == harmonic;
+
+  @override
+  int get hashCode => Object.hash(enabled, seconds, harmonic);
+}
+
+class AutoMixNotifier extends Notifier<AutoMixSettings> {
+  static const _enabledKey = 'automix_enabled_v1';
+  static const _secondsKey = 'automix_seconds_v1';
+  static const _harmonicKey = 'automix_harmonic_v1';
+  bool _disposed = false;
+
+  @override
+  AutoMixSettings build() {
+    ref.onDispose(() => _disposed = true);
+    unawaited(_load());
+    return const AutoMixSettings();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (_disposed) return;
+    final seconds = prefs.getInt(_secondsKey) ?? 6;
+    state = AutoMixSettings(
+      enabled: prefs.getBool(_enabledKey) ?? true,
+      seconds: seconds.clamp(0, 16),
+      harmonic: prefs.getBool(_harmonicKey) ?? true,
+    );
+    await _push();
+  }
+
+  Future<void> _push() async {
+    try {
+      await ref
+          .read(hostChannelProvider)
+          .setAutoMix(
+            enabled: state.enabled,
+            seconds: state.seconds,
+            harmonic: state.harmonic,
+          );
+    } catch (_) {
+      // Windows/escritorio sin motor AutoMix: el ajuste se guarda
+      // igual y Android lo aplica al arrancar.
+    }
+  }
+
+  Future<void> _save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_enabledKey, state.enabled);
+    await prefs.setInt(_secondsKey, state.seconds);
+    await prefs.setBool(_harmonicKey, state.harmonic);
+    await _push();
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    state = state.copyWith(enabled: enabled);
+    await _save();
+  }
+
+  Future<void> setSeconds(int seconds) async {
+    state = state.copyWith(seconds: seconds.clamp(0, 16));
+    await _save();
+  }
+
+  Future<void> setHarmonic(bool harmonic) async {
+    state = state.copyWith(harmonic: harmonic);
+    await _save();
+  }
+}
+
+final autoMixProvider = NotifierProvider<AutoMixNotifier, AutoMixSettings>(
+  AutoMixNotifier.new,
+);

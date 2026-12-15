@@ -358,6 +358,18 @@ class HostChannel {
       _call<void>('setPlaybackSpeed', <String, dynamic>{'speed': speed});
   Future<void> setVolume(double volume) =>
       _call<void>('setVolume', <String, dynamic>{'volume': volume});
+
+  /// AutoMix (1.0.6): mezcla tipo DJ entre rolas. Apagado, el
+  /// motor ni analiza ni mezcla: reproducción normal de siempre.
+  Future<void> setAutoMix({
+    required bool enabled,
+    required int seconds,
+    required bool harmonic,
+  }) => _call<void>('setAutoMix', <String, dynamic>{
+    'enabled': enabled,
+    'seconds': seconds,
+    'harmonic': harmonic,
+  });
   Future<void> playAt(int index) =>
       _call<void>('playAt', <String, dynamic>{'index': index});
   Future<void> toggleLike() => _call<void>('toggleLike');

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/song_row.dart';
@@ -78,6 +79,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final host = ref.read(hostChannelProvider);
+    final autoMix = ref.watch(autoMixProvider);
     final player = widget.player;
     final messenger = ScaffoldMessenger.of(context);
     void snack(String message) {
@@ -123,6 +125,25 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                   onPressed: () {
                     HapticFeedback.lightImpact();
                     host.cycleRepeatMode();
+                  },
+                ),
+                const SizedBox(width: 12),
+                _ModeButton(
+                  icon: CupertinoIcons.waveform_path,
+                  label: autoMix.enabled
+                      ? context.s.autoMixOn
+                      : context.s.autoMixOff,
+                  selected: autoMix.enabled,
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    ref
+                        .read(autoMixProvider.notifier)
+                        .setEnabled(!autoMix.enabled);
+                    snack(
+                      autoMix.enabled
+                          ? context.s.autoMixOff
+                          : context.s.autoMixOn,
+                    );
                   },
                 ),
                 const SizedBox(width: 12),

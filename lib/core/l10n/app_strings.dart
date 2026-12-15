@@ -506,8 +506,31 @@ class AppStrings {
   String get speed => _t('Velocidad', 'Speed');
   String get volume => _t('Volumen', 'Volume');
   String get playbackNote => _t(
-    'AutoMix y el fundido entre rolas aún no existen en el motor de esta app.',
-    'AutoMix and crossfade do not exist in this app’s engine yet.',
+    'AutoMix encendido mezcla con duración inteligente según la rola. Apagado, el fundido dura los segundos que tú pongas.',
+    'AutoMix on mixes with a smart length based on the song. Off, the fade lasts the seconds you set.',
+  );
+  String get autoMix => _t('AutoMix', 'AutoMix');
+  String get autoMixOn => _t('AutoMix activado', 'AutoMix on');
+  String get autoMixOff => _t('AutoMix desactivado', 'AutoMix off');
+  String get autoMixSubtitle => _t(
+    'Mezcla tipo DJ entre rolas: iguala el ritmo y funde sin que se note el cambio',
+    'DJ-style mixing between songs: matches the beat and blends the change',
+  );
+  String get autoMixDuration => _t('Duración de la mezcla', 'Mix length');
+  String get autoMixSmart => _t('Duración inteligente', 'Smart length');
+  String get autoMixSmartSubtitle => _t(
+    'La mezcla dura lo que pide cada rola según su ritmo y tonalidad',
+    'The mix lasts what each song needs based on its beat and key',
+  );
+  String get manualFade => _t('Fundido manual', 'Manual fade');
+  String get manualFadeSubtitle => _t(
+    'Segundos de fundido entre rolas, sin análisis. 0 = sin fundido',
+    'Fade seconds between songs, no analysis. 0 = no fade',
+  );
+  String get autoMixHarmonic => _t('Mezcla armónica', 'Harmonic mixing');
+  String get autoMixHarmonicSubtitle => _t(
+    'Analiza BPM y tonalidad en tu teléfono para mezclar en el punto correcto',
+    'Analyzes BPM and key on your phone to mix at the right point',
   );
   String get lyricsNote => _t(
     'La letra sincronizada se busca sola para cada rola, en paralelo en estos proveedores; gana el primero que traiga tiempos por palabra. El reproductor muestra qué proveedor la dio.',

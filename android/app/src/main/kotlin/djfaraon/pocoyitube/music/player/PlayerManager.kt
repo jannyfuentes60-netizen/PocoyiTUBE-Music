@@ -9,6 +9,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.HeartRating
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import android.media.audiofx.Equalizer
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 data class PlayerTrack(
     val title: String,
@@ -813,6 +816,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun playQueue(tracks: List<PlayerTrack>, index: Int) {
+        cancelAutoMix(restoreVolume = true)
         if (tracks.isEmpty() || index !in tracks.indices) return
         endedAtMs = 0L
         streamRefreshAttempts = 0
@@ -1310,7 +1314,10 @@ class PlayerManager(private val context: Context) {
             if (playing) stopTicker() else startTicker()
             return
         }
-        if (player.isPlaying) player.pause() else player.play()
+        if (player.isPlaying) {
+            cancelAutoMix(restoreVolume = true)
+            player.pause()
+        } else player.play()
     }
 
     /** Play desde dispositivo externo / sesión multimedia. */
@@ -1337,6 +1344,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun seekTo(ms: Long) {
+        cancelAutoMix(restoreVolume = true)
         if (isCasting) {
             remoteSink?.seekTo(ms.coerceAtLeast(0L))
             updatePosition()
@@ -1354,6 +1362,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun next() {
+        cancelAutoMix(restoreVolume = true)
         if (isCasting) {
             val state = _state.value
             val index = state.currentIndex + 1
@@ -1372,6 +1381,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun previous() {
+        cancelAutoMix(restoreVolume = true)
         if (isCasting) {
             val state = _state.value
             val index = state.currentIndex - 1
@@ -1428,6 +1438,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun setPlaybackSpeed(speed: Float) {
+        tempoReturnJob?.cancel()
         _state.update { it.copy(playbackSpeed = speed) }
         player.setPlaybackSpeed(speed)
     }
@@ -1439,7 +1450,7 @@ class PlayerManager(private val context: Context) {
             remoteSink?.setVolume(clamped)
             return
         }
-        player.volume = clamped
+        if (!autoMixActive) player.volume = clamped
     }
 
     fun toggleLike() {
@@ -1466,6 +1477,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun playAt(index: Int) {
+        cancelAutoMix(restoreVolume = true)
         val queue = _state.value.queue
         if (index !in queue.indices) return
         if (isCasting) {
@@ -1485,6 +1497,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun stop() {
+        cancelAutoMix(restoreVolume = true)
         AppLog.logAction(context, "player stop")
         if (isCasting) remoteSink?.stop()
         endedAtMs = 0L
@@ -1518,7 +1531,389 @@ class PlayerManager(private val context: Context) {
         AppLog.logAction(context, "player release")
         stopTicker()
         runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
+        cancelAutoMix(restoreVolume = false)
+        runCatching { mixPlayerInstance?.release() }
         player.release()
+    }
+
+    // ---------- AutoMix (1.0.6) ----------
+    // Mezcla tipo DJ entre la rola que suena y la siguiente:
+    // análisis BPM/tonalidad en el teléfono (AutoMixAnalyzer),
+    // beatmatch con pitch corregido (PlaybackParameters velocidad
+    // sin ardilla), fundido equal-power con intercambio de bajos
+    // (Equalizer por sesión) y arranque en el outro/cue reales.
+    // Apagado = ni análisis ni segundo reproductor: cero gasto.
+    private var autoMixEnabled = true
+    private var autoMixSeconds = 8
+    private var autoMixHarmonic = true
+    private var autoMixActive = false
+    private var autoMixJob: Job? = null
+    private var tempoReturnJob: Job? = null
+    private var analysisJob: Job? = null
+    private val analysisAttempted = mutableSetOf<String>()
+    private var mixPlayerInstance: ExoPlayer? = null
+    private var mixEqualizerOut: Equalizer? = null
+    private var mixEqualizerIn: Equalizer? = null
+    private var autoMixForKey: String? = null
+
+    fun setAutoMix(enabled: Boolean, seconds: Int, harmonic: Boolean) {
+        autoMixEnabled = enabled
+        // Segundos = duración del fundido MANUAL (AutoMix apagado).
+        // Encendido, la duración es inteligente y este valor no manda.
+        autoMixSeconds = seconds.coerceIn(0, 16)
+        autoMixHarmonic = harmonic
+        cancelAutoMix(restoreVolume = true)
+        AppLog.logAction(
+            context,
+            "automix: " + if (enabled) {
+                "encendido, duración inteligente" +
+                    if (harmonic) " armónica" else ""
+            } else {
+                "apagado, fundido manual de ${autoMixSeconds}s"
+            }
+        )
+    }
+
+    private fun analysisKey(track: PlayerTrack): String =
+        track.videoId.ifBlank { "${track.title}|${track.channel}" }
+
+    private fun nextIndexForAutoMix(): Int? {
+        val state = _state.value
+        if (state.repeatMode == RepeatMode.ONE) return null
+        val next = state.currentIndex + 1
+        if (next in state.queue.indices) return next
+        if (state.repeatMode == RepeatMode.ALL && state.queue.size > 1) return 0
+        return null
+    }
+
+    private fun maybeAutoMix() {
+        if (autoMixActive || isCasting) return
+        if (!autoMixEnabled && autoMixSeconds <= 0) return
+        if (!player.isPlaying || player.playbackState != Player.STATE_READY) return
+        val state = _state.value
+        val current = state.current ?: return
+        if (current.uri.isBlank() || current.isVideo) return
+        val nextIndex = nextIndexForAutoMix() ?: return
+        val next = state.queue[nextIndex]
+        if (next.uri.isBlank() || next.isVideo) return
+        val duration = player.duration
+        if (duration < 45_000L) return
+        val position = player.currentPosition
+        val remaining = duration - position
+
+        // Análisis anticipado: solo AutoMix encendido y con colchón
+        // de buffer amplio (o archivo local) para no robarle red a
+        // la rola que suena. En fundido manual no se analiza nada.
+        if (autoMixEnabled && autoMixHarmonic && remaining < 150_000L) {
+            scheduleAnalysis(current, next)
+        }
+
+        val currentAnalysis = if (autoMixEnabled) {
+            AutoMixAnalyzer.cached(analysisKey(current))
+        } else {
+            null
+        }
+        val nextAnalysis = if (autoMixEnabled) {
+            AutoMixAnalyzer.cached(analysisKey(next))
+        } else {
+            null
+        }
+        val fadeMs = if (autoMixEnabled) {
+            intelligentFadeMs(currentAnalysis, nextAnalysis)
+        } else {
+            autoMixSeconds * 1000L
+        }
+        val outroMs = if (autoMixEnabled) {
+            currentAnalysis?.outroMs?.takeIf { it > 0L } ?: duration
+        } else {
+            duration
+        }
+        val mixStartMs = maxOf(position, minOf(outroMs, duration) - fadeMs)
+        if (position < mixStartMs || remaining < 1_500L) return
+        if (autoMixForKey == analysisKey(current) + ">" + analysisKey(next)) return
+        startAutoMix(next, nextIndex, fadeMs, currentAnalysis, nextAnalysis)
+    }
+
+    /**
+     * Duración inteligente de la mezcla según las dos rolas:
+     * compatibles en tonalidad y BPM cercano = mezcla larga de DJ;
+     * choque armónico o BPM lejano = mezcla corta y limpia. Se
+     * redondea a frase musical (16 beats de la saliente) cuando hay
+     * BPM fiable, entre 4 y 14 segundos.
+     */
+    private fun intelligentFadeMs(
+        current: AutoMixAnalysis?,
+        next: AutoMixAnalysis?
+    ): Long {
+        if (current == null || next == null) return 8_000L
+        val distance = if (autoMixHarmonic) {
+            AutoMixAnalyzer.camelotDistance(current, next)
+        } else {
+            1
+        }
+        val bpmDiff = if (current.bpm > 0 && next.bpm > 0) {
+            kotlin.math.abs(current.bpm - next.bpm) /
+                maxOf(current.bpm, next.bpm)
+        } else {
+            0.1
+        }
+        var seconds = when {
+            distance > 2 -> 4.0
+            bpmDiff > 0.12 -> 6.0
+            distance <= 1 && bpmDiff <= 0.04 -> 12.0
+            distance <= 1 -> 10.0
+            else -> 8.0
+        }
+        if (current.bpm > 0 && current.confidence > 0.15) {
+            val phraseSeconds = 16.0 * 60.0 / current.bpm
+            // Frase completa si cabe en el rango; si no, media frase.
+            seconds = when {
+                phraseSeconds in 4.0..14.0 &&
+                    kotlin.math.abs(phraseSeconds - seconds) <= 3.0 ->
+                    phraseSeconds
+                phraseSeconds / 2 in 4.0..14.0 &&
+                    kotlin.math.abs(phraseSeconds / 2 - seconds) <= 2.0 ->
+                    phraseSeconds / 2
+                else -> seconds
+            }
+        }
+        return (seconds * 1000).toLong().coerceIn(4_000L, 14_000L)
+    }
+
+    private fun scheduleAnalysis(current: PlayerTrack, next: PlayerTrack) {
+        if (analysisJob?.isActive == true) return
+        val bufferedAhead = runCatching {
+            player.bufferedPosition - player.currentPosition
+        }.getOrDefault(0L)
+        val local = !current.uri.startsWith("http")
+        if (!local && bufferedAhead < 40_000L) return
+        val targets = listOf(current, next).filter {
+            AutoMixAnalyzer.cached(analysisKey(it)) == null &&
+                analysisKey(it) !in analysisAttempted
+        }
+        if (targets.isEmpty()) return
+        targets.forEach { analysisAttempted.add(analysisKey(it)) }
+        analysisJob = scope.launch(Dispatchers.IO) {
+            for (track in targets) {
+                if (!autoMixEnabled) break
+                runCatching {
+                    AutoMixAnalyzer.analyze(
+                        context, analysisKey(track), track.uri, track.title
+                    )
+                }
+            }
+        }
+    }
+
+    private fun mixPlayer(): ExoPlayer {
+        mixPlayerInstance?.let { return it }
+        val created = ExoPlayer.Builder(context)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .setUsage(C.USAGE_MEDIA)
+                    .build(),
+                // Sin pedir foco: el principal ya lo tiene; pedirlo
+                // aquí pausaría la rola que está saliendo.
+                false
+            )
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(20_000, 60_000, 500, 2_000)
+                    .build()
+            )
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(context)
+                    .setDataSourceFactory(cachedDataSourceFactory)
+            )
+            .build()
+        mixPlayerInstance = created
+        return created
+    }
+
+    private fun startAutoMix(
+        next: PlayerTrack,
+        nextIndex: Int,
+        fadeMs: Long,
+        currentAnalysis: AutoMixAnalysis?,
+        nextAnalysis: AutoMixAnalysis?
+    ) {
+        val state = _state.value
+        val current = state.current ?: return
+        autoMixForKey = analysisKey(current) + ">" + analysisKey(next)
+        autoMixActive = true
+        val userVolume = state.volume
+        val userSpeed = state.playbackSpeed
+        // Beatmatch: la entrante suena al BPM de la saliente, con
+        // pitch corregido (sin ardilla) y tope ±8% como un DJ.
+        var matchedSpeed = userSpeed
+        if (autoMixHarmonic && currentAnalysis != null && nextAnalysis != null &&
+            currentAnalysis.bpm > 0 && nextAnalysis.bpm > 0 &&
+            currentAnalysis.confidence > 0.15 && nextAnalysis.confidence > 0.15
+        ) {
+            val ratio = (currentAnalysis.bpm / nextAnalysis.bpm)
+                .coerceIn(0.92, 1.08)
+            matchedSpeed = (userSpeed * ratio).toFloat()
+        }
+        val cueMs = nextAnalysis?.cueMs ?: 0L
+        AppLog.logAction(
+            context,
+            "automix: mezcla ${current.title} -> ${next.title} " +
+                "(${fadeMs / 1000}s, cue ${cueMs}ms, tempo x" +
+                "${"%.3f".format(matchedSpeed)}" +
+                if (currentAnalysis != null && nextAnalysis != null) {
+                    ", ${currentAnalysis.bpm.toInt()}->" +
+                        "${nextAnalysis.bpm.toInt()} BPM, " +
+                        "${currentAnalysis.camelotLabel}->${nextAnalysis.camelotLabel}"
+                } else ", sin análisis (fundido limpio)" + ")"
+        )
+        val incoming = mixPlayer()
+        runCatching {
+            incoming.stop()
+            incoming.clearMediaItems()
+            incoming.volume = 0f
+            incoming.playbackParameters = PlaybackParameters(matchedSpeed, 1f)
+            incoming.setMediaItem(next.toMediaItem(nextIndex.toString()))
+            incoming.seekTo(cueMs)
+            incoming.prepare()
+            incoming.play()
+        }.onFailure {
+            AppLog.logAction(context, "automix: no arrancó la entrante: ${it.message}")
+            autoMixActive = false
+            return
+        }
+        // Intercambio de bajos: la entrante entra sin graves y los
+        // recupera; la saliente los pierde al final. Evita el
+        // choque de dos líneas de bajo a la vez.
+        mixEqualizerOut = attachBassEq(player.audioSessionId)
+        mixEqualizerIn = attachBassEq(incoming.audioSessionId)
+        autoMixJob = scope.launch {
+            val steps = maxOf(1L, fadeMs / 50L)
+            var step = 0L
+            while (step <= steps) {
+                val t = step.toDouble() / steps.toDouble()
+                val volume = _state.value.volume
+                player.volume = volume * AutoMixCurves.outGain(t)
+                incoming.volume = volume * AutoMixCurves.inGain(t)
+                applyBassSwap(t)
+                step++
+                if (step <= steps) delay(50L)
+            }
+            promoteAutoMix(next, nextIndex, matchedSpeed)
+        }
+    }
+
+    private fun attachBassEq(sessionId: Int): Equalizer? = runCatching {
+        if (sessionId == 0) return null
+        Equalizer(0, sessionId).apply { enabled = true }
+    }.getOrNull()
+
+    private fun applyBassSwap(t: Double) {
+        // Banda más baja de cada EQ (la del bajo).
+        fun setLow(eq: Equalizer?, fraction: Double) {
+            if (eq == null) return
+            runCatching {
+                val range = eq.bandLevelRange
+                val level = (range[0] + (0 - range[0]) * fraction).toInt()
+                    .toShort()
+                eq.setBandLevel(0, level)
+            }
+        }
+        // Entrante: sin bajo hasta el 55%, luego lo recupera.
+        setLow(mixEqualizerIn, if (t < 0.55) 0.0 else (t - 0.55) / 0.45)
+        // Saliente: bajo completo hasta el 45%, luego lo pierde.
+        setLow(mixEqualizerOut, if (t < 0.45) 1.0 else 1.0 - (t - 0.45) / 0.55)
+    }
+
+    private fun releaseBassEq() {
+        runCatching { mixEqualizerOut?.release() }
+        runCatching { mixEqualizerIn?.release() }
+        mixEqualizerOut = null
+        mixEqualizerIn = null
+    }
+
+    /**
+     * Entrega sin hueco: el reproductor principal salta a la rola
+     * entrante en la posición exacta que lleva la mezcla (sus bytes
+     * ya están en el caché compartido) y el secundario se apaga
+     * cuando el principal ya suena.
+     */
+    private fun promoteAutoMix(next: PlayerTrack, nextIndex: Int, matchedSpeed: Float) {
+        val incoming = mixPlayerInstance
+        val position = runCatching { incoming?.currentPosition ?: 0L }
+            .getOrDefault(0L)
+        releaseBassEq()
+        runCatching {
+            player.volume = _state.value.volume
+            player.playbackParameters = PlaybackParameters(matchedSpeed, 1f)
+            player.seekTo(nextIndex, position)
+            player.prepare()
+            player.play()
+        }
+        autoMixJob = scope.launch {
+            // Esperar a que el principal suene de verdad antes de
+            // apagar el secundario: cero hueco entre rolas.
+            var waited = 0L
+            while (waited < 4_000L) {
+                if (player.isPlaying &&
+                    player.playbackState == Player.STATE_READY
+                ) {
+                    break
+                }
+                delay(50L)
+                waited += 50L
+            }
+            runCatching {
+                incoming?.pause()
+                incoming?.stop()
+                incoming?.clearMediaItems()
+            }
+            autoMixActive = false
+            autoMixForKey = null
+            // Regreso suave de tempo al original de la rola (10 s),
+            // como soltar el pitch fader poco a poco.
+            val target = _state.value.playbackSpeed
+            if (abs(matchedSpeed - target) > 0.005f) {
+                tempoReturnJob?.cancel()
+                tempoReturnJob = scope.launch {
+                    val steps = 100
+                    for (i in 1..steps) {
+                        val speed = matchedSpeed +
+                            (target - matchedSpeed) * i / steps
+                        runCatching {
+                            player.playbackParameters =
+                                PlaybackParameters(speed, 1f)
+                        }
+                        delay(100L)
+                    }
+                }
+            }
+            AppLog.logAction(
+                context,
+                "automix: mezcla completa, suena ${next.title}"
+            )
+        }
+    }
+
+    private fun cancelAutoMix(restoreVolume: Boolean) {
+        if (!autoMixActive && autoMixJob?.isActive != true) {
+            autoMixForKey = null
+            return
+        }
+        autoMixJob?.cancel()
+        autoMixJob = null
+        releaseBassEq()
+        runCatching {
+            mixPlayerInstance?.pause()
+            mixPlayerInstance?.stop()
+            mixPlayerInstance?.clearMediaItems()
+        }
+        if (restoreVolume) {
+            runCatching { player.volume = _state.value.volume }
+        }
+        autoMixActive = false
+        autoMixForKey = null
     }
 
     private fun startTicker() {
@@ -1582,9 +1977,8 @@ class PlayerManager(private val context: Context) {
             if (duration != _state.value.durationMs) {
                 _state.update { it.copy(durationMs = duration) }
             }
-            // Fase 3.10: el ticker (500 ms, solo mientras suena) es
-            // el que revisa si la red mejoró para subir de itag.
             maybeUpgradeQuality()
+            maybeAutoMix()
         }
     }
 
