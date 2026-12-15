@@ -14,7 +14,9 @@ import java.net.URLEncoder
  * y la sincroniza por el canal del host; aquí se resuelve antes de
  * YouTube: si un addon tiene la misma grabación en FLAC/ALAC/WAV
  * VERIFICADO contra los bytes reales, suena eso; si no, el camino
- * normal de YouTube Music. Ningún addon viene precargado.
+ * normal de YouTube Music. PocoyiTUBE Lossless viene integrado:
+ * se siembra aquí mismo para que resuelva aunque el usuario nunca
+ * abra Ajustes (Dart solo sincroniza si su provider se instancia).
  *
  * Los addons con `"bitchordAuth": true` solo aceptan la app oficial
  * de BitChord (401 aquí): se saltan y queda el motivo en el registro.
@@ -22,6 +24,10 @@ import java.net.URLEncoder
 object LosslessAddons {
     private const val PREFS = "lossless_addons"
     private const val KEY = "addons_json"
+    private const val KEY_BUILTIN_REMOVED = "builtin_removed"
+    private const val BUILTIN_BASE =
+        "https://stream.pencarimovie.com/66ff097863dedb7ccd8401d5ffe616f3/music"
+    private const val BUILTIN_NAME = "PocoyiTUBE Lossless"
 
     data class Resolved(
         val url: String,
@@ -51,14 +57,24 @@ object LosslessAddons {
     )
 
     fun save(context: Context, addonsJson: String) {
+        // Si Dart sincroniza sin la integrada, el usuario la quitó:
+        // no resucitarla al sembrar. Si viene, limpiar la marca.
+        val hasBuiltIn = runCatching {
+            val array = JSONArray(addonsJson)
+            (0 until array.length()).any {
+                array.optJSONObject(it)?.optString("baseUrl")
+                    ?.trimEnd('/') == BUILTIN_BASE
+            }
+        }.getOrDefault(false)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY, addonsJson).apply()
+            .edit().putString(KEY, addonsJson)
+            .putBoolean(KEY_BUILTIN_REMOVED, !hasBuiltIn).apply()
     }
 
     private fun load(context: Context): List<Addon> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY, null) ?: return emptyList()
-        return runCatching {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY, null)
+        val saved = if (raw == null) emptyList() else runCatching {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { i ->
                 val row = array.optJSONObject(i) ?: return@mapNotNull null
@@ -77,11 +93,36 @@ object LosslessAddons {
                         ?: "LOSSLESS",
                     enabled = row.optBoolean("enabled", true),
                 )
-            }.filter { it.enabled }
+            }
         }.getOrDefault(emptyList())
+        // Sembrar la integrada primero salvo que el usuario la haya
+        // quitado. Si ya estaba agregada a mano, un solo renglón con
+        // su interruptor y el nombre PocoyiTUBE Lossless.
+        val removed = prefs.getBoolean(KEY_BUILTIN_REMOVED, false)
+        val merged = if (removed) saved else {
+            val manual = saved.firstOrNull { it.baseUrl == BUILTIN_BASE }
+            listOf(
+                Addon(
+                    baseUrl = BUILTIN_BASE,
+                    name = BUILTIN_NAME,
+                    allowDownloads = manual?.allowDownloads ?: true,
+                    bitchordAuth = false,
+                    quality = manual?.quality ?: "LOSSLESS",
+                    enabled = manual?.enabled ?: true,
+                )
+            ) + saved.filter { it.baseUrl != BUILTIN_BASE }
+        }
+        return merged.filter { it.enabled }
     }
 
     fun hasAddons(context: Context): Boolean = load(context).isNotEmpty()
+
+    // Caché de resueltos: search+stream+verificación tarda varios
+    // segundos en 4G; repetir la rola no debe pagarlos otra vez.
+    private val cache = mutableMapOf<String, Pair<Long, Resolved>>()
+
+    private fun cacheKey(title: String, artist: String, duration: Long) =
+        "${normalize(title)}|${normalize(artist)}|$duration"
 
     /**
      * Busca la misma grabación en los addons en orden y devuelve el
@@ -96,6 +137,16 @@ object LosslessAddons {
         forDownload: Boolean = false,
         acceptLossyForDownload: Boolean = false,
     ): Resolved? {
+        val key = cacheKey(title, artist, durationSeconds)
+        synchronized(cache) {
+            val hit = cache[key]
+            if (hit != null &&
+                System.currentTimeMillis() - hit.first < 30 * 60_000 &&
+                (!forDownload || hit.second.allowDownloads)
+            ) {
+                return hit.second
+            }
+        }
         for (addon in load(context)) {
             if (forDownload && !addon.allowDownloads) continue
             if (addon.bitchordAuth) {
@@ -113,7 +164,12 @@ object LosslessAddons {
                     "addon ${addon.name} FALLO: ${it.message}"
                 )
             }.getOrNull()
-            if (resolved != null) return resolved
+            if (resolved != null) {
+                synchronized(cache) {
+                    cache[key] = System.currentTimeMillis() to resolved
+                }
+                return resolved
+            }
         }
         return null
     }
@@ -279,7 +335,18 @@ object LosslessAddons {
         }
         try {
             if (connection.responseCode !in 200..299) return null
-            val bytes = connection.inputStream.use { it.readBytes() }
+            val bytes = connection.inputStream.use { stream ->
+                // Solo la cabecera: si el servidor ignora Range no
+                // bajar el FLAC entero (34 MB) antes de sonar.
+                val buffer = ByteArray(8192)
+                var read = 0
+                while (read < buffer.size) {
+                    val n = stream.read(buffer, read, buffer.size - read)
+                    if (n < 0) break
+                    read += n
+                }
+                buffer.copyOf(read)
+            }
             return verifyHeaderBytes(bytes)
         } finally {
             connection.disconnect()

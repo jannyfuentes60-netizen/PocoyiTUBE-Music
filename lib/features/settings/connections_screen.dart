@@ -271,11 +271,15 @@ class _AddonRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = context.s;
     final theme = Theme.of(context);
-    final status = addon.bitchordAuth
+    final status = !addon.enabled
+        ? s.addonOff
+        : addon.bitchordAuth
         ? s.addonBitchordOnly
         : addon.lastHealth == 'ok'
         ? s.addonOk
-        : addon.lastError ?? s.addonUntested;
+        : addon.lastHealth == 'error'
+        ? '${s.addonDown}${addon.lastError == null ? '' : ': ${addon.lastError}'}'
+        : s.addonUntested;
     final subtitle = <String>[
       Uri.parse(addon.baseUrl).host,
       status,

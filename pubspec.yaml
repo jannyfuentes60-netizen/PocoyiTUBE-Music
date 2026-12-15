@@ -24,7 +24,7 @@ publish_to: 'none'
 # flutter-2.0) EN EL MISMO PUSH: versionName, versionCode y notes. Si no,
 # la app vieja no se entera de la versión nueva. `minVersionCode` en ese
 # archivo es lo que vuelve obligatoria una actualización.
-version: 1.0.6+44
+version: 1.0.6+45
 
 environment:
   sdk: ^3.13.7

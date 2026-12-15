@@ -227,7 +227,7 @@ class PlayerHost(
             if (!isVideo && LosslessAddons.hasAddons(context)) {
                 val addon = withContext(Dispatchers.IO) {
                     runCatching {
-                        kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                        kotlinx.coroutines.withTimeoutOrNull(20_000) {
                             LosslessAddons.resolve(
                                 context, item.title, item.channel,
                                 item.durationSeconds,
@@ -491,7 +491,7 @@ class PlayerHost(
                 val addonUrl = if (!isVideo && LosslessAddons.hasAddons(context)) {
                     withContext(Dispatchers.IO) {
                         runCatching {
-                            kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                            kotlinx.coroutines.withTimeoutOrNull(20_000) {
                                 LosslessAddons.resolve(
                                     context, track.title, track.channel,
                                     track.durationSeconds,

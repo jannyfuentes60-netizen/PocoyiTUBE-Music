@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_strings.dart';
+import '../../core/addons/lossless_addon.dart';
+import '../../core/addons/lossless_addons_provider.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
 import '../../widgets/mornye_chrome.dart';
@@ -247,6 +249,14 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
     _searchController.addListener(() {
       if (mounted) setState(() => _query = _searchController.text.trim());
     });
+    // Al entrar a Ajustes se prueba PocoyiTUBE Lossless en vivo para
+    // que su estado (Jalando / No responde / Apagado) se vea aquí
+    // mismo, sin abrir subpantallas.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(ref.read(losslessAddonsProvider.notifier).checkBuiltIn());
+      }
+    });
   }
 
   @override
@@ -271,6 +281,19 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
     final updateState = ref.watch(updateControllerProvider);
     final profileName = ref.watch(profileNameProvider);
     final youTubeAccount = ref.watch(youTubeAccountProvider);
+    final losslessBuiltIn = ref
+        .watch(losslessAddonsProvider)
+        .where((a) => a.baseUrl == builtInLosslessAddon.baseUrl)
+        .firstOrNull;
+    final losslessStatus = losslessBuiltIn == null
+        ? context.s.addonRemoved
+        : !losslessBuiltIn.enabled
+        ? context.s.addonOff
+        : losslessBuiltIn.lastHealth == 'ok'
+        ? context.s.addonOk
+        : losslessBuiltIn.lastHealth == 'error'
+        ? context.s.addonDown
+        : context.s.addonChecking;
     final language = ref.watch(appLanguageProvider);
     final downloads = ref.watch(downloadsProvider).value ?? const [];
     final completedCount = downloads
@@ -315,6 +338,13 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
             subtitle: youTubeAccount.connected
                 ? (youTubeAccount.name ?? context.s.youtubeConnected)
                 : context.s.youtubeNotConnected,
+            page: const ConnectionsScreen(),
+          ),
+          _Category(
+            icon: CupertinoIcons.waveform,
+            color: Colors.teal,
+            title: 'PocoyiTUBE Lossless',
+            subtitle: losslessStatus,
             page: const ConnectionsScreen(),
           ),
         ],

@@ -63,6 +63,10 @@ class AppStrings {
   String get addonCheck => _t('Probar', 'Test');
   String get addonRemove => _t('Quitar', 'Remove');
   String get addonOk => _t('Jalando', 'Working');
+  String get addonDown => _t('No responde', 'Not responding');
+  String get addonOff => _t('Apagado', 'Off');
+  String get addonChecking => _t('Probando…', 'Checking…');
+  String get addonRemoved => _t('Quitado', 'Removed');
   String get addonUntested => _t('Sin probar', 'Untested');
   String get addonBitchordOnly => _t(
     'Solo acepta la app oficial de BitChord',

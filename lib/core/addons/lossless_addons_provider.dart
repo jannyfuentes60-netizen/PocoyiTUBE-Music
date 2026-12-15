@@ -49,9 +49,24 @@ class LosslessAddonsNotifier extends Notifier<List<LosslessAddon>> {
     // Fuente integrada: precargada salvo que el usuario la haya
     // quitado. Si ya la tenía agregada a mano, no se duplica.
     final removed = prefs.getBool(builtInRemovedKey) ?? false;
-    if (!removed &&
-        !loaded.any((a) => a.baseUrl == builtInLosslessAddon.baseUrl)) {
-      loaded = <LosslessAddon>[builtInLosslessAddon, ...loaded];
+    if (!removed) {
+      // Si ya estaba agregada a mano (mismo índice), se convierte en
+      // la integrada: un solo renglón, primero, con su interruptor.
+      final manual = loaded
+          .where((a) => a.baseUrl == builtInLosslessAddon.baseUrl)
+          .firstOrNull;
+      loaded = <LosslessAddon>[
+        LosslessAddon(
+          baseUrl: builtInLosslessAddon.baseUrl,
+          id: builtInLosslessAddon.id,
+          name: builtInLosslessAddon.name,
+          version: builtInLosslessAddon.version,
+          enabled: manual?.enabled ?? true,
+          lastHealth: manual?.lastHealth,
+          lastError: manual?.lastError,
+        ),
+        ...loaded.where((a) => a.baseUrl != builtInLosslessAddon.baseUrl),
+      ];
     }
     state = loaded;
     await _save();
@@ -121,11 +136,37 @@ class LosslessAddonsNotifier extends Notifier<List<LosslessAddon>> {
 
   /// Prueba el estado y deja el resultado en la fila (ok o el motivo
   /// real del fallo). Devuelve el error o null si jaló.
+  /// Verifica en vivo la integrada (al entrar a Ajustes): deja su
+  /// estado Jalando / No responde visible sin abrir subpantallas.
+  Future<void> checkBuiltIn() async {
+    final builtIn = state
+        .where((a) => a.baseUrl == builtInLosslessAddon.baseUrl)
+        .firstOrNull;
+    if (builtIn == null || !builtIn.enabled) return;
+    await checkHealth(builtIn);
+  }
+
   Future<String?> checkHealth(LosslessAddon addon) async {
     try {
       final fresh = await _client.checkHealth(addon);
+      final isBuiltIn = addon.baseUrl == builtInLosslessAddon.baseUrl;
       state = state
-          .map((a) => a.baseUrl == addon.baseUrl ? fresh : a)
+          .map(
+            (a) => a.baseUrl == addon.baseUrl
+                ? LosslessAddon(
+                    baseUrl: fresh.baseUrl,
+                    id: isBuiltIn ? builtInLosslessAddon.id : fresh.id,
+                    name: isBuiltIn ? builtInLosslessAddon.name : fresh.name,
+                    version: fresh.version,
+                    allowDownloads: fresh.allowDownloads,
+                    bitchordAuth: fresh.bitchordAuth,
+                    qualityOptions: fresh.qualityOptions,
+                    selectedQuality: fresh.selectedQuality,
+                    enabled: fresh.enabled,
+                    lastHealth: 'ok',
+                  )
+                : a,
+          )
           .toList();
       await _save();
       return null;
