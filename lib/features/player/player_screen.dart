@@ -200,7 +200,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             pageType: 'MUSIC_PAGE_TYPE_ARTIST',
           )
         : await resolveArtistItem(host, item);
-    if (artist == null) {
+    if (artist == null || (artist.browseId?.isEmpty ?? true)) {
       if (rootContext.mounted) {
         ScaffoldMessenger.of(
           rootContext,

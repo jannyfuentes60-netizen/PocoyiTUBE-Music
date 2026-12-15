@@ -243,7 +243,7 @@ Future<void> openArtistForSong(
   final host = ref.read(hostChannelProvider);
   final artist = await resolveArtistItem(host, item);
   if (!context.mounted) return;
-  if (artist == null) {
+  if (artist == null || (artist.browseId?.isEmpty ?? true)) {
     _snack(context, context.s.couldNotOpenArtist);
     return;
   }

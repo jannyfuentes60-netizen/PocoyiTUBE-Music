@@ -51,7 +51,12 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
       _loading = true;
       _failed = false;
     });
-    final page = await ref.read(hostChannelProvider).getArtistPage(_seed);
+    ArtistPageData? page;
+    try {
+      page = await ref.read(hostChannelProvider).getArtistPage(_seed);
+    } catch (_) {
+      page = null;
+    }
     if (!mounted) return;
     setState(() {
       _loading = false;
@@ -140,11 +145,32 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                         radius: 0,
                         otherRadius: widget.args.heroFromRadius ?? 26,
                         imageUrl: headerUrl,
-                        child: CoverImage(
-                          url: headerUrl,
-                          iconSize: 84,
-                          fit: BoxFit.cover,
-                        ),
+                        // Nunca cabecera negra vacía: sin foto va
+                        // degradado con personita.
+                        child: headerUrl == null || headerUrl.isEmpty
+                            ? DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: <Color>[
+                                      theme.colorScheme.surfaceContainerHigh,
+                                      theme.scaffoldBackgroundColor,
+                                    ],
+                                  ),
+                                ),
+                                child: Icon(
+                                  CupertinoIcons.person_crop_circle_fill,
+                                  size: 120,
+                                  color: theme.colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.6),
+                                ),
+                              )
+                            : CoverImage(
+                                url: headerUrl,
+                                iconSize: 84,
+                                fit: BoxFit.cover,
+                              ),
                       ),
                     ),
                     Positioned.fill(
@@ -173,7 +199,9 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                       child: Column(
                         children: <Widget>[
                           Text(
-                            item.title,
+                            item.title.trim().isNotEmpty
+                                ? item.title
+                                : item.channel,
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -262,14 +290,31 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                     padding: const EdgeInsets.all(24),
                     child: Column(
                       children: <Widget>[
+                        Icon(
+                          CupertinoIcons.person_crop_circle_badge_exclam,
+                          size: 44,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(height: 12),
                         Text(
                           context.s.couldNotOpenArtist,
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 12),
-                        FilledButton(
-                          onPressed: _load,
-                          child: Text(context.s.retry),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            OutlinedButton(
+                              onPressed: () =>
+                                  Navigator.of(context).maybePop(),
+                              child: Text(context.s.back),
+                            ),
+                            const SizedBox(width: 12),
+                            FilledButton(
+                              onPressed: _load,
+                              child: Text(context.s.retry),
+                            ),
+                          ],
                         ),
                       ],
                     ),
