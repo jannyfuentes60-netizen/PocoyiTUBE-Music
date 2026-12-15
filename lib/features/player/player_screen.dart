@@ -1381,7 +1381,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           ),
                           Expanded(
                             child: Center(
-                              child: player.isSeeking
+                              child: player.isMixing
+                                  ? _MixingBadge(
+                                      label: context.s.mixing,
+                                      nextTitle: player.mixingNextTitle,
+                                    )
+                                  : player.isSeeking
                                   ? const SizedBox(
                                       width: 14,
                                       height: 14,
@@ -2156,6 +2161,48 @@ class _ExplicitBadge extends StatelessWidget {
 /// 0.10, icono `graphic_eq` 13, texto labelSmall 12 pt w500,
 /// onSurfaceVariant, una línea con elipsis. Oculta si el texto es null
 /// o vacío (aquí ya se filtra en el padre).
+
+/// Pastilla "Mezclando…" durante la transición AutoMix, como
+/// BitChord: se ve que las rolas se están mezclando y hacia cuál.
+class _MixingBadge extends StatelessWidget {
+  const _MixingBadge({required this.label, this.nextTitle});
+
+  final String label;
+  final String? nextTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = nextTitle == null || nextTitle!.isEmpty
+        ? label
+        : '$label $nextTitle';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const Icon(CupertinoIcons.waveform_path, size: 14, color: Colors.white),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _QualityBadge extends StatelessWidget {
   const _QualityBadge({required this.label});
 

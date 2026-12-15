@@ -258,7 +258,7 @@ final initialSetupCompletedProvider =
 ///   que pone el usuario, sin análisis (0 = sin fundido).
 class AutoMixSettings {
   const AutoMixSettings({
-    this.enabled = true,
+    this.enabled = false,
     this.seconds = 6,
     this.harmonic = true,
   });
@@ -304,7 +304,7 @@ class AutoMixNotifier extends Notifier<AutoMixSettings> {
     if (_disposed) return;
     final seconds = prefs.getInt(_secondsKey) ?? 6;
     state = AutoMixSettings(
-      enabled: prefs.getBool(_enabledKey) ?? true,
+      enabled: prefs.getBool(_enabledKey) ?? false,
       seconds: seconds.clamp(0, 16),
       harmonic: prefs.getBool(_harmonicKey) ?? true,
     );

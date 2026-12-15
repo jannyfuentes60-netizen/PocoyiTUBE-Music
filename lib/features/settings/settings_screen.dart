@@ -839,7 +839,7 @@ class _PlaybackSettingsPage extends ConsumerWidget {
               title: context.s.autoMix,
               subtitle: context.s.autoMixSubtitle,
               subtitleMaxLines: null,
-              trailing: CupertinoSwitch(
+              trailing: Ios27Switch(
                 value: autoMix.enabled,
                 onChanged: (value) {
                   HapticFeedback.selectionClick();
@@ -861,7 +861,7 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                 title: context.s.autoMixHarmonic,
                 subtitle: context.s.autoMixHarmonicSubtitle,
                 subtitleMaxLines: null,
-                trailing: CupertinoSwitch(
+                trailing: Ios27Switch(
                   value: autoMix.harmonic,
                   onChanged: (value) {
                     HapticFeedback.selectionClick();

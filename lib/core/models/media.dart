@@ -460,6 +460,8 @@ class PlayerState {
     this.isPlaying = false,
     this.isBuffering = false,
     this.isLoadingStream = false,
+    this.isMixing = false,
+    this.mixingNextTitle,
     this.isSeeking = false,
     this.repeatMode = 0,
     this.shuffle = false,
@@ -490,6 +492,8 @@ class PlayerState {
       isPlaying: json['isPlaying'] as bool? ?? false,
       isBuffering: json['isBuffering'] as bool? ?? false,
       isLoadingStream: json['isLoadingStream'] as bool? ?? false,
+      isMixing: json['isMixing'] as bool? ?? false,
+      mixingNextTitle: json['mixingNextTitle'] as String?,
       isSeeking: json['isSeeking'] as bool? ?? false,
       repeatMode: (json['repeatMode'] as num?)?.toInt() ?? 0,
       shuffle: json['shuffle'] as bool? ?? false,
@@ -522,6 +526,8 @@ class PlayerState {
     bool? isPlaying,
     bool? isBuffering,
     bool? isLoadingStream,
+    bool? isMixing,
+    String? mixingNextTitle,
     bool? isSeeking,
     int? repeatMode,
     bool? shuffle,
@@ -547,6 +553,8 @@ class PlayerState {
     isPlaying: isPlaying ?? this.isPlaying,
     isBuffering: isBuffering ?? this.isBuffering,
     isLoadingStream: isLoadingStream ?? this.isLoadingStream,
+    isMixing: isMixing ?? this.isMixing,
+    mixingNextTitle: mixingNextTitle ?? this.mixingNextTitle,
     isSeeking: isSeeking ?? this.isSeeking,
     repeatMode: repeatMode ?? this.repeatMode,
     shuffle: shuffle ?? this.shuffle,
@@ -582,6 +590,8 @@ class PlayerState {
   final bool isPlaying;
   final bool isBuffering;
   final bool isLoadingStream;
+  final bool isMixing;
+  final String? mixingNextTitle;
   final bool isSeeking;
   final int repeatMode;
   final bool shuffle;

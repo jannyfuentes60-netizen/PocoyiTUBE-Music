@@ -510,6 +510,7 @@ class AppStrings {
     'AutoMix on mixes with a smart length based on the song. Off, the fade lasts the seconds you set.',
   );
   String get autoMix => _t('AutoMix', 'AutoMix');
+  String get mixing => _t('Mezclando…', 'Mixing…');
   String get autoMixOn => _t('AutoMix activado', 'AutoMix on');
   String get autoMixOff => _t('AutoMix desactivado', 'AutoMix off');
   String get autoMixSubtitle => _t(

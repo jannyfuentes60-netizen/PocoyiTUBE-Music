@@ -2,9 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pocoyitube_music/core/settings/app_settings.dart';
 
 void main() {
-  test('AutoMix encendido por defecto con duración inteligente', () {
+  test('AutoMix desactivado por defecto, como BitChord', () {
     const settings = AutoMixSettings();
-    expect(settings.enabled, isTrue);
+    expect(settings.enabled, isFalse);
     expect(settings.harmonic, isTrue);
   });
 

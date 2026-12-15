@@ -11,6 +11,7 @@ import '../../core/addons/lossless_addons_provider.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/mornye_sheet.dart';
+import '../../widgets/mornye_chrome.dart';
 import 'settings_layout.dart';
 
 /// Ajustes → Conexiones: cuenta de YouTube.
@@ -292,7 +293,7 @@ class _AddonRow extends ConsumerWidget {
           title: addon.name,
           subtitle: subtitle,
           subtitleMaxLines: 2,
-          trailing: Switch.adaptive(
+          trailing: Ios27Switch(
             value: addon.enabled,
             onChanged: (value) => unawaited(
               ref

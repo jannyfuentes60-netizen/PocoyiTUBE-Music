@@ -197,6 +197,8 @@ fun playerStateToMap(
     "isPlaying" to state.isPlaying,
     "isBuffering" to state.isBuffering,
     "isLoadingStream" to state.isLoadingStream,
+    "isMixing" to state.isMixing,
+    "mixingNextTitle" to state.mixingNextTitle,
     "isSeeking" to state.isSeeking,
     "repeatMode" to when (state.repeatMode) {
         RepeatMode.OFF -> 0

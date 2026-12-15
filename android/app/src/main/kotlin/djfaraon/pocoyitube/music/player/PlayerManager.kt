@@ -78,7 +78,10 @@ data class PlayerState(
     val shuffle: Boolean = false,
     val playbackSpeed: Float = 1f,
     val volume: Float = 1f,
-    val isLiked: Boolean = false
+    val isLiked: Boolean = false,
+    // AutoMix mezclando ahora mismo (pastilla "Mezclando…" en el reproductor).
+    val isMixing: Boolean = false,
+    val mixingNextTitle: String? = null
 )
 
 class PlayerManager(private val context: Context) {
@@ -643,6 +646,8 @@ class PlayerManager(private val context: Context) {
         // el arranque de 800 ms y cabe en el caché de 64 MB aunque
         // el usuario salte de rola varias veces.
         private const val PREBUFFER_BYTES = 256L * 1024L
+        // AutoMix: armar la entrante 15 s antes de mezclar.
+        private const val ARM_LEAD_MS = 15_000L
         private const val LOW_BITRATE_KBPS = 200L
         private const val MIN_BITRATE_KBPS = 80L
     }
@@ -1543,7 +1548,7 @@ class PlayerManager(private val context: Context) {
     // sin ardilla), fundido equal-power con intercambio de bajos
     // (Equalizer por sesión) y arranque en el outro/cue reales.
     // Apagado = ni análisis ni segundo reproductor: cero gasto.
-    private var autoMixEnabled = true
+    private var autoMixEnabled = false
     private var autoMixSeconds = 8
     private var autoMixHarmonic = true
     private var autoMixActive = false
@@ -1555,6 +1560,7 @@ class PlayerManager(private val context: Context) {
     private var mixEqualizerOut: Equalizer? = null
     private var mixEqualizerIn: Equalizer? = null
     private var autoMixForKey: String? = null
+    private var armedKey: String? = null
 
     fun setAutoMix(enabled: Boolean, seconds: Int, harmonic: Boolean) {
         autoMixEnabled = enabled
@@ -1629,6 +1635,14 @@ class PlayerManager(private val context: Context) {
             duration
         }
         val mixStartMs = maxOf(position, minOf(outroMs, duration) - fadeMs)
+        // Armar el segundo reproductor ANTES (como BitChord): la
+        // entrante se carga en su cue y bufferiza en silencio; si
+        // se prepara al empezar el fundido, el primer byte tarda
+        // segundos y la mezcla entra muda. Esa era la causa de
+        // "no sirve ese automix".
+        if (position >= mixStartMs - ARM_LEAD_MS) {
+            armIncoming(next, nextIndex, nextAnalysis?.cueMs ?: 0L)
+        }
         if (position < mixStartMs || remaining < 1_500L) return
         if (autoMixForKey == analysisKey(current) + ">" + analysisKey(next)) return
         startAutoMix(next, nextIndex, fadeMs, currentAnalysis, nextAnalysis)
@@ -1732,6 +1746,32 @@ class PlayerManager(private val context: Context) {
         return created
     }
 
+    private fun armIncoming(next: PlayerTrack, nextIndex: Int, cueMs: Long) {
+        val key = analysisKey(next)
+        if (armedKey == key) return
+        armedKey = key
+        runCatching {
+            val incoming = mixPlayer()
+            incoming.stop()
+            incoming.clearMediaItems()
+            incoming.volume = 0f
+            incoming.playWhenReady = false
+            incoming.setMediaItem(next.toMediaItem(nextIndex.toString()))
+            incoming.seekTo(cueMs)
+            incoming.prepare()
+            AppLog.logAction(
+                context,
+                "automix: entrante armada en cue ${cueMs}ms (${next.title})"
+            )
+        }.onFailure {
+            armedKey = null
+            AppLog.logAction(
+                context,
+                "automix: no se pudo armar la entrante: ${it.message}"
+            )
+        }
+    }
+
     private fun startAutoMix(
         next: PlayerTrack,
         nextIndex: Int,
@@ -1770,18 +1810,24 @@ class PlayerManager(private val context: Context) {
         )
         val incoming = mixPlayer()
         runCatching {
-            incoming.stop()
-            incoming.clearMediaItems()
+            if (armedKey != analysisKey(next)) {
+                incoming.stop()
+                incoming.clearMediaItems()
+                incoming.setMediaItem(next.toMediaItem(nextIndex.toString()))
+                incoming.seekTo(cueMs)
+                incoming.prepare()
+            }
             incoming.volume = 0f
             incoming.playbackParameters = PlaybackParameters(matchedSpeed, 1f)
-            incoming.setMediaItem(next.toMediaItem(nextIndex.toString()))
-            incoming.seekTo(cueMs)
-            incoming.prepare()
             incoming.play()
         }.onFailure {
             AppLog.logAction(context, "automix: no arrancó la entrante: ${it.message}")
             autoMixActive = false
+            autoMixForKey = null
             return
+        }
+        _state.update {
+            it.copy(isMixing = true, mixingNextTitle = next.title)
         }
         // Intercambio de bajos: la entrante entra sin graves y los
         // recupera; la saliente los pierde al final. Evita el
@@ -1789,13 +1835,30 @@ class PlayerManager(private val context: Context) {
         mixEqualizerOut = attachBassEq(player.audioSessionId)
         mixEqualizerIn = attachBassEq(incoming.audioSessionId)
         autoMixJob = scope.launch {
-            val steps = maxOf(1L, fadeMs / 50L)
+            // Si la entrante aún bufferiza, la saliente se queda a
+            // volumen completo hasta que la entrante suene de
+            // verdad; el fundido se comprime a lo que quede.
+            var waited = 0L
+            while (incoming.playbackState != Player.STATE_READY &&
+                waited < fadeMs
+            ) {
+                delay(50L)
+                waited += 50L
+            }
+            val effectiveFadeMs = maxOf(1_500L, fadeMs - waited)
+            val steps = maxOf(1L, effectiveFadeMs / 50L)
             var step = 0L
             while (step <= steps) {
                 val t = step.toDouble() / steps.toDouble()
                 val volume = _state.value.volume
-                player.volume = volume * AutoMixCurves.outGain(t)
-                incoming.volume = volume * AutoMixCurves.inGain(t)
+                val outGain = AutoMixCurves.outGain(t)
+                val inGain = AutoMixCurves.inGain(t)
+                // Headroom: dos rolas a la vez no deben clipear.
+                val trim = 1f / kotlin.math.sqrt(
+                    maxOf(1f, outGain + inGain)
+                )
+                player.volume = volume * outGain * trim
+                incoming.volume = volume * inGain * trim
                 applyBassSwap(t)
                 step++
                 if (step <= steps) delay(50L)
@@ -1871,6 +1934,8 @@ class PlayerManager(private val context: Context) {
             }
             autoMixActive = false
             autoMixForKey = null
+            armedKey = null
+            _state.update { it.copy(isMixing = false, mixingNextTitle = null) }
             // Regreso suave de tempo al original de la rola (10 s),
             // como soltar el pitch fader poco a poco.
             val target = _state.value.playbackSpeed
@@ -1914,6 +1979,8 @@ class PlayerManager(private val context: Context) {
         }
         autoMixActive = false
         autoMixForKey = null
+        armedKey = null
+        _state.update { it.copy(isMixing = false, mixingNextTitle = null) }
     }
 
     private fun startTicker() {
