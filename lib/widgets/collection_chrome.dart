@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/providers/providers.dart';
 import 'mornye_chrome.dart';
+import 'profile_glass_button.dart';
 
 /// Promedio de color de píxeles RGBA, pesando más los píxeles con
 /// color (no grises) para que el tinte se parezca a la portada.
@@ -190,7 +191,8 @@ class GlassCircleButton extends ConsumerWidget {
   }
 }
 
-/// Barra superior de álbum/playlist/artista/detalle de rola: atrás
+/// Barra superior de álbum/playlist/artista/detalle de rola, pegada
+/// arriba acompañando el scroll: atrás
 /// a la izquierda en su círculo; compartir + tres puntos a la
 /// derecha dentro de UNA pastilla liquid glass (captura 5.5).
 class CollectionTopBar extends ConsumerWidget {
@@ -221,45 +223,120 @@ class CollectionTopBar extends ConsumerWidget {
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           const Spacer(),
-          MornyeGlass.navigation(
-            radius: 22,
-            blurEnabled: glassEnabled,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                SizedBox.square(
-                  dimension: 44,
-                  child: IconButton(
-                    icon: const Icon(CupertinoIcons.share, size: 22),
-                    tooltip: context.s.share,
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      onShare();
-                    },
-                  ),
-                ),
-                Builder(
-                  builder: (buttonContext) => SizedBox.square(
+          // La pastilla compartir+••• es la personita estirada:
+          // mismo Hero que el botón pegado arriba en las pestañas.
+          // Al salir de la colección, regresar se va con la página
+          // y esta pastilla se encoge de vuelta a la personita.
+          Hero(
+            tag: topProfileHeroTag,
+            flightShuttleBuilder: (_, _, _, _, _) => const ProfileGlassFace(),
+            child: MornyeGlass.navigation(
+              radius: 22,
+              blurEnabled: glassEnabled,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  SizedBox.square(
                     dimension: 44,
                     child: IconButton(
-                      icon: const Icon(CupertinoIcons.ellipsis, size: 22),
-                      tooltip: context.s.moreOptions,
+                      icon: const Icon(CupertinoIcons.share, size: 22),
+                      tooltip: context.s.share,
                       onPressed: () {
                         HapticFeedback.selectionClick();
-                        final box = buttonContext.findRenderObject();
-                        final anchor = box is RenderBox
-                            ? box.localToGlobal(box.size.center(Offset.zero))
-                            : Offset(MediaQuery.sizeOf(context).width - 38, 90);
-                        onMenu(anchor);
+                        onShare();
                       },
                     ),
                   ),
-                ),
-              ],
+                  Builder(
+                    builder: (buttonContext) => SizedBox.square(
+                      dimension: 44,
+                      child: IconButton(
+                        icon: const Icon(CupertinoIcons.ellipsis, size: 22),
+                        tooltip: context.s.moreOptions,
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          final box = buttonContext.findRenderObject();
+                          final anchor = box is RenderBox
+                              ? box.localToGlobal(box.size.center(Offset.zero))
+                              : Offset(
+                                  MediaQuery.sizeOf(context).width - 38,
+                                  90,
+                                );
+                          onMenu(anchor);
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// [CollectionTopBar] pegada arriba acompañando el scroll de
+/// playlist/álbum/detalle: regresar a la izquierda y la pastilla
+/// compartir+••• a la derecha quedan fijos mientras el contenido
+/// pasa debajo del vidrio.
+class CollectionTopBarSliver extends StatelessWidget {
+  const CollectionTopBarSliver({
+    super.key,
+    required this.onShare,
+    required this.onMenu,
+  });
+
+  final VoidCallback onShare;
+  final void Function(Offset anchor) onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPersistentHeader(
+      pinned: true,
+      delegate: _CollectionTopBarDelegate(
+        topPadding: MediaQuery.paddingOf(context).top,
+        onShare: onShare,
+        onMenu: onMenu,
+      ),
+    );
+  }
+}
+
+class _CollectionTopBarDelegate extends SliverPersistentHeaderDelegate {
+  const _CollectionTopBarDelegate({
+    required this.topPadding,
+    required this.onShare,
+    required this.onMenu,
+  });
+
+  final double topPadding;
+  final VoidCallback onShare;
+  final void Function(Offset anchor) onMenu;
+
+  // Aire de la barra de estado + 8 + botón 44 + 8, igual que el
+  // padding que traía la barra cuando viajaba con el contenido.
+  double get _extent => topPadding + 60;
+
+  @override
+  double get minExtent => _extent;
+
+  @override
+  double get maxExtent => _extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return CollectionTopBar(onShare: onShare, onMenu: onMenu);
+  }
+
+  @override
+  bool shouldRebuild(covariant _CollectionTopBarDelegate oldDelegate) =>
+      oldDelegate.topPadding != topPadding ||
+      oldDelegate.onShare != onShare ||
+      oldDelegate.onMenu != onMenu;
 }

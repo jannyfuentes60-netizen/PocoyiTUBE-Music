@@ -154,49 +154,47 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
         child: CustomScrollView(
           scrollCacheExtent: const ScrollCacheExtent.pixels(600),
           slivers: <Widget>[
-            SliverToBoxAdapter(
-              child: CollectionTopBar(
-                onShare: () => unawaited(shareMediaItem(context, ref, item)),
-                onMenu: (anchor) => showCollectionContextMenu(
-                  context,
-                  ref,
-                  item,
-                  anchor: anchor,
-                  tracks: tracks,
-                  extraActions: _isUserPlaylist
-                      ? <SongMenuExtraAction>[
-                          SongMenuExtraAction(
-                            icon: CupertinoIcons.pencil,
-                            label: context.s.renamePlaylist,
-                            onPressed: () async {
-                              final name = await promptPlaylistName(
-                                context,
-                                initial: item.title,
-                                rename: true,
-                              );
-                              if (name == null || !mounted) return;
-                              ref
-                                  .read(userLibraryProvider.notifier)
-                                  .renamePlaylist(
-                                    widget.args.userPlaylistId!,
-                                    name,
-                                  );
-                            },
-                          ),
-                          SongMenuExtraAction(
-                            icon: CupertinoIcons.trash,
-                            label: context.s.deletePlaylist,
-                            destructive: true,
-                            onPressed: () {
-                              ref
-                                  .read(userLibraryProvider.notifier)
-                                  .deletePlaylist(widget.args.userPlaylistId!);
-                              Navigator.of(context).maybePop();
-                            },
-                          ),
-                        ]
-                      : const <SongMenuExtraAction>[],
-                ),
+            CollectionTopBarSliver(
+              onShare: () => unawaited(shareMediaItem(context, ref, item)),
+              onMenu: (anchor) => showCollectionContextMenu(
+                context,
+                ref,
+                item,
+                anchor: anchor,
+                tracks: tracks,
+                extraActions: _isUserPlaylist
+                    ? <SongMenuExtraAction>[
+                        SongMenuExtraAction(
+                          icon: CupertinoIcons.pencil,
+                          label: context.s.renamePlaylist,
+                          onPressed: () async {
+                            final name = await promptPlaylistName(
+                              context,
+                              initial: item.title,
+                              rename: true,
+                            );
+                            if (name == null || !mounted) return;
+                            ref
+                                .read(userLibraryProvider.notifier)
+                                .renamePlaylist(
+                                  widget.args.userPlaylistId!,
+                                  name,
+                                );
+                          },
+                        ),
+                        SongMenuExtraAction(
+                          icon: CupertinoIcons.trash,
+                          label: context.s.deletePlaylist,
+                          destructive: true,
+                          onPressed: () {
+                            ref
+                                .read(userLibraryProvider.notifier)
+                                .deletePlaylist(widget.args.userPlaylistId!);
+                            Navigator.of(context).maybePop();
+                          },
+                        ),
+                      ]
+                    : const <SongMenuExtraAction>[],
               ),
             ),
             SliverToBoxAdapter(
@@ -427,17 +425,11 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                   if (_mixMode && rawIndex.isOdd) {
                     final pair = rawIndex ~/ 2;
                     final playlistId =
-                        widget.args.userPlaylistId ??
-                        item.browseId ??
-                        item.id;
+                        widget.args.userPlaylistId ?? item.browseId ?? item.id;
                     return TransitionRow(
                       transition: ref
                           .watch(customTransitionsProvider.notifier)
-                          .forPair(
-                            playlistId,
-                            tracks[pair],
-                            tracks[pair + 1],
-                          ),
+                          .forPair(playlistId, tracks[pair], tracks[pair + 1]),
                       onTap: () => openTransitionEditor(
                         context,
                         playlistId: playlistId,

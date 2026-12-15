@@ -351,6 +351,21 @@ final settingsOpenProvider = NotifierProvider<SettingsOpenNotifier, bool>(
   SettingsOpenNotifier.new,
 );
 
+/// Creador de transiciones abierto: mientras su menú deslizante
+/// está arriba, el shell esconde la pastilla de secciones y la
+/// del reproductor (viven juntas en la barra inferior).
+class TransitionEditorOpenNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) => state = value;
+}
+
+final transitionEditorOpenProvider =
+    NotifierProvider<TransitionEditorOpenNotifier, bool>(
+      TransitionEditorOpenNotifier.new,
+    );
+
 /// Búsquedas recientes de la pestaña Buscar (fase 3.4).
 ///
 /// Historial LOCAL de consultas: se guarda la consulta que el usuario

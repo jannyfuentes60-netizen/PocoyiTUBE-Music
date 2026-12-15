@@ -66,10 +66,12 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
     final queue = List<MediaItem>.of(songs)..shuffle(math.Random());
     ref
         .read(hostChannelProvider)
-        .playStream(queue.first,
-            isVideo: queue.first.isVideo,
-            queue: queue,
-            orderedCollection: true);
+        .playStream(
+          queue.first,
+          isVideo: queue.first.isVideo,
+          queue: queue,
+          orderedCollection: true,
+        );
   }
 
   void _downloadPopular() {
@@ -119,359 +121,383 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
     final monthly = _page?.monthlyListeners.trim() ?? '';
 
     return Scaffold(
-      body: CustomScrollView(
-        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
-        slivers: <Widget>[
-          SliverToBoxAdapter(
-            child: Stack(
-              children: <Widget>[
-                SizedBox(
-                  height: 372,
-                  width: double.infinity,
-                  // La foto vuela desde la fila/tarjeta y se acomoda
-                  // como cabecera ancha (radio -> 0). Si el browse
-                  // trae otra foto, entra al cargar como antes.
-                  child: CoverHero(
-                    tag: widget.args.heroTag,
-                    radius: 0,
-                    otherRadius: widget.args.heroFromRadius ?? 26,
-                    imageUrl: headerUrl,
-                    child: CoverImage(
-                      url: headerUrl,
-                      iconSize: 84,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[
-                          Colors.black.withValues(alpha: 0.28),
-                          Colors.transparent,
-                          theme.scaffoldBackgroundColor.withValues(alpha: 0.72),
-                          theme.scaffoldBackgroundColor,
-                        ],
-                        stops: const <double>[0, 0.34, 0.78, 1],
-                      ),
-                    ),
-                  ),
-                ),
-                CollectionTopBar(
-                  onShare: () => unawaited(shareMediaItem(context, ref, item)),
-                  onMenu: (anchor) => showCollectionContextMenu(
-                    context,
-                    ref,
-                    item,
-                    anchor: anchor,
-                    tracks: topSongs,
-                  ),
-                ),
-                Positioned(
-                  left: 24,
-                  right: 24,
-                  bottom: 18,
-                  child: Column(
-                    children: <Widget>[
-                      Text(
-                        item.title,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.6,
+      body: Stack(
+        children: <Widget>[
+          CustomScrollView(
+            scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+            slivers: <Widget>[
+              SliverToBoxAdapter(
+                child: Stack(
+                  children: <Widget>[
+                    SizedBox(
+                      height: 372,
+                      width: double.infinity,
+                      // La foto vuela desde la fila/tarjeta y se acomoda
+                      // como cabecera ancha (radio -> 0). Si el browse
+                      // trae otra foto, entra al cargar como antes.
+                      child: CoverHero(
+                        tag: widget.args.heroTag,
+                        radius: 0,
+                        otherRadius: widget.args.heroFromRadius ?? 26,
+                        imageUrl: headerUrl,
+                        child: CoverImage(
+                          url: headerUrl,
+                          iconSize: 84,
+                          fit: BoxFit.cover,
                         ),
                       ),
-                      if (monthly.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 4),
-                        Text(
-                          monthly,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 15,
-                            color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: <Color>[
+                              Colors.black.withValues(alpha: 0.28),
+                              Colors.transparent,
+                              theme.scaffoldBackgroundColor.withValues(
+                                alpha: 0.72,
+                              ),
+                              theme.scaffoldBackgroundColor,
+                            ],
+                            stops: const <double>[0, 0.34, 0.78, 1],
                           ),
                         ),
-                      ],
+                      ),
+                    ),
+                    Positioned(
+                      left: 24,
+                      right: 24,
+                      bottom: 18,
+                      child: Column(
+                        children: <Widget>[
+                          Text(
+                            item.title,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                              fontSize: 34,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.6,
+                            ),
+                          ),
+                          if (monthly.isNotEmpty) ...<Widget>[
+                            const SizedBox(height: 4),
+                            Text(
+                              monthly,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 6, 24, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      _ArtistAction(
+                        icon: CupertinoIcons.shuffle,
+                        label: context.s.shuffle,
+                        onPressed: topSongs.isEmpty ? null : _shuffle,
+                      ),
+                      const SizedBox(width: 28),
+                      _ArtistAction(
+                        icon: CupertinoIcons.arrow_down_circle,
+                        label: context.s.download,
+                        onPressed: topSongs.isEmpty ? null : _downloadPopular,
+                      ),
+                      const SizedBox(width: 28),
+                      _ArtistAction(
+                        icon: isFavorite
+                            ? CupertinoIcons.star_fill
+                            : CupertinoIcons.star,
+                        label: context.s.favorite,
+                        selected: isFavorite,
+                        onPressed: () {
+                          final nowFavorite = ref
+                              .read(userLibraryProvider.notifier)
+                              .toggleFavorite(item);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                nowFavorite
+                                    ? context.s.addedToFavorites
+                                    : context.s.removedFromFavorites,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 6, 24, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  _ArtistAction(
-                    icon: CupertinoIcons.shuffle,
-                    label: context.s.shuffle,
-                    onPressed: topSongs.isEmpty ? null : _shuffle,
+              ),
+              if (_loading)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 36),
+                    child: Column(
+                      children: <Widget>[
+                        const CircularProgressIndicator(),
+                        const SizedBox(height: 12),
+                        Text(context.s.loadingArtist),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 28),
-                  _ArtistAction(
-                    icon: CupertinoIcons.arrow_down_circle,
-                    label: context.s.download,
-                    onPressed: topSongs.isEmpty ? null : _downloadPopular,
+                )
+              else if (_failed)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      children: <Widget>[
+                        Text(
+                          context.s.couldNotOpenArtist,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: _load,
+                          child: Text(context.s.retry),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 28),
-                  _ArtistAction(
-                    icon: isFavorite
-                        ? CupertinoIcons.star_fill
-                        : CupertinoIcons.star,
-                    label: context.s.favorite,
-                    selected: isFavorite,
-                    onPressed: () {
-                      final nowFavorite = ref
-                          .read(userLibraryProvider.notifier)
-                          .toggleFavorite(item);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            nowFavorite
-                                ? context.s.addedToFavorites
-                                : context.s.removedFromFavorites,
+                )
+              else ...<Widget>[
+                if (latest != null) ...<Widget>[
+                  SliverToBoxAdapter(
+                    child: _SectionTitle(context.s.latestRelease),
+                  ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Material(
+                        color: theme.colorScheme.surfaceContainerHigh
+                            .withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(18),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () => openMediaItem(
+                            context,
+                            ref,
+                            latest,
+                            heroTag: coverHeroTag('artist-latest', latest),
+                            heroFromRadius: 12,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
+                              children: <Widget>[
+                                CoverHero(
+                                  tag: latest.browseId == null
+                                      ? null
+                                      : coverHeroTag('artist-latest', latest),
+                                  radius: 12,
+                                  otherRadius: 16,
+                                  imageUrl: latest.thumbnailUrl,
+                                  child: CoverImage.forItem(
+                                    latest,
+                                    width: 76,
+                                    height: 76,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      ExplicitTitle(
+                                        title: latest.title,
+                                        explicit: latest.explicit,
+                                        maxLines: 2,
+                                        style: const TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        <String>[
+                                          if (latest.year != null)
+                                            '${latest.year}',
+                                          if (latest.kind == 'single')
+                                            context.s.single
+                                          else if (latest.isAlbum)
+                                            context.s.album,
+                                          if (latest.channel.isNotEmpty)
+                                            latest.channel,
+                                        ].join(' • '),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: theme
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(
+                                    CupertinoIcons.arrow_down_circle,
+                                  ),
+                                  tooltip: context.s.download,
+                                  onPressed: () =>
+                                      unawaited(_downloadLatest(latest)),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (topSongs.isNotEmpty) ...<Widget>[
+                  SliverToBoxAdapter(child: _SectionTitle(context.s.popular)),
+                  SliverList.builder(
+                    itemCount: topSongs.length,
+                    itemBuilder: (context, index) {
+                      final song = topSongs[index];
+                      return SongRow(
+                        key: ValueKey('artist-top-${song.id}-$index'),
+                        item: song,
+                        number: index + 1,
+                        queue: topSongs,
+                        onTap: () => ref
+                            .read(hostChannelProvider)
+                            .playStream(
+                              song,
+                              isVideo: song.isVideo,
+                              queue: topSongs,
+                              orderedCollection: true,
+                            ),
                       );
                     },
                   ),
                 ],
-              ),
-            ),
-          ),
-          if (_loading)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 36),
-                child: Column(
-                  children: <Widget>[
-                    const CircularProgressIndicator(),
-                    const SizedBox(height: 12),
-                    Text(context.s.loadingArtist),
-                  ],
-                ),
-              ),
-            )
-          else if (_failed)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: <Widget>[
-                    Text(
-                      context.s.couldNotOpenArtist,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: _load,
-                      child: Text(context.s.retry),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else ...<Widget>[
-            if (latest != null) ...<Widget>[
-              SliverToBoxAdapter(child: _SectionTitle(context.s.latestRelease)),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Material(
-                    color: theme.colorScheme.surfaceContainerHigh.withValues(
-                      alpha: 0.55,
-                    ),
-                    borderRadius: BorderRadius.circular(18),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: () => openMediaItem(
-                        context,
-                        ref,
-                        latest,
-                        heroTag: coverHeroTag('artist-latest', latest),
-                        heroFromRadius: 12,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Row(
-                          children: <Widget>[
-                            CoverHero(
-                              tag: latest.browseId == null
-                                  ? null
-                                  : coverHeroTag('artist-latest', latest),
-                              radius: 12,
-                              otherRadius: 16,
-                              imageUrl: latest.thumbnailUrl,
-                              child: CoverImage.forItem(
-                                latest,
-                                width: 76,
-                                height: 76,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  ExplicitTitle(
-                                    title: latest.title,
-                                    explicit: latest.explicit,
-                                    maxLines: 2,
-                                    style: const TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    <String>[
-                                      if (latest.year != null) '${latest.year}',
-                                      if (latest.kind == 'single')
-                                        context.s.single
-                                      else if (latest.isAlbum)
-                                        context.s.album,
-                                      if (latest.channel.isNotEmpty)
-                                        latest.channel,
-                                    ].join(' • '),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              icon: const Icon(
-                                CupertinoIcons.arrow_down_circle,
-                              ),
-                              tooltip: context.s.download,
-                              onPressed: () =>
-                                  unawaited(_downloadLatest(latest)),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            if (topSongs.isNotEmpty) ...<Widget>[
-              SliverToBoxAdapter(child: _SectionTitle(context.s.popular)),
-              SliverList.builder(
-                itemCount: topSongs.length,
-                itemBuilder: (context, index) {
-                  final song = topSongs[index];
-                  return SongRow(
-                    key: ValueKey('artist-top-${song.id}-$index'),
-                    item: song,
-                    number: index + 1,
-                    queue: topSongs,
-                    onTap: () => ref
-                        .read(hostChannelProvider)
-                        .playStream(
-                          song,
-                          isVideo: song.isVideo,
-                          queue: topSongs,
-                          orderedCollection: true,
-                        ),
-                  );
-                },
-              ),
-            ],
-            for (final section in _page?.sections ?? const <HomeSection>[])
-              if (!_isTopSongsSection(section.title)) ...<Widget>[
-                SliverToBoxAdapter(child: _SectionTitle(section.title)),
-                SliverToBoxAdapter(
-                  child: section.isList
-                      ? Column(
-                          children: <Widget>[
-                            for (
-                              var entryIndex = 0;
-                              entryIndex < section.items.length;
-                              entryIndex++
-                            )
-                              SongRow(
-                                item: section.items[entryIndex],
-                                heroTag:
-                                    section.items[entryIndex].browseId == null
-                                    ? null
-                                    : coverHeroTag(
+                for (final section in _page?.sections ?? const <HomeSection>[])
+                  if (!_isTopSongsSection(section.title)) ...<Widget>[
+                    SliverToBoxAdapter(child: _SectionTitle(section.title)),
+                    SliverToBoxAdapter(
+                      child: section.isList
+                          ? Column(
+                              children: <Widget>[
+                                for (
+                                  var entryIndex = 0;
+                                  entryIndex < section.items.length;
+                                  entryIndex++
+                                )
+                                  SongRow(
+                                    item: section.items[entryIndex],
+                                    heroTag:
+                                        section.items[entryIndex].browseId ==
+                                            null
+                                        ? null
+                                        : coverHeroTag(
+                                            'artist-section-${identityHashCode(section)}:$entryIndex',
+                                            section.items[entryIndex],
+                                          ),
+                                    queue: section.items
+                                        .where((e) => e.browseId == null)
+                                        .toList(),
+                                    onTap: () => openMediaItem(
+                                      context,
+                                      ref,
+                                      section.items[entryIndex],
+                                      queue: section.items
+                                          .where((e) => e.browseId == null)
+                                          .toList(),
+                                      orderedCollection: true,
+                                      heroTag: coverHeroTag(
                                         'artist-section-${identityHashCode(section)}:$entryIndex',
                                         section.items[entryIndex],
                                       ),
-                                queue: section.items
-                                    .where((e) => e.browseId == null)
-                                    .toList(),
-                                onTap: () => openMediaItem(
-                                  context,
-                                  ref,
-                                  section.items[entryIndex],
-                                  queue: section.items
-                                      .where((e) => e.browseId == null)
-                                      .toList(),
-                                  orderedCollection: true,
-                                  heroTag: coverHeroTag(
-                                    'artist-section-${identityHashCode(section)}:$entryIndex',
-                                    section.items[entryIndex],
+                                      heroFromRadius:
+                                          section.items[entryIndex].isArtist
+                                          ? 26
+                                          : 8,
+                                    ),
                                   ),
-                                  heroFromRadius:
-                                      section.items[entryIndex].isArtist
-                                      ? 26
-                                      : 8,
+                              ],
+                            )
+                          : SizedBox(
+                              height: 176,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
                                 ),
+                                itemCount: section.items.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 14),
+                                itemBuilder: (context, index) {
+                                  final entry = section.items[index];
+                                  return _ArtistShelfCard(
+                                    item: entry,
+                                    origin:
+                                        'artist-shelf-${identityHashCode(section)}:$index',
+                                  );
+                                },
                               ),
-                          ],
-                        )
-                      : SizedBox(
-                          height: 176,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            itemCount: section.items.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 14),
-                            itemBuilder: (context, index) {
-                              final entry = section.items[index];
-                              return _ArtistShelfCard(
-                                item: entry,
-                                origin:
-                                    'artist-shelf-${identityHashCode(section)}:$index',
-                              );
-                            },
-                          ),
+                            ),
+                    ),
+                  ],
+                if ((_page?.description.trim().isNotEmpty ??
+                    false)) ...<Widget>[
+                  SliverToBoxAdapter(
+                    child: _SectionTitle(context.s.aboutArtist),
+                  ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: Text(
+                        _page!.description.trim(),
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.45,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                ),
-              ],
-            if ((_page?.description.trim().isNotEmpty ?? false)) ...<Widget>[
-              SliverToBoxAdapter(child: _SectionTitle(context.s.aboutArtist)),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: Text(
-                    _page!.description.trim(),
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.45,
-                      color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
-              ),
+                ],
+              ],
+              const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
             ],
-          ],
-          const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
+          ),
+          // Regresar + compartir/••• pegados arriba acompañando el
+          // scroll del artista, sobre la foto y el contenido.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: CollectionTopBar(
+              onShare: () => unawaited(shareMediaItem(context, ref, item)),
+              onMenu: (anchor) => showCollectionContextMenu(
+                context,
+                ref,
+                item,
+                anchor: anchor,
+                tracks: topSongs,
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -792,7 +792,9 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
       // barra inferior ni pastilla del mini-reproductor mientras la
       // hoja de Ajustes está abierta. La pastilla vive DENTRO de
       // MornyeBottomBar, así que esconder la barra esconde ambas.
-      bottomNavigationBar: ref.watch(settingsOpenProvider)
+      bottomNavigationBar:
+          ref.watch(settingsOpenProvider) ||
+              ref.watch(transitionEditorOpenProvider)
           ? null
           : AnimatedBuilder(
               animation: _dip,

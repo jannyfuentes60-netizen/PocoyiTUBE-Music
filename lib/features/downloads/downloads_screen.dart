@@ -17,6 +17,7 @@ import '../../widgets/collection_chrome.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_menu.dart';
+import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 
@@ -72,66 +73,73 @@ class DownloadsScreen extends ConsumerWidget {
     );
     // 1.0.3: sin scrollCacheExtent inventado, como Mornye (default
     // del viewport); el 600 construía celdas de más en cada fling.
-    return CustomScrollView(
-      slivers: <Widget>[
-        // Encabezado (fase 3.6): como el de Inicio (3.5) — el
-        // `SliverAppBar.large` es el cuadro del top que Mornye NO
-        // tiene: su raíz de pestaña (`AppSliverHeader.tabRoot`) es
-        // compacta, título 28 en negrita con 6 de aire bajo la barra
-        // de estado y 16 debajo.
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(
-              top: MediaQuery.paddingOf(context).top + 6,
-              bottom: 16,
-              left: 20,
-              right: 12,
-            ),
-            child: Semantics(
-              header: true,
-              child: Text(
-                context.s.library,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: PocoyiDesign.tabTitle.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
+    return Stack(
+      children: <Widget>[
+        CustomScrollView(
+          slivers: <Widget>[
+            // Encabezado (fase 3.6): como el de Inicio (3.5) — el
+            // `SliverAppBar.large` es el cuadro del top que Mornye NO
+            // tiene: su raíz de pestaña (`AppSliverHeader.tabRoot`) es
+            // compacta, título 28 en negrita con 6 de aire bajo la barra
+            // de estado y 16 debajo.
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.paddingOf(context).top + 6,
+                  bottom: 16,
+                  left: 20,
+                  // Hueco para la personita pegada arriba a la derecha.
+                  right: isDesktopPlatform ? 12 : 76,
+                ),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    context.s.library,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: PocoyiDesign.tabTitle.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: _LibraryOverviewRows(activeDownloads: activeCount),
-        ),
-        switch (viewState) {
-          'loading' => const SliverToBoxAdapter(
-            child: SizedBox(
-              height: 240,
-              child: Center(child: CircularProgressIndicator()),
+            SliverToBoxAdapter(
+              child: _LibraryOverviewRows(activeDownloads: activeCount),
             ),
-          ),
-          'error' => SliverToBoxAdapter(
-            child: SizedBox(
-              height: 240,
-              child: Center(child: Text(context.s.downloadsLoadFailed)),
-            ),
-          ),
-          'empty' => const SliverToBoxAdapter(
-            child: SizedBox(height: 320, child: _EmptyDownloads()),
-          ),
-          _ => _RecentlyAddedSection(key: const ValueKey('recently-added')),
-        },
-        // 4.2: la deslizada se extiende hasta abajo DENTRO del scroll
-        // (el despeje de la pastilla/barra vive aquí, no en un padding
-        // exterior que recorte la pantalla): la última descarga puede
-        // subir por encima de la pastilla. Solo con datos: en
-        // vacío/cargando/error el `SliverFillRemaining` ya llena la
-        // pantalla y un despeje extra sería hueco negro.
-        if (viewState == 'data')
-          // 5.0: el despeje lo observa solo el espaciador, no esta
-          // pantalla (plegar la barra al deslizar reconstruía
-          // Biblioteca entera).
-          const SliverToBoxAdapter(child: BottomClearanceSpace()),
+            switch (viewState) {
+              'loading' => const SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 240,
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              ),
+              'error' => SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 240,
+                  child: Center(child: Text(context.s.downloadsLoadFailed)),
+                ),
+              ),
+              'empty' => const SliverToBoxAdapter(
+                child: SizedBox(height: 320, child: _EmptyDownloads()),
+              ),
+              _ => _RecentlyAddedSection(key: const ValueKey('recently-added')),
+            },
+            // 4.2: la deslizada se extiende hasta abajo DENTRO del scroll
+            // (el despeje de la pastilla/barra vive aquí, no en un padding
+            // exterior que recorte la pantalla): la última descarga puede
+            // subir por encima de la pastilla. Solo con datos: en
+            // vacío/cargando/error el `SliverFillRemaining` ya llena la
+            // pantalla y un despeje extra sería hueco negro.
+            if (viewState == 'data')
+              // 5.0: el despeje lo observa solo el espaciador, no esta
+              // pantalla (plegar la barra al deslizar reconstruía
+              // Biblioteca entera).
+              const SliverToBoxAdapter(child: BottomClearanceSpace()),
+          ],
+        ),
+        // Personita/foto pegada arriba: acompaña el scroll de Biblioteca.
+        const PinnedProfileButton(),
       ],
     );
   }

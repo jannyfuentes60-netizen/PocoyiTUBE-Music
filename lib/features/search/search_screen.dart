@@ -14,6 +14,7 @@ import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_chrome.dart';
+import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/deezer_client.dart';
@@ -274,317 +275,325 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     // Buscar entero.
     // 1.0.3: sin scrollCacheExtent inventado, como Mornye (default
     // del viewport); el 600 construía filas de más en cada fling.
-    return CustomScrollView(
-      slivers: <Widget>[
-        // Encabezado (fase 3.6): como el de Inicio (3.5) — el
-        // `SliverAppBar.large` es el cuadro del top que Mornye NO
-        // tiene: su raíz de pestaña (`AppSliverHeader.tabRoot`) es
-        // compacta, título 28 en negrita con 6 de aire bajo la barra
-        // de estado y 16 debajo.
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(
-              top: MediaQuery.paddingOf(context).top + 6,
-              bottom: 16,
-              left: 20,
-              right: 12,
-            ),
-            child: Semantics(
-              header: true,
-              child: Text(
-                context.s.search,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: PocoyiDesign.tabTitle.copyWith(
-                  color: theme.colorScheme.onSurface,
+    return Stack(
+      children: <Widget>[
+        CustomScrollView(
+          slivers: <Widget>[
+            // Encabezado (fase 3.6): como el de Inicio (3.5) — el
+            // `SliverAppBar.large` es el cuadro del top que Mornye NO
+            // tiene: su raíz de pestaña (`AppSliverHeader.tabRoot`) es
+            // compacta, título 28 en negrita con 6 de aire bajo la barra
+            // de estado y 16 debajo.
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.paddingOf(context).top + 6,
+                  bottom: 16,
+                  left: 20,
+                  // Hueco para la personita pegada arriba a la derecha.
+                  right: isDesktopPlatform ? 12 : 76,
                 ),
-              ),
-            ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: MornyeGlass.navigation(
-              radius: 28,
-              blurEnabled: glassEnabled,
-              child: SizedBox(
-                height: 44,
-                child: TextField(
-                  controller: _controller,
-                  focusNode: _focusNode,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _submit(),
-                  onTapOutside: (_) => _focusNode.unfocus(),
-                  decoration: InputDecoration(
-                    hintText: _source == 'deezer'
-                        ? context.s.searchSongsArtists
-                        : context.s.searchSongsArtistsLists,
-                    hintStyle: TextStyle(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    prefixIcon: Icon(
-                      CupertinoIcons.search,
-                      size: 15.5,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    prefixIconConstraints: const BoxConstraints.tightFor(
-                      width: 48,
-                      height: 44,
-                    ),
-                    suffixIcon: _controller.text.isEmpty
-                        ? null
-                        : IconButton(
-                            icon: const Icon(
-                              CupertinoIcons.clear_circled_solid,
-                            ),
-                            tooltip: context.s.clear,
-                            onPressed: _clear,
-                          ),
-                    suffixIconConstraints: const BoxConstraints.tightFor(
-                      width: 48,
-                      height: 44,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: BorderSide.none,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: BorderSide.none,
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: BorderSide.none,
-                    ),
-                    filled: true,
-                    fillColor: Colors.transparent,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 11,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    context.s.search,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: PocoyiDesign.tabTitle.copyWith(
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
-        // Fuente de búsqueda (fase 4.0): YouTube Music o Deezer
-        // (búsqueda pública sin cuenta; el audio se baja de YouTube).
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-            child: Row(
-              children: <Widget>[
-                MornyeFilterChip(
-                  label: 'YouTube Music',
-                  selected: _source == 'youtube',
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _source = 'youtube');
-                  },
-                ),
-                const SizedBox(width: 8),
-                MornyeFilterChip(
-                  label: 'Deezer',
-                  selected: _source == 'deezer',
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _source = 'deezer');
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (!_searched && !_searching)
-          if (recents.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: _SearchEmptyState(
-                icon: CupertinoIcons.search,
-                title: context.s.searchIn(
-                  _source == 'deezer' ? 'Deezer' : 'YouTube Music',
-                ),
-                message: _source == 'deezer'
-                    ? context.s.searchExternalHint
-                    : context.s.searchEmptyHint,
-              ),
-            )
-          else ...<Widget>[
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          context.s.recents,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: theme.colorScheme.onSurface,
-                            fontWeight: FontWeight.w600,
-                          ),
+                child: MornyeGlass.navigation(
+                  radius: 28,
+                  blurEnabled: glassEnabled,
+                  child: SizedBox(
+                    height: 44,
+                    child: TextField(
+                      controller: _controller,
+                      focusNode: _focusNode,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => _submit(),
+                      onTapOutside: (_) => _focusNode.unfocus(),
+                      decoration: InputDecoration(
+                        hintText: _source == 'deezer'
+                            ? context.s.searchSongsArtists
+                            : context.s.searchSongsArtistsLists,
+                        hintStyle: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        prefixIcon: Icon(
+                          CupertinoIcons.search,
+                          size: 15.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        prefixIconConstraints: const BoxConstraints.tightFor(
+                          width: 48,
+                          height: 44,
+                        ),
+                        suffixIcon: _controller.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(
+                                  CupertinoIcons.clear_circled_solid,
+                                ),
+                                tooltip: context.s.clear,
+                                onPressed: _clear,
+                              ),
+                        suffixIconConstraints: const BoxConstraints.tightFor(
+                          width: 48,
+                          height: 44,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(28),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(28),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(28),
+                          borderSide: BorderSide.none,
+                        ),
+                        filled: true,
+                        fillColor: Colors.transparent,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 11,
                         ),
                       ),
                     ),
-                    GestureDetector(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        ref.read(recentSearchesProvider.notifier).clear();
-                      },
-                      child: Text(
-                        context.s.deleteAll,
-                        style: TextStyle(
-                          color: Color(0xFFFF3B30),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SliverList(
-              delegate: SliverChildBuilderDelegate((context, index) {
-                final recent = recents[index];
-                return _RecentSearchRow(
-                  query: recent,
-                  onTap: () => _runQuery(recent),
-                  onDelete: () =>
-                      ref.read(recentSearchesProvider.notifier).remove(recent),
-                );
-              }, childCount: recents.length),
-            ),
-          ]
-        else if (_searching && _results.isEmpty)
-          SliverToBoxAdapter(
-            child: Column(
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: LinearProgressIndicator(
-                    color: theme.colorScheme.tertiary,
-                    backgroundColor: theme.colorScheme.surfaceContainerHigh,
                   ),
                 ),
-                const SizedBox(height: 12),
-                const _SearchSkeleton(),
-              ],
-            ),
-          )
-        else if (_error != null)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: _SearchEmptyState(
-              icon: CupertinoIcons.exclamationmark_triangle,
-              title: context.s.searchFailed,
-              message: _error!,
-            ),
-          )
-        else if (_results.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: _SearchEmptyState(
-              icon: CupertinoIcons.search,
-              title: context.s.noResults,
-              message: context.s.noResultsFor(query),
-            ),
-          )
-        else ...<Widget>[
-          if (_searching)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: LinearProgressIndicator(
-                  color: theme.colorScheme.tertiary,
-                  backgroundColor: theme.colorScheme.surfaceContainerHigh,
-                ),
               ),
             ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
+            // Fuente de búsqueda (fase 4.0): YouTube Music o Deezer
+            // (búsqueda pública sin cuenta; el audio se baja de YouTube).
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
                 child: Row(
                   children: <Widget>[
-                    for (final chip in <({String id, String label})>[
-                      (id: 'all', label: context.s.all),
-                      (id: 'songs', label: context.s.songs),
-                      (id: 'albums', label: context.s.albums),
-                      (id: 'artists', label: context.s.artists),
-                      (id: 'playlists', label: context.s.playlists),
-                      if (_videos.isNotEmpty)
-                        (id: 'videos', label: context.s.videos),
-                    ]) ...<Widget>[
-                      MornyeFilterChip(
-                        label: chip.label,
-                        selected: _filter == chip.id,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _filter = chip.id);
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                    ],
+                    MornyeFilterChip(
+                      label: 'YouTube Music',
+                      selected: _source == 'youtube',
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _source = 'youtube');
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    MornyeFilterChip(
+                      label: 'Deezer',
+                      selected: _source == 'deezer',
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _source = 'deezer');
+                      },
+                    ),
                   ],
                 ),
               ),
             ),
-          ),
-          // Vista general (5.5): Artistas muestra 3 + "Ver todos";
-          // Ver todos lleva a la sección de artistas completa.
-          if ((_filter == 'all' || _filter == 'artists') &&
-              _artists.isNotEmpty) ...<Widget>[
-            SliverToBoxAdapter(
-              child: _ResultSectionHeader(
-                title: context.s.artists,
-                trailingLabel: _filter == 'all' && _artists.length > 3
-                    ? context.s.viewAll
-                    : null,
-                onTrailingTap: () => setState(() => _filter = 'artists'),
+            if (!_searched && !_searching)
+              if (recents.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _SearchEmptyState(
+                    icon: CupertinoIcons.search,
+                    title: context.s.searchIn(
+                      _source == 'deezer' ? 'Deezer' : 'YouTube Music',
+                    ),
+                    message: _source == 'deezer'
+                        ? context.s.searchExternalHint
+                        : context.s.searchEmptyHint,
+                  ),
+                )
+              else ...<Widget>[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              context.s.recents,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: theme.colorScheme.onSurface,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            ref.read(recentSearchesProvider.notifier).clear();
+                          },
+                          child: Text(
+                            context.s.deleteAll,
+                            style: TextStyle(
+                              color: Color(0xFFFF3B30),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverList(
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final recent = recents[index];
+                    return _RecentSearchRow(
+                      query: recent,
+                      onTap: () => _runQuery(recent),
+                      onDelete: () => ref
+                          .read(recentSearchesProvider.notifier)
+                          .remove(recent),
+                    );
+                  }, childCount: recents.length),
+                ),
+              ]
+            else if (_searching && _results.isEmpty)
+              SliverToBoxAdapter(
+                child: Column(
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: LinearProgressIndicator(
+                        color: theme.colorScheme.tertiary,
+                        backgroundColor: theme.colorScheme.surfaceContainerHigh,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const _SearchSkeleton(),
+                  ],
+                ),
+              )
+            else if (_error != null)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _SearchEmptyState(
+                  icon: CupertinoIcons.exclamationmark_triangle,
+                  title: context.s.searchFailed,
+                  message: _error!,
+                ),
+              )
+            else if (_results.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _SearchEmptyState(
+                  icon: CupertinoIcons.search,
+                  title: context.s.noResults,
+                  message: context.s.noResultsFor(query),
+                ),
+              )
+            else ...<Widget>[
+              if (_searching)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: LinearProgressIndicator(
+                      color: theme.colorScheme.tertiary,
+                      backgroundColor: theme.colorScheme.surfaceContainerHigh,
+                    ),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: <Widget>[
+                        for (final chip in <({String id, String label})>[
+                          (id: 'all', label: context.s.all),
+                          (id: 'songs', label: context.s.songs),
+                          (id: 'albums', label: context.s.albums),
+                          (id: 'artists', label: context.s.artists),
+                          (id: 'playlists', label: context.s.playlists),
+                          if (_videos.isNotEmpty)
+                            (id: 'videos', label: context.s.videos),
+                        ]) ...<Widget>[
+                          MornyeFilterChip(
+                            label: chip.label,
+                            selected: _filter == chip.id,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _filter = chip.id);
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
-            _collectionSliver(
-              _filter == 'all' ? _artists.take(3).toList() : _artists,
-              'search-artists',
-            ),
+              // Vista general (5.5): Artistas muestra 3 + "Ver todos";
+              // Ver todos lleva a la sección de artistas completa.
+              if ((_filter == 'all' || _filter == 'artists') &&
+                  _artists.isNotEmpty) ...<Widget>[
+                SliverToBoxAdapter(
+                  child: _ResultSectionHeader(
+                    title: context.s.artists,
+                    trailingLabel: _filter == 'all' && _artists.length > 3
+                        ? context.s.viewAll
+                        : null,
+                    onTrailingTap: () => setState(() => _filter = 'artists'),
+                  ),
+                ),
+                _collectionSliver(
+                  _filter == 'all' ? _artists.take(3).toList() : _artists,
+                  'search-artists',
+                ),
+              ],
+              if ((_filter == 'all' || _filter == 'songs') &&
+                  _songs.isNotEmpty) ...<Widget>[
+                SliverToBoxAdapter(
+                  child: _ResultSectionHeader(title: context.s.songs),
+                ),
+                _songSliver(_songs),
+              ],
+              if ((_filter == 'all' || _filter == 'albums') &&
+                  _albums.isNotEmpty) ...<Widget>[
+                SliverToBoxAdapter(
+                  child: _ResultSectionHeader(title: context.s.albums),
+                ),
+                _collectionSliver(_albums, 'search-albums'),
+              ],
+              if ((_filter == 'all' || _filter == 'playlists') &&
+                  _playlists.isNotEmpty) ...<Widget>[
+                SliverToBoxAdapter(
+                  child: _ResultSectionHeader(title: context.s.playlists),
+                ),
+                _collectionSliver(_playlists, 'search-playlists'),
+              ],
+              if ((_filter == 'all' || _filter == 'videos') &&
+                  _videos.isNotEmpty) ...<Widget>[
+                SliverToBoxAdapter(
+                  child: _ResultSectionHeader(title: context.s.videos),
+                ),
+                _songSliver(_videos),
+              ],
+              // 4.2: 16 de respiro + el despeje del cromo real dentro
+              // de la deslizada: la última rola puede subir por encima
+              // de la pastilla/barra y la deslizada llega hasta abajo.
+              const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 16)),
+            ],
           ],
-          if ((_filter == 'all' || _filter == 'songs') &&
-              _songs.isNotEmpty) ...<Widget>[
-            SliverToBoxAdapter(
-              child: _ResultSectionHeader(title: context.s.songs),
-            ),
-            _songSliver(_songs),
-          ],
-          if ((_filter == 'all' || _filter == 'albums') &&
-              _albums.isNotEmpty) ...<Widget>[
-            SliverToBoxAdapter(
-              child: _ResultSectionHeader(title: context.s.albums),
-            ),
-            _collectionSliver(_albums, 'search-albums'),
-          ],
-          if ((_filter == 'all' || _filter == 'playlists') &&
-              _playlists.isNotEmpty) ...<Widget>[
-            SliverToBoxAdapter(
-              child: _ResultSectionHeader(title: context.s.playlists),
-            ),
-            _collectionSliver(_playlists, 'search-playlists'),
-          ],
-          if ((_filter == 'all' || _filter == 'videos') &&
-              _videos.isNotEmpty) ...<Widget>[
-            SliverToBoxAdapter(
-              child: _ResultSectionHeader(title: context.s.videos),
-            ),
-            _songSliver(_videos),
-          ],
-          // 4.2: 16 de respiro + el despeje del cromo real dentro
-          // de la deslizada: la última rola puede subir por encima
-          // de la pastilla/barra y la deslizada llega hasta abajo.
-          const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 16)),
-        ],
+        ),
+        // Personita/foto pegada arriba: acompaña el scroll de Buscar.
+        const PinnedProfileButton(),
       ],
     );
   }

@@ -429,13 +429,21 @@ Future<void> openTransitionEditor(
   required String playlistId,
   required MediaItem from,
   required MediaItem to,
-}) {
-  return showMornyeSheet<void>(
-    context,
-    glassEnabled: ProviderScope.containerOf(context)
-        .read(glassActuallyEnabledProvider),
-    child: TransitionEditorPage(playlistId: playlistId, from: from, to: to),
-  );
+}) async {
+  // Sin pastilla de secciones ni pastilla del reproductor
+  // mientras el creador está abierto: el shell las esconde.
+  final container = ProviderScope.containerOf(context);
+  final editorOpen = container.read(transitionEditorOpenProvider.notifier);
+  editorOpen.set(true);
+  try {
+    await showMornyeSheet<void>(
+      context,
+      glassEnabled: container.read(glassActuallyEnabledProvider),
+      child: TransitionEditorPage(playlistId: playlistId, from: from, to: to),
+    );
+  } finally {
+    editorOpen.set(false);
+  }
 }
 
 class TransitionEditorPage extends ConsumerStatefulWidget {

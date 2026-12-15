@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -17,14 +16,10 @@ import '../../widgets/bottom_clearance.dart';
 import '../../widgets/desktop_platform.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
-import '../../widgets/mornye_chrome.dart';
-import '../../widgets/mornye_glass_press.dart';
-import '../../widgets/mornye_sheet.dart';
+import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
-import '../settings/connections_screen.dart';
-import '../settings/settings_screen.dart';
 import 'visible_songs.dart';
 
 /// Inicio fusionado BitChord + Mornye (fase 3.3).
@@ -162,8 +157,6 @@ class HomeScreen extends ConsumerWidget {
       });
     });
     final layoutAsync = ref.watch(homeLayoutProvider);
-    final glassEnabled = ref.watch(glassActuallyEnabledProvider);
-    final youTubeAccount = ref.watch(youTubeAccountProvider);
     // 4.2/5.0: el despeje inferior vive DENTRO de la deslizada y lo
     // observa solo el pie (BottomClearanceSpace), no esta pantalla:
     // plegar la barra al deslizar ya no reconstruye el Inicio entero.
@@ -174,163 +167,140 @@ class HomeScreen extends ConsumerWidget {
     // al abrir vs 14 y 30 con el default, viewport 360x640) y cada
     // fling pagaba ese trabajo extra en los frames del gesto, con
     // más capas vivas compitiendo por la caché raster de la Mali.
-    return CustomScrollView(
-      slivers: <Widget>[
-        // Encabezado (fase 3.5): el `SliverAppBar.large` dejaba ~70 dp
-        // de negro vacío arriba — su alto expandido (~128 + barra de
-        // estado) está hecho para un título de 28 con su fila de
-        // acciones arriba, y el nuestro era de 22 en la fila de abajo.
-        // Mornye no usa el large de Material: su raíz de pestaña
-        // (`AppSliverHeader.tabRoot`, caso titleLed, en el clon
-        // `mornyeapp/Mornye`) es compacta — 6 de aire bajo la barra de
-        // estado (`_tabRootTopGap`), título grande 28 en negrita
-        // (`headerExpandedTitleSize: 28`, `letterSpacing: -0.7`) y 16
-        // (`gapLg`) debajo antes del contenido — con el botón de perfil
-        // EN la línea del título (`titleTrailing`), no arriba. Aquí lo
-        // mismo, como caja fija: se desplaza con el contenido igual que
-        // el large no fijado de antes. (Corrección: el doc anterior
-        // decía que el título grande de Mornye era `titleLarge` 22;
-        // ese 22 es el del aviso de búsqueda, no el del título de la
-        // pestaña.)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(
-              top: MediaQuery.paddingOf(context).top + 6,
-              bottom: 16,
-              left: 20,
-              right: 12,
-            ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      context.s.home,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: PocoyiDesign.tabTitle.copyWith(
-                        color: Theme.of(context).colorScheme.onSurface,
+    return Stack(
+      children: <Widget>[
+        CustomScrollView(
+          slivers: <Widget>[
+            // Encabezado (fase 3.5): el `SliverAppBar.large` dejaba ~70 dp
+            // de negro vacío arriba — su alto expandido (~128 + barra de
+            // estado) está hecho para un título de 28 con su fila de
+            // acciones arriba, y el nuestro era de 22 en la fila de abajo.
+            // Mornye no usa el large de Material: su raíz de pestaña
+            // (`AppSliverHeader.tabRoot`, caso titleLed, en el clon
+            // `mornyeapp/Mornye`) es compacta — 6 de aire bajo la barra de
+            // estado (`_tabRootTopGap`), título grande 28 en negrita
+            // (`headerExpandedTitleSize: 28`, `letterSpacing: -0.7`) y 16
+            // (`gapLg`) debajo antes del contenido — con el botón de perfil
+            // EN la línea del título (`titleTrailing`), no arriba. Aquí lo
+            // mismo, como caja fija: se desplaza con el contenido igual que
+            // el large no fijado de antes. (Corrección: el doc anterior
+            // decía que el título grande de Mornye era `titleLarge` 22;
+            // ese 22 es el del aviso de búsqueda, no el del título de la
+            // pestaña.)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.paddingOf(context).top + 6,
+                  bottom: 16,
+                  left: 20,
+                  // Hueco para la personita pegada arriba a la derecha.
+                  right: isDesktopPlatform ? 12 : 76,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          context.s.home,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: PocoyiDesign.tabTitle.copyWith(
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-                // Botón de perfil estilo BitChord/Kotlin (DiscoverScreen):
-                // círculo de vidrio de 40 dp con persona de 24 dp, en la
-                // línea del título. Abre los ajustes en la hoja
-                // deslizante de Mornye.
-                // En PC no va la personita: Ajustes vive en la
-                // barra lateral de escritorio.
-                if (!isDesktopPlatform)
-                  MornyeGlassPress(
-                    radius: 20,
-                    child: GestureDetector(
-                      onTap: () => _openSettings(context, ref),
-                      child:
-                          youTubeAccount.connected &&
-                              (youTubeAccount.photoUrl?.isNotEmpty ?? false)
-                          ? AccountAvatar(
-                              photoUrl: youTubeAccount.photoUrl,
-                              size: 40,
-                            )
-                          : MornyeGlass.navigation(
-                              radius: 20,
-                              blurEnabled: glassEnabled,
-                              child: const SizedBox(
-                                width: 40,
-                                height: 40,
-                                child: Center(
-                                  child: Icon(CupertinoIcons.person, size: 24),
-                                ),
-                              ),
-                            ),
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ),
-        ),
-        sectionsAsync.when(
-          data: (sections) {
-            // Solo el NÚMERO de descargas completadas: los ticks de
-            // progreso no cambian el conteo y por tanto no reconstruyen
-            // el inicio. Sirve para el estado vacío: sin secciones de
-            // YT Music ni descargas, el inicio muestra su EmptyState
-            // (sin esto, el slot de "Añadidos recientemente" — vacío —
-            // lo taparía).
-            final completedCount = ref.watch(
-              downloadsProvider.select(
-                (async) => (async.value ?? const <DownloadEntity>[])
-                    .where(
-                      (d) =>
-                          d.status == 'COMPLETED' &&
-                          ((d.fileUri?.isNotEmpty ?? false) ||
-                              (d.filePath?.isNotEmpty ?? false)),
-                    )
-                    .length,
-              ),
-            );
-            final widgets = _buildHomeWidgets(
-              context,
-              ref,
-              sections,
-              layoutAsync.value ?? _factoryLayout,
-            );
-            if (widgets.isEmpty || (sections.isEmpty && completedCount == 0)) {
-              return const SliverFillRemaining(
+            sectionsAsync.when(
+              data: (sections) {
+                // Solo el NÚMERO de descargas completadas: los ticks de
+                // progreso no cambian el conteo y por tanto no reconstruyen
+                // el inicio. Sirve para el estado vacío: sin secciones de
+                // YT Music ni descargas, el inicio muestra su EmptyState
+                // (sin esto, el slot de "Añadidos recientemente" — vacío —
+                // lo taparía).
+                final completedCount = ref.watch(
+                  downloadsProvider.select(
+                    (async) => (async.value ?? const <DownloadEntity>[])
+                        .where(
+                          (d) =>
+                              d.status == 'COMPLETED' &&
+                              ((d.fileUri?.isNotEmpty ?? false) ||
+                                  (d.filePath?.isNotEmpty ?? false)),
+                        )
+                        .length,
+                  ),
+                );
+                final widgets = _buildHomeWidgets(
+                  context,
+                  ref,
+                  sections,
+                  layoutAsync.value ?? _factoryLayout,
+                );
+                if (widgets.isEmpty ||
+                    (sections.isEmpty && completedCount == 0)) {
+                  return const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _EmptyHome(),
+                  );
+                }
+                return SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      if (index == widgets.length) {
+                        // Pie: gap 16 sobre el botón (4.1: antes 28) + 16 de
+                        // respiro debajo (antes 24) + el despeje del cromo
+                        // real (4.2, `bottomClearance`): el despeje vive
+                        // AQUÍ, dentro de la deslizada, no en un padding
+                        // exterior — la deslizada se extiende hasta abajo y
+                        // el botón sube por encima de la pastilla/barra.
+                        return const Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Padding(
+                              padding: EdgeInsets.only(top: 16, bottom: 16),
+                              child: _EditHomeButton(),
+                            ),
+                            BottomClearanceSpace(),
+                          ],
+                        );
+                      }
+                      // Cada sección lleva su propio margen superior y su
+                      // AnimatedSize (ver el doc de la clase).
+                      return widgets[index];
+                    },
+                    childCount: widgets.length + 1,
+                    // 5.10: reubicar hijos por su ValueKey cuando la
+                    // lista de secciones cambia (llegan datos, cambia el
+                    // conteo de descargas): sin esto el sliver empareja
+                    // por índice y reconstruye secciones enteras que no
+                    // cambiaron, como si cargara todo otra vez.
+                    findChildIndexCallback: (key) {
+                      for (var i = 0; i < widgets.length; i++) {
+                        if (widgets[i].key == key) return i;
+                      }
+                      return null;
+                    },
+                  ),
+                );
+              },
+              loading: () => const SliverFillRemaining(
                 hasScrollBody: false,
-                child: _EmptyHome(),
-              );
-            }
-            return SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  if (index == widgets.length) {
-                    // Pie: gap 16 sobre el botón (4.1: antes 28) + 16 de
-                    // respiro debajo (antes 24) + el despeje del cromo
-                    // real (4.2, `bottomClearance`): el despeje vive
-                    // AQUÍ, dentro de la deslizada, no en un padding
-                    // exterior — la deslizada se extiende hasta abajo y
-                    // el botón sube por encima de la pastilla/barra.
-                    return const Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Padding(
-                          padding: EdgeInsets.only(top: 16, bottom: 16),
-                          child: _EditHomeButton(),
-                        ),
-                        BottomClearanceSpace(),
-                      ],
-                    );
-                  }
-                  // Cada sección lleva su propio margen superior y su
-                  // AnimatedSize (ver el doc de la clase).
-                  return widgets[index];
-                },
-                childCount: widgets.length + 1,
-                // 5.10: reubicar hijos por su ValueKey cuando la
-                // lista de secciones cambia (llegan datos, cambia el
-                // conteo de descargas): sin esto el sliver empareja
-                // por índice y reconstruye secciones enteras que no
-                // cambiaron, como si cargara todo otra vez.
-                findChildIndexCallback: (key) {
-                  for (var i = 0; i < widgets.length; i++) {
-                    if (widgets[i].key == key) return i;
-                  }
-                  return null;
-                },
+                child: Center(child: CircularProgressIndicator()),
               ),
-            );
-          },
-          loading: () => const SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(child: CircularProgressIndicator()),
-          ),
-          error: (error, _) => SliverFillRemaining(
-            hasScrollBody: false,
-            child: _EmptyHome(error: error.toString()),
-          ),
+              error: (error, _) => SliverFillRemaining(
+                hasScrollBody: false,
+                child: _EmptyHome(error: error.toString()),
+              ),
+            ),
+          ],
         ),
+        // Personita/foto pegada arriba: acompaña el scroll de Inicio.
+        const PinnedProfileButton(),
       ],
     );
   }
@@ -501,25 +471,6 @@ class HomeScreen extends ConsumerWidget {
     ref
         .read(hostChannelProvider)
         .playStream(item, isVideo: item.isVideo, queue: queue);
-  }
-
-  void _openSettings(BuildContext context, WidgetRef ref) {
-    HapticFeedback.selectionClick();
-    // Fase 3.8 (Ajustes a pantalla completa, como Mornye): mientras
-    // la hoja está abierta el shell esconde la barra inferior y la
-    // pastilla; al cerrarse vuelven. El `settingsOpen` se lee antes
-    // de mostrar la hoja para que siga válido aunque el widget se
-    // desmonte mientras está abierta.
-    final settingsOpen = ref.read(settingsOpenProvider.notifier);
-    settingsOpen.set(true);
-    unawaited(
-      showMornyeSheet<void>(
-        context,
-        glassEnabled: ref.read(glassActuallyEnabledProvider),
-        fullScreen: true,
-        child: const SettingsSheet(fullScreen: true),
-      ).then((_) => settingsOpen.set(false)),
-    );
   }
 }
 

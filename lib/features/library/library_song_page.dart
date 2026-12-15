@@ -192,12 +192,10 @@ class _LibrarySongPageState extends ConsumerState<LibrarySongPage> {
         child: CustomScrollView(
           scrollCacheExtent: const ScrollCacheExtent.pixels(600),
           slivers: <Widget>[
-            SliverToBoxAdapter(
-              child: CollectionTopBar(
-                onShare: () =>
-                    unawaited(shareMediaItem(context, ref, item.toMediaItem())),
-                onMenu: (anchor) => _openMenu(item, anchor),
-              ),
+            CollectionTopBarSliver(
+              onShare: () =>
+                  unawaited(shareMediaItem(context, ref, item.toMediaItem())),
+              onMenu: (anchor) => _openMenu(item, anchor),
             ),
             SliverToBoxAdapter(
               child: Padding(
