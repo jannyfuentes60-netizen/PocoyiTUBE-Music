@@ -51,6 +51,10 @@ Future<T?> showMornyeSheet<T>(
   final topMargin = fullScreen ? MediaQuery.paddingOf(context).top + 20 : 0.0;
   return showModalBottomSheet<T>(
     context: context,
+    // En el navegador raíz: la hoja queda ENCIMA del mini-
+    // reproductor y la barra de secciones, que se quedan atrás.
+    // En el navegador de la rama, la barra del shell tapaba la hoja.
+    useRootNavigator: true,
     enableDrag: true,
     isScrollControlled: true,
     isDismissible: true,

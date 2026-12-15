@@ -220,13 +220,10 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
         : null;
     return SafeArea(
       top: false,
-      // No tan alto: tope del 78% de la pantalla y contenido
-      // compacto; si no cabe, se desliza la lista (la barra de
-      // minimizar queda fija arriba, la pone showMornyeSheet).
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.78,
-        ),
+      // Altura SIEMPRE la misma, haya las opciones que haya en el
+      // formato: la lista interna se desliza, el menú no crece.
+      child: SizedBox(
+        height: (MediaQuery.sizeOf(context).height * 0.74).clamp(480.0, 700.0),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

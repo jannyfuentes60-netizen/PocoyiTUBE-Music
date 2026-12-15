@@ -147,6 +147,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
     if (recommended.isNotEmpty) {
       chosen = await showModalBottomSheet<List<MediaItem>>(
         context: context,
+        useRootNavigator: true,
         isScrollControlled: true,
         builder: (sheetContext) =>
             _RecommendedPicker(songs: recommended, playlistName: name),
