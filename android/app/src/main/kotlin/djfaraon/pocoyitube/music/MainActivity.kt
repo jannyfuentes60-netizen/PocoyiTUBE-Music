@@ -1516,12 +1516,14 @@ class MainActivity : FlutterFragmentActivity() {
                     var last: Map<String, Any?>? = null
                     try {
                         val pm = container().playerManager
-                        val host = playerHost()
                         while (true) {
                             val map = playerStateToMap(
                                 pm.state.value,
                                 pm.positionMs.value,
-                                host.currentFormatInfo
+                                // Formato de la pista ACTUAL: al pasar
+                                // con siguiente a otra rola, la
+                                // etiqueta sigue a esa pista.
+                                pm.state.value.current?.formatInfo
                             )
                             if (map != last) {
                                 last = map

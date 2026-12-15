@@ -212,4 +212,58 @@ void _bgParenTests() {
     expect(split.backgroundWords.first.startMs, 1000);
     expect(stripParenMarks('(Tra, tra)'), 'Tra, tra');
   });
+
+  test('Azótame: x-bg del proveedor sin paréntesis y una sola vez', () {
+    // Tal cual lo da lrc.red (TTML de Apple): la línea principal
+    // sin paréntesis y las voces traseras en x-bg CON paréntesis.
+    const line = LyricLine(
+      text: 'Que lo voy a trabajar',
+      startMs: 11576,
+      endMs: 14152,
+      singer: 'v1',
+      background: '(Tra, tra)',
+      backgroundWords: <LyricWord>[
+        LyricWord(text: '(Tra,', startMs: 13221, endMs: 13536),
+        LyricWord(text: 'tra)', startMs: 13760, endMs: 14152),
+      ],
+      words: <LyricWord>[
+        LyricWord(text: 'Que', startMs: 11576, endMs: 11832),
+        LyricWord(text: 'lo', startMs: 11832, endMs: 11968),
+        LyricWord(text: 'voy', startMs: 11968, endMs: 12139),
+        LyricWord(text: 'a', startMs: 12139, endMs: 12267),
+        LyricWord(text: 'trabajar', startMs: 12267, endMs: 13293),
+      ],
+    );
+    final split = splitLyricParens(line);
+    expect(split.text, 'Que lo voy a trabajar');
+    expect(split.background, 'Tra, tra');
+    expect(split.backgroundWords.map((w) => w.text), <String>['Tra,', 'tra']);
+    expect(split.backgroundWords.first.startMs, 13221);
+  });
+
+  test('la misma voz en x-bg y entre paréntesis no se duplica', () {
+    const line = LyricLine(
+      text: 'Que lo voy a trabajar (Tra, tra)',
+      startMs: 11576,
+      endMs: 14152,
+      background: '(Tra, tra)',
+      backgroundWords: <LyricWord>[
+        LyricWord(text: '(Tra,', startMs: 13221, endMs: 13536),
+        LyricWord(text: 'tra)', startMs: 13760, endMs: 14152),
+      ],
+      words: <LyricWord>[
+        LyricWord(text: 'Que', startMs: 11576, endMs: 11832),
+        LyricWord(text: 'lo', startMs: 11832, endMs: 11968),
+        LyricWord(text: 'voy', startMs: 11968, endMs: 12139),
+        LyricWord(text: 'a', startMs: 12139, endMs: 12267),
+        LyricWord(text: 'trabajar', startMs: 12267, endMs: 13293),
+        LyricWord(text: '(Tra,', startMs: 13221, endMs: 13536),
+        LyricWord(text: 'tra)', startMs: 13760, endMs: 14152),
+      ],
+    );
+    final split = splitLyricParens(line);
+    expect(split.text, 'Que lo voy a trabajar');
+    expect(split.background, 'Tra, tra');
+    expect(split.backgroundWords.map((w) => w.text), <String>['Tra,', 'tra']);
+  });
 }

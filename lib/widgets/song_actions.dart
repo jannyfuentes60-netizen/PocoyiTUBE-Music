@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/channels/host_channel.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/models/media.dart';
 import '../core/models/navigation_args.dart';
@@ -55,6 +56,14 @@ void openMediaItem(
         heroTag: heroTag,
         heroFromRadius: heroFromRadius,
       ),
+    );
+    return;
+  }
+  if (item.isArtist) {
+    // Artista sin browseId (descargas, biblioteca local): se
+    // resuelve por nombre en YouTube Music en vez de no abrir.
+    unawaited(
+      openArtistForSong(context, ref, item.copyWith(channel: item.title)),
     );
     return;
   }
@@ -135,12 +144,84 @@ Future<void> openAlbumForSong(
   context.push('/collection', extra: CollectionPageArgs(item: album));
 }
 
+/// Variantes del nombre para resolver el artista: sin "- Topic"
+/// ni "VEVO", el nombre completo y cada colaborador por separado
+/// ("El Malilla, Gitana" → también "El Malilla" y "Gitana").
+List<String> artistNameVariants(String raw) {
+  var name = raw.trim();
+  name = name.replaceAll(RegExp(r'\s*-\s*Topic$', caseSensitive: false), '');
+  name = name.replaceAll(RegExp(r'\s*VEVO$', caseSensitive: false), '');
+  final parts = name
+      .split(
+        RegExp(
+          r'\s*,\s*|\s+&\s+|\s+feat\.?\s+|\s+ft\.?\s+|\s+x\s+|\s+con\s+',
+          caseSensitive: false,
+        ),
+      )
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty);
+  return <String>{name.trim(), ...parts}.where((n) => n.isNotEmpty).toList();
+}
+
+/// Clave de comparación de nombres: minúsculas, sin acentos ni
+/// puntuación.
+String normalizedArtistKey(String raw) {
+  const accents = <String, String>{
+    'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n',
+    'à': 'a', 'è': 'e', 'ì': 'i', 'ò': 'o', 'ù': 'u', 'ä': 'a', 'ë': 'e',
+    'ï': 'i', 'ö': 'o', 'ç': 'c',
+  };
+  final lower = raw.toLowerCase();
+  final buffer = StringBuffer();
+  for (final ch in lower.split('')) {
+    buffer.write(accents[ch] ?? ch);
+  }
+  return buffer
+      .toString()
+      .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+}
+
+/// Elige el artista registrado que corresponde al nombre entre los
+/// candidatos de búsqueda: igualdad normalizada, o uno contiene al
+/// otro con largo parecido ("Dani Flow" vs "Dani Flow Oficial" no
+/// entra si difiere mucho). Nunca un canal sin browseId.
+MediaItem? pickArtistCandidate(List<MediaItem> candidates, String name) {
+  final key = normalizedArtistKey(name);
+  if (key.isEmpty) return null;
+  final registered = candidates
+      .where(
+        (c) =>
+            c.isArtist &&
+            c.browseId != null &&
+            c.browseId!.isNotEmpty &&
+            c.pageType == 'MUSIC_PAGE_TYPE_ARTIST',
+      )
+      .toList();
+  for (final candidate in registered) {
+    if (normalizedArtistKey(candidate.title) == key) return candidate;
+  }
+  for (final candidate in registered) {
+    final candidateKey = normalizedArtistKey(candidate.title);
+    final shorter = key.length < candidateKey.length ? key : candidateKey;
+    final longer = key.length < candidateKey.length ? candidateKey : key;
+    if (shorter.length >= 4 &&
+        longer.startsWith(shorter) &&
+        longer.length - shorter.length <= 4) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 Future<void> openArtistForSong(
   BuildContext context,
   WidgetRef ref,
   MediaItem item,
 ) async {
-  final artistId = item.artistBrowseId;
+  final artistId = item.artistBrowseId ??
+      (item.isArtist ? item.browseId : null);
   if (artistId != null && artistId.isNotEmpty) {
     if (!context.mounted) return;
     context.push(
@@ -148,8 +229,9 @@ Future<void> openArtistForSong(
       extra: ArtistPageArgs(
         item: MediaItem(
           id: artistId,
-          title: item.channel,
+          title: item.isArtist ? item.title : item.channel,
           channel: context.s.artist,
+          thumbnailUrl: item.isArtist ? item.thumbnailUrl : null,
           browseId: artistId,
           kind: 'artist',
           pageType: 'MUSIC_PAGE_TYPE_ARTIST',
@@ -159,24 +241,32 @@ Future<void> openArtistForSong(
     return;
   }
   final host = ref.read(hostChannelProvider);
-  final names = <String>[
-    item.channel.trim(),
-    item.channel
-        .split(RegExp(r'\s*,\s*|\s+&\s+|\s+feat\.?\s+|\s+ft\.?\s+'))
-        .first
-        .trim(),
-  ].where((name) => name.isNotEmpty).toSet();
-  MediaItem? artist;
-  for (final name in names) {
-    artist = await host.resolveArtist(name);
-    if (artist != null) break;
-  }
+  final artist = await resolveArtistItem(host, item);
   if (!context.mounted) return;
   if (artist == null) {
     _snack(context, context.s.couldNotOpenArtist);
     return;
   }
   context.push('/artist', extra: ArtistPageArgs(item: artist));
+}
+
+/// Busca el artista registrado de una rola sin navegar: variantes
+/// del nombre, match exacto del host y respaldo con búsqueda
+/// categorizada + match normalizado. Null si no se encontró.
+Future<MediaItem?> resolveArtistItem(HostChannel host, MediaItem item) async {
+  final names = artistNameVariants(
+    item.channel.trim().isNotEmpty ? item.channel : item.title,
+  );
+  for (final name in names) {
+    final artist = await host.resolveArtist(name);
+    if (artist != null) return artist;
+  }
+  for (final name in names.take(3)) {
+    final results = await host.searchYtmusicCategorized(name);
+    final artist = pickArtistCandidate(results.artists, name);
+    if (artist != null) return artist;
+  }
+  return null;
 }
 
 Future<String?> resolveYoutubeMusicLink(WidgetRef ref, MediaItem item) async {

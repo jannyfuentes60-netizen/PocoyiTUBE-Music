@@ -69,6 +69,23 @@ abstract final class PocoyiTheme {
     // Extensión de Mornye (solo vidrio): la leen `MornyeGlass` y la
     // píldora vendoreados (`glassClarityOf`, `navigationOpacity`, …).
     extensions: const <ThemeExtension<dynamic>>[MornyeTheme()],
+    // Mensajes de abajo estilo iOS: pastilla flotante redondeada,
+    // nada de la barra Android pegada al borde.
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: const Color(0xE62C2C2E),
+      contentTextStyle: const TextStyle(
+        color: Colors.white,
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+      ),
+      behavior: SnackBarBehavior.floating,
+      elevation: 0,
+      insetPadding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+      ),
+    ),
     useMaterial3: true,
   );
 
@@ -86,6 +103,20 @@ abstract final class PocoyiTheme {
       outline: PocoyiColors.lightOutline,
     ),
     extensions: const <ThemeExtension<dynamic>>[MornyeTheme()],
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: const Color(0xE61C1C1E),
+      contentTextStyle: const TextStyle(
+        color: Colors.white,
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+      ),
+      behavior: SnackBarBehavior.floating,
+      elevation: 0,
+      insetPadding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+      ),
+    ),
     useMaterial3: true,
   );
 }

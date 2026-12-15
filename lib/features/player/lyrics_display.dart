@@ -96,10 +96,13 @@ const musicGapThresholdMs = 3000;
         final prevBg = prev.background?.trim() ?? '';
         split[split.length - 1] = withLyricBackground(
           prev,
-          [prevBg, background].where((s) => s.isNotEmpty).join(' '),
+          [
+            prevBg,
+            if (background != prevBg) background,
+          ].where((s) => s.isNotEmpty).join(' '),
           backgroundWords: <LyricWord>[
             ...prev.backgroundWords,
-            ...parts.backgroundWords,
+            if (background != prevBg) ...parts.backgroundWords,
           ],
         );
         splitIndexOfRaw[i] = split.length - 1;
@@ -191,6 +194,42 @@ bool lyricLinesOverlap(LyricLine a, LyricLine b) {
   return a.startMs < bEnd && b.startMs < aEnd;
 }
 
+/// Voces traseras sin paréntesis y sin duplicados: el proveedor
+/// (TTML `x-bg`) trae las palabras CON paréntesis ("(Tra,", "tra)")
+/// y a veces la misma voz viene también entre paréntesis en el
+/// texto principal; sin limpiar, el subrenglón salía doble y con
+/// paréntesis (Azótame, 2026-12-15). Se quitan las marcas palabra
+/// por palabra (conservando tiempos y sílabas) y se tira la
+/// palabra repetida exacta (mismo texto y mismo tiempo).
+List<LyricWord> cleanBackgroundWords(List<LyricWord> words) {
+  final cleaned = <LyricWord>[];
+  final seen = <String>{};
+  for (final word in words) {
+    final text = stripParenMarks(word.text);
+    if (text.isEmpty) continue;
+    final key = '$text|${word.startMs}|${word.endMs}';
+    if (!seen.add(key)) continue;
+    cleaned.add(
+      LyricWord(
+        text: text,
+        startMs: word.startMs,
+        endMs: word.endMs,
+        syllables: word.syllables
+            .map(
+              (s) => LyricWord(
+                text: stripParenMarks(s.text),
+                startMs: s.startMs,
+                endMs: s.endMs,
+              ),
+            )
+            .where((s) => s.text.isNotEmpty)
+            .toList(),
+      ),
+    );
+  }
+  return cleaned;
+}
+
 LyricLine withLyricBackground(
   LyricLine line,
   String? background, {
@@ -204,7 +243,9 @@ LyricLine withLyricBackground(
     words: line.words,
     singer: line.singer,
     background: trimmed.isEmpty ? null : trimmed,
-    backgroundWords: backgroundWords ?? line.backgroundWords,
+    backgroundWords: cleanBackgroundWords(
+      backgroundWords ?? line.backgroundWords,
+    ),
   );
 }
 
@@ -244,9 +285,15 @@ LyricLine splitLyricParens(LyricLine line) {
     if (inner.isNotEmpty) parenParts.add(inner);
   }
   final providerBg = stripParenMarks(line.background?.trim() ?? '');
+  // La misma voz trasera puede venir dos veces: como `x-bg` del
+  // proveedor Y entre paréntesis en el texto. Si el paréntesis ya
+  // es el x-bg, no se suma otra vez (salía doble).
+  final extraParen = parenParts
+      .where((p) => stripParenMarks(p) != providerBg)
+      .toList();
   final background = [
     if (providerBg.isNotEmpty) providerBg,
-    ...parenParts,
+    ...extraParen,
   ].join(' ');
   final backgroundValue = background.isEmpty ? null : background;
   if (parenRanges.isEmpty) {
@@ -295,7 +342,11 @@ LyricLine splitLyricParens(LyricLine line) {
       words: keptWords,
       singer: line.singer,
       background: backgroundValue,
-      backgroundWords: <LyricWord>[...line.backgroundWords, ...parenWords],
+      backgroundWords: cleanBackgroundWords(<LyricWord>[
+        ...line.backgroundWords,
+        // Si el paréntesis ya era el x-bg, sus palabras ya están.
+        if (extraParen.isNotEmpty) ...parenWords,
+      ]),
     );
   }
   // Sin join exacto (otra fuente): el texto se limpia por string y
@@ -309,6 +360,6 @@ LyricLine splitLyricParens(LyricLine line) {
     words: line.words,
     singer: line.singer,
     background: backgroundValue,
-    backgroundWords: line.backgroundWords,
+    backgroundWords: cleanBackgroundWords(line.backgroundWords),
   );
 }

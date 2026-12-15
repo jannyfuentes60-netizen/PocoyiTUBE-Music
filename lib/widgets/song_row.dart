@@ -286,13 +286,28 @@ class _SongRowState extends ConsumerState<SongRow> {
                           ),
                         ),
                         if (subtitleText.isNotEmpty)
-                          Text(
-                            subtitleText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: theme.colorScheme.onSurfaceVariant,
+                          // El nombre del artista abre su perfil
+                          // (cuando el subtítulo ES el artista, no
+                          // un texto custom de la pantalla).
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap:
+                                subtitle == null &&
+                                    !item.isArtist &&
+                                    item.channel.trim().isNotEmpty
+                                ? () {
+                                    HapticFeedback.selectionClick();
+                                    openArtistForSong(context, ref, item);
+                                  }
+                                : null,
+                            child: Text(
+                              subtitleText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                       ],

@@ -1088,23 +1088,22 @@ class _LyricLineRow extends StatelessWidget {
         textAlign: textAlign,
       );
     } else {
+      // UNA sola capa (2026-12-15): el barrido se pinta en un solo
+      // CustomPaint que dibuja el texto tenue y encima, recortado,
+      // el brillante con LA MISMA maquetación. Antes el tenue era
+      // un Text y el brillante un pintor encima: dos capas que se
+      // desalineaban en líneas de la derecha y la línea se veía
+      // doble/desfasada (Azótame).
       main = ValueListenableBuilder<int>(
         valueListenable: clock,
         builder: (context, positionMs, _) {
-          return CustomPaint(
-            foregroundPainter: _WordSweepPainter(
-              line: line,
-              positionMs: positionMs,
-              dimStyle: _baseStyle(context, alpha: 0.40),
-              brightStyle: _baseStyle(context, alpha: 1.0),
-              glassFull: glassFull,
-              textAlign: textAlign,
-            ),
-            child: Text(
-              line.text,
-              style: _baseStyle(context, alpha: 0.40),
-              textAlign: textAlign,
-            ),
+          return _SweepText(
+            line: line,
+            positionMs: positionMs,
+            dimStyle: _baseStyle(context, alpha: 0.40),
+            brightStyle: _baseStyle(context, alpha: 1.0),
+            glassFull: glassFull,
+            textAlign: textAlign,
           );
         },
       );
@@ -1157,35 +1156,81 @@ class _LyricLineRow extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 4),
                         child: bgWords.isEmpty
                             ? Text(
-                                background,
+                                stripParenMarks(background),
                                 style: _subStyle(context),
                                 textAlign: textAlign,
                               )
-                            : CustomPaint(
-                                foregroundPainter: _WordSweepPainter(
-                                  line: bgLine,
-                                  positionMs: positionMs,
-                                  dimStyle: _subStyle(context),
-                                  brightStyle: _subStyle(context).copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurface
-                                        .withValues(alpha: 1.0),
-                                  ),
-                                  glassFull: glassFull,
-                                  textAlign: textAlign,
+                            : _SweepText(
+                                line: bgLine,
+                                positionMs: positionMs,
+                                dimStyle: _subStyle(context),
+                                brightStyle: _subStyle(context).copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface.withValues(alpha: 1.0),
                                 ),
-                                child: Text(
-                                  bgLine.text,
-                                  style: _subStyle(context),
-                                  textAlign: textAlign,
-                                ),
+                                glassFull: glassFull,
+                                textAlign: textAlign,
                               ),
                       )
                     : const SizedBox(width: double.infinity, height: 0),
               ),
             ),
           ],
+        );
+      },
+    );
+  }
+}
+
+/// Texto con barrido en UNA sola capa: un solo `CustomPaint` sin
+/// Text debajo. El pintor dibuja el texto tenue completo y encima,
+/// recortado a lo cantado, el brillante — ambos con la misma
+/// maquetación, el mismo `textScaler` y la misma alineación, así
+/// no hay dos capas que se desalineen ni texto duplicado encima.
+/// La altura sale de la misma maquetación cacheada.
+class _SweepText extends StatelessWidget {
+  const _SweepText({
+    required this.line,
+    required this.positionMs,
+    required this.dimStyle,
+    required this.brightStyle,
+    required this.glassFull,
+    required this.textAlign,
+  });
+
+  final LyricLine line;
+  final int positionMs;
+  final TextStyle dimStyle;
+  final TextStyle brightStyle;
+  final bool glassFull;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 600.0;
+        final painter = _WordSweepPainter(
+          line: line,
+          positionMs: positionMs,
+          dimStyle: dimStyle,
+          brightStyle: brightStyle,
+          glassFull: glassFull,
+          textAlign: textAlign,
+          textScaler: textScaler,
+          locale: locale,
+        );
+        return Semantics(
+          label: line.text,
+          child: CustomPaint(
+            size: Size(width, painter.layoutHeight(width)),
+            painter: painter,
+          ),
         );
       },
     );
@@ -1267,6 +1312,8 @@ class _WordSweepPainter extends CustomPainter {
     required this.brightStyle,
     required this.glassFull,
     this.textAlign = TextAlign.left,
+    this.textScaler = TextScaler.noScaling,
+    this.locale,
   });
 
   final LyricLine line;
@@ -1274,6 +1321,16 @@ class _WordSweepPainter extends CustomPainter {
   final TextStyle dimStyle;
   final TextStyle brightStyle;
   final bool glassFull;
+
+  /// Escala de fuente del sistema: la misma que usaría un Text.
+  /// Sin esto el pintor maquetaba a otro tamaño que el texto base
+  /// y las dos capas se desfasaban.
+  final TextScaler textScaler;
+  final Locale? locale;
+
+  /// Altura de la maquetación a este ancho (para dimensionar el
+  /// CustomPaint sin un Text hijo que lo mida).
+  double layoutHeight(double width) => _layoutFor(width).brightPainter.height;
 
   /// Alineación del lado de la voz (fase 3.11): la maquetación
   /// brillante y la de glow llevan el MISMO textAlign que el texto
@@ -1373,17 +1430,25 @@ class _WordSweepPainter extends CustomPainter {
   _SweepLayout _layoutFor(double width) {
     final cached = _cachedLayout;
     if (cached != null &&
-        identical(cached.line, line) &&
+        cached.lineKey == _lineKey &&
         cached.width == width &&
         cached.dimStyle == dimStyle &&
         cached.brightStyle == brightStyle &&
-        cached.textAlign == textAlign) {
+        cached.textAlign == textAlign &&
+        cached.textScaler == textScaler &&
+        cached.locale == locale) {
       return cached;
     }
     final layout = _buildLayout(width);
     _cachedLayout = layout;
     return layout;
   }
+
+  /// Clave de contenido de la línea (el subrenglón se reconstruye
+  /// en cada tick, así que la identidad no sirve de clave).
+  String get _lineKey =>
+      '${line.text}|${line.startMs}|${line.endMs}|'
+      '${line.words.map((w) => '${w.text}@${w.startMs}-${w.endMs}').join(',')}';
 
   _SweepLayout _buildLayout(double width) {
     final text = line.text;
@@ -1394,6 +1459,19 @@ class _WordSweepPainter extends CustomPainter {
       text: TextSpan(text: text, style: brightStyle),
       textDirection: TextDirection.ltr,
       textAlign: textAlign,
+      textScaler: textScaler,
+      locale: locale,
+      maxLines: 10,
+    )..layout(maxWidth: width);
+    // Tenue: MISMA maquetación que el brillante, solo cambia el
+    // color. Es la única capa: se pinta primero completo y el
+    // brillante va recortado encima, glifo sobre glifo exacto.
+    final dimPainter = TextPainter(
+      text: TextSpan(text: text, style: dimStyle),
+      textDirection: TextDirection.ltr,
+      textAlign: textAlign,
+      textScaler: textScaler,
+      locale: locale,
       maxLines: 10,
     )..layout(maxWidth: width);
     // Glow: misma maquetación, texto transparente con sombra blanca.
@@ -1412,6 +1490,8 @@ class _WordSweepPainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
       textAlign: textAlign,
+      textScaler: textScaler,
+      locale: locale,
       maxLines: 10,
     )..layout(maxWidth: width);
     // Cajas de cada unidad, SIN unirlas: una unidad que se parte
@@ -1437,11 +1517,14 @@ class _WordSweepPainter extends CustomPainter {
       unitEnds.add(_unitEndMs(i, units));
     }
     return _SweepLayout(
-      line: line,
+      lineKey: _lineKey,
       width: width,
       dimStyle: dimStyle,
       brightStyle: brightStyle,
       textAlign: textAlign,
+      textScaler: textScaler,
+      locale: locale,
+      dimPainter: dimPainter,
       brightPainter: brightPainter,
       glowPainter: glowPainter,
       units: units,
@@ -1497,6 +1580,8 @@ class _WordSweepPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final sweep = _layoutFor(size.width);
+    // 0) Texto tenue completo, en esta misma capa y maquetación.
+    sweep.dimPainter.paint(canvas, Offset.zero);
     final units = sweep.units;
     final unitBoxes = sweep.unitBoxes;
     final unitEnds = sweep.unitEnds;
@@ -1566,7 +1651,13 @@ class _WordSweepPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WordSweepPainter oldDelegate) {
-    return oldDelegate.positionMs != positionMs || oldDelegate.line != line;
+    return oldDelegate.positionMs != positionMs ||
+        oldDelegate._lineKey != _lineKey ||
+        oldDelegate.dimStyle != dimStyle ||
+        oldDelegate.brightStyle != brightStyle ||
+        oldDelegate.textAlign != textAlign ||
+        oldDelegate.textScaler != textScaler ||
+        oldDelegate.glassFull != glassFull;
   }
 }
 
@@ -1577,11 +1668,14 @@ class _WordSweepPainter extends CustomPainter {
 /// cambia la línea, el ancho o el estilo, se reconstruye una sola vez.
 class _SweepLayout {
   _SweepLayout({
-    required this.line,
+    required this.lineKey,
     required this.width,
     required this.dimStyle,
     required this.brightStyle,
     required this.textAlign,
+    required this.textScaler,
+    required this.locale,
+    required this.dimPainter,
     required this.brightPainter,
     required this.glowPainter,
     required this.units,
@@ -1589,11 +1683,14 @@ class _SweepLayout {
     required this.unitEnds,
   });
 
-  final LyricLine line;
+  final String lineKey;
   final double width;
   final TextStyle dimStyle;
   final TextStyle brightStyle;
   final TextAlign textAlign;
+  final TextScaler textScaler;
+  final Locale? locale;
+  final TextPainter dimPainter;
   final TextPainter brightPainter;
   final TextPainter glowPainter;
   final List<LyricWord> units;

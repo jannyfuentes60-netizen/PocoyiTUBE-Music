@@ -274,7 +274,8 @@ class PlayerHost(
                 explicit = item.explicit,
                 artistBrowseId = item.artistBrowseId,
                 albumBrowseId = item.albumBrowseId,
-                albumTitle = item.albumTitle
+                albumTitle = item.albumTitle,
+                formatInfo = currentFormatInfo
             )
             AppLog.logAction(
                 context,
@@ -402,7 +403,8 @@ class PlayerHost(
                 explicit = entity.explicit,
                 artistBrowseId = entity.artistBrowseId,
                 albumBrowseId = entity.albumBrowseId,
-                albumTitle = entity.albumTitle
+                albumTitle = entity.albumTitle,
+                formatInfo = currentFormatInfo
             )
             onDone(true, null)
         }
@@ -487,22 +489,24 @@ class PlayerHost(
             if (index >= 2) {
                 if (!awaitBufferHeadroom(seedVideoId)) return
             }
+            var tailFormatInfo: Map<String, Any?>? = null
             val url = prefetchMutex.withLock {
-                val addonUrl = if (!isVideo && LosslessAddons.hasAddons(context)) {
+                val addon = if (!isVideo && LosslessAddons.hasAddons(context)) {
                     withContext(Dispatchers.IO) {
                         runCatching {
                             kotlinx.coroutines.withTimeoutOrNull(20_000) {
                                 LosslessAddons.resolve(
                                     context, track.title, track.channel,
                                     track.durationSeconds,
-                                )?.url
+                                )
                             }
                         }.getOrNull()
                     }
                 } else {
                     null
                 }
-                addonUrl ?: repo.resolveStreamUrl(track, isVideo).getOrNull()
+                tailFormatInfo = addon?.formatInfoMap()
+                addon?.url ?: repo.resolveStreamUrl(track, isVideo).getOrNull()
             } ?: continue
             if (playerManager.state.value.current?.videoId != seedVideoId) return
             playerManager.appendStreamTrack(
@@ -511,7 +515,8 @@ class PlayerHost(
                 explicit = track.explicit,
                 artistBrowseId = track.artistBrowseId,
                 albumBrowseId = track.albumBrowseId,
-                albumTitle = track.albumTitle
+                albumTitle = track.albumTitle,
+                formatInfo = tailFormatInfo
             )
             if (index < pending.lastIndex) delay(PREFETCH_GAP_MS)
         }

@@ -61,7 +61,12 @@ data class PlayerTrack(
     val explicit: Boolean = false,
     val artistBrowseId: String? = null,
     val albumBrowseId: String? = null,
-    val albumTitle: String? = null
+    val albumTitle: String? = null,
+    // Formato de ESTA pista (local MP3/FLAC o addon lossless);
+    // null en stream de YouTube. Por pista, no global: al pasar
+    // con siguiente de una descargada a una de YouTube la etiqueta
+    // se quita sola porque la pista nueva no trae formato.
+    val formatInfo: Map<String, Any?>? = null
 )
 
 enum class RepeatMode { OFF, ALL, ONE }
@@ -1019,7 +1024,7 @@ class PlayerManager(private val context: Context) {
         )
     }
 
-    fun playStream(url: String, title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", resolveMs: Long = -1, bitrateTier: Int = 0, explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null) {
+    fun playStream(url: String, title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", resolveMs: Long = -1, bitrateTier: Int = 0, explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null, formatInfo: Map<String, Any?>? = null) {
         cancelAutoMix(restoreVolume = true)
         val track = PlayerTrack(
             title = title,
@@ -1031,7 +1036,8 @@ class PlayerManager(private val context: Context) {
             explicit = explicit,
             artistBrowseId = artistBrowseId,
             albumBrowseId = albumBrowseId,
-            albumTitle = albumTitle
+            albumTitle = albumTitle,
+            formatInfo = formatInfo
         )
         endedAtMs = 0L
         streamRefreshAttempts = 0
@@ -1116,7 +1122,7 @@ class PlayerManager(private val context: Context) {
     // Agrega una rola resuelta por stream al final de la cola sin cortar
     // la que está sonando (para las playlists de YT Music, que se van
     // resolviendo en segundo plano mientras suena la primera).
-    fun appendStreamTrack(url: String, title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null) {
+    fun appendStreamTrack(url: String, title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null, formatInfo: Map<String, Any?>? = null) {
         // Fase 3.2 (dedupe): el tailJob de playStream y un refill
         // pueden traer el mismo videoId a la vez (el filtro de
         // resolveAndAppendTail se toma al entrar, antes de que el
@@ -1128,7 +1134,7 @@ class PlayerManager(private val context: Context) {
         }
         val track = PlayerTrack(
             title, channel, thumbnail, url, isVideo, videoId,
-            explicit, artistBrowseId, albumBrowseId, albumTitle
+            explicit, artistBrowseId, albumBrowseId, albumTitle, formatInfo
         )
         val queue = _state.value.queue + track
         val index = queue.size - 1

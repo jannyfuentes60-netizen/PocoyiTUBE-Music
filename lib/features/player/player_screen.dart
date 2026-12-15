@@ -4,8 +4,10 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/models/media.dart';
+import '../../core/models/navigation_args.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../core/theme/mornye_motion.dart';
@@ -174,6 +176,39 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _minimize() {
     ref.read(landingDipProvider.notifier).trigger();
     Navigator.of(context).pop();
+  }
+
+  /// Abrir el artista desde el reproductor: primero el reproductor
+  /// se baja suavemente con su animación de cierre, y ya abajo se
+  /// busca y se abre el perfil. Nada aparece de repente encima.
+  Future<void> _openArtistSmoothly(MediaItem item) async {
+    final router = GoRouter.of(context);
+    final host = ref.read(hostChannelProvider);
+    final rootContext = Navigator.of(context, rootNavigator: true).context;
+    final errorMessage = context.s.couldNotOpenArtist;
+    final artistLabel = context.s.artist;
+    _minimize();
+    await Future<void>.delayed(MornyeMotion.playerClose);
+    final directId = item.artistBrowseId;
+    final artist = directId != null && directId.isNotEmpty
+        ? MediaItem(
+            id: directId,
+            title: item.channel,
+            channel: artistLabel,
+            browseId: directId,
+            kind: 'artist',
+            pageType: 'MUSIC_PAGE_TYPE_ARTIST',
+          )
+        : await resolveArtistItem(host, item);
+    if (artist == null) {
+      if (rootContext.mounted) {
+        ScaffoldMessenger.of(
+          rootContext,
+        ).showSnackBar(SnackBar(content: Text(errorMessage)));
+      }
+      return;
+    }
+    router.push('/artist', extra: ArtistPageArgs(item: artist));
   }
 
   void _goToPage(PlayerPanel panel) {
@@ -1170,11 +1205,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           ? () => setState(
                               () => _artistsExpanded = !_artistsExpanded,
                             )
-                          : () => openArtistForSong(
-                              context,
-                              ref,
-                              _currentItem(player),
-                            ),
+                          : () => _openArtistSmoothly(_currentItem(player)),
                       child: Text(
                         artistText,
                         maxLines: _artistsExpanded ? null : 1,
@@ -1739,8 +1770,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           MornyeMenuAction(
             icon: CupertinoIcons.mic,
             label: context.s.goToArtist,
-            onPressed: () =>
-                openArtistForSong(context, ref, _currentItem(player)),
+            onPressed: () => _openArtistSmoothly(_currentItem(player)),
           ),
           MornyeMenuAction(
             icon: CupertinoIcons.doc_on_clipboard,
