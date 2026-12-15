@@ -2,8 +2,12 @@ package djfaraon.pocoyitube.music.player
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.net.Uri
-import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -187,11 +191,30 @@ class PlayerManager(private val context: Context) {
     // "can duck" solo baja el volumen mientras dura. La MediaSession
     // de PlaybackService no necesita nada más: el foco vive en el
     // reproductor que la sesión envuelve.
-    val player: ExoPlayer = ExoPlayer.Builder(context)
+    // Decks DJ (1.0.6+52): hay DOS reproductores idénticos que se
+    // alternan. `player` es el deck activo (el que suena y el que
+    // ve la sesión multimedia); el otro es el standby donde se arma
+    // la entrante de AutoMix. Al terminar la mezcla el standby SE
+    // QUEDA como principal, sin seek de entrega: el arreglo anterior
+    // (seek predictivo + resincronización del principal a la
+    // posición del secundario) seguía regresando unos milisegundos
+    // al apagar el secundario, porque la latencia de salida de los
+    // dos AudioTrack nunca se alinea de verdad midiendo posiciones.
+    // Sin seek no hay nada que alinear: la rola entrante nunca deja
+    // de sonar ni se repite un pedazo.
+    var player: ExoPlayer = buildDeck()
+        private set
+
+    // Avisa a PlaybackService que el deck activo cambió, para que
+    // la sesión multimedia apunte al nuevo (MediaSession.setPlayer).
+    var onActiveDeckChanged: ((ExoPlayer) -> Unit)? = null
+
+    private fun buildDeck(): ExoPlayer = ExoPlayer.Builder(context)
         .setWakeMode(C.WAKE_MODE_LOCAL)
         // 1.0 oficial: controles externos (audífonos/bocinas/carro).
         // Al desconectar audífonos o bocina, pausa en vez de seguir
-        // sonando por el altavoz del teléfono (becoming noisy).
+        // sonando por el altavoz del teléfono (becoming noisy). En
+        // los dos decks: durante la mezcla suenan ambos.
         .setHandleAudioBecomingNoisy(true)
         // Adelantar/retroceder de dispositivos externos: 10 s, el
         // mismo salto que usa la app.
@@ -202,23 +225,16 @@ class PlayerManager(private val context: Context) {
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .setUsage(C.USAGE_MEDIA)
                 .build(),
-            true
+            // Foco de audio MANUAL (ver audioFocusListener): si cada
+            // deck pidiera el suyo, el standby le quitaría el foco al
+            // activo al arrancar la mezcla y ExoPlayer pausaría la
+            // rola saliente a media transición.
+            false
         )
-        // Fase 3.6 (buffer, log del teléfono 2026-12-09): el cuelgue
-        // NO es el resolve (0.5-0.9 s, cero caídas a yt-dlp) sino el
-        // STREAM que se queda sin buffer a media rola: `buffer: vacío
-        // 5000ms` + `reanudado tras 6-15 s` repetido (Frecuencia 5
-        // veces en ~90 s, Todo Lo Fue 3 veces). La descarga sostenida
-        // va justa para Opus 251 (~160 kbps): el probe de 16 KB tarda
-        // 350-600 ms y se alarga a 1-2 s con la sesión. Por eso el
-        // buffer es más grande que en 3.3: mínimo 45 s (el loader
-        // rellena con más ganas), máximo 120 s (una red buena banca
-        // el doble de rola por delante: ~2.4 MB a 160 kbps, nada para
-        // el A07), y 5 s tras rebuffer (reanudar con más colchón para
-        // no volver a trabarse a los 3 s). Fase 3.8: el arranque baja
-        // de 1.5 s a 0.8 s (el tap→sonido medido era 5.4 s y ExoPlayer
-        // se llevaba 2.6 s: el buffer grande 45/120 s solo debe
-        // aplicar a SEGUIR sonando, no a empezar).
+        // Buffer grande (fase 3.6): mínimo 45 s, máximo 120 s,
+        // arranque 800 ms, 5 s tras rebuffer. Igual en los dos decks
+        // para que el standby, ya como principal, siga con el mismo
+        // colchón que tenía el deck anterior.
         .setLoadControl(
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
@@ -237,6 +253,115 @@ class PlayerManager(private val context: Context) {
                 .setDataSourceFactory(cachedDataSourceFactory)
         )
         .build()
+
+    // ---------- Foco de audio manual (decks DJ) ----------
+    // Un solo foco para la app, no por deck: se pide cuando el deck
+    // activo quiere sonar y se suelta al pausar/parar. Pérdida
+    // permanente o transitoria (llamada, otra app) pausa; la
+    // transitoria reanuda sola al recuperar; "can duck" baja el
+    // volumen con duckFactor sin tocar el volumen del usuario.
+    private val audioManager: AudioManager? =
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var focusHeld = false
+    private var resumeOnFocusGain = false
+    private var duckFactor = 1f
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                focusHeld = false
+                resumeOnFocusGain = false
+                cancelAutoMix(restoreVolume = true)
+                runCatching { player.pause() }
+                runCatching { mixPlayerInstance?.pause() }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                if (player.playWhenReady) {
+                    resumeOnFocusGain = true
+                    runCatching { player.pause() }
+                    runCatching { mixPlayerInstance?.pause() }
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                duckFactor = 0.2f
+                if (!autoMixActive) {
+                    runCatching { player.volume = _state.value.volume * duckFactor }
+                }
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                focusHeld = true
+                if (duckFactor != 1f) {
+                    duckFactor = 1f
+                    if (!autoMixActive) {
+                        runCatching { player.volume = _state.value.volume }
+                    }
+                }
+                if (resumeOnFocusGain) {
+                    resumeOnFocusGain = false
+                    runCatching { player.play() }
+                }
+            }
+        }
+    }
+
+    private fun requestAudioFocus() {
+        val manager = audioManager ?: return
+        if (focusHeld) return
+        val result = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val request = audioFocusRequest ?: AudioFocusRequest.Builder(
+                    AudioManager.AUDIOFOCUS_GAIN
+                )
+                    .setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setContentType(
+                                android.media.AudioAttributes.CONTENT_TYPE_MUSIC
+                            )
+                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                            .build()
+                    )
+                    .setOnAudioFocusChangeListener(
+                        audioFocusListener,
+                        Handler(Looper.getMainLooper())
+                    )
+                    .setAcceptsDelayedFocusGain(true)
+                    .build()
+                    .also { audioFocusRequest = it }
+                manager.requestAudioFocus(request)
+            } else {
+                @Suppress("DEPRECATION")
+                manager.requestAudioFocus(
+                    audioFocusListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN
+                )
+            }
+        }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        when (result) {
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> focusHeld = true
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> resumeOnFocusGain = true
+            else -> {
+                // Sin foco (llamada en curso): no sonar encima.
+                AppLog.logAction(context, "foco de audio denegado, pausa")
+                runCatching { player.pause() }
+            }
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        if (!focusHeld) return
+        focusHeld = false
+        val manager = audioManager ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { manager.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                manager.abandonAudioFocus(audioFocusListener)
+            }
+        }
+    }
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
@@ -659,8 +784,10 @@ class PlayerManager(private val context: Context) {
         private const val MIN_BITRATE_KBPS = 80L
     }
 
-    init {
-        player.addListener(object : Player.Listener {
+    // Listener del deck ACTIVO: se mueve de deck en cada entrega
+    // AutoMix; el standby no lo lleva para que sus eventos (armado,
+    // buffer) no pinten estado en la UI ni en la sesión.
+    private val playerListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 // Durante la mezcla la entrante ya suena en el
                 // secundario: el seek de entrega del principal no
@@ -673,6 +800,11 @@ class PlayerManager(private val context: Context) {
                 playingSinceMs = if (isPlaying) System.currentTimeMillis() else 0L
                 if (effective) startTicker() else stopTicker()
                 updatePosition()
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) requestAudioFocus()
+                else if (!resumeOnFocusGain) abandonAudioFocus()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -829,7 +961,10 @@ class PlayerManager(private val context: Context) {
                 if (maybeRefreshStream("error ${error.errorCodeName}")) return
                 skipOrStopAfterError()
             }
-        })
+    }
+
+    init {
+        player.addListener(playerListener)
     }
 
     fun playQueue(tracks: List<PlayerTrack>, index: Int) {
@@ -885,6 +1020,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun playStream(url: String, title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", resolveMs: Long = -1, bitrateTier: Int = 0, explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null) {
+        cancelAutoMix(restoreVolume = true)
         val track = PlayerTrack(
             title = title,
             channel = channel,
@@ -1000,6 +1136,12 @@ class PlayerManager(private val context: Context) {
         _state.update { it.copy(queue = queue) }
         runCatching {
             player.addMediaItem(track.toMediaItem(index.toString()))
+            // Deck standby armado con la cola: la apendada también va
+            // a su timeline, o tras la entrega AutoMix la cola del
+            // nuevo principal quedaría corta.
+            if (armedKey != null) {
+                mixPlayerInstance?.addMediaItem(track.toMediaItem(index.toString()))
+            }
             // Autoplay (v1.11.0): si el reproductor ya se había
             // quedado sin rolas (STATE_ENDED) y acaba de llegar una
             // nueva, seguir con ella en vez de quedarse parado con
@@ -1080,6 +1222,11 @@ class PlayerManager(private val context: Context) {
         )
         runCatching {
             player.replaceMediaItem(index, track.toMediaItem(index.toString()))
+            if (armedKey != null) {
+                mixPlayerInstance?.replaceMediaItem(
+                    index, track.toMediaItem(index.toString())
+                )
+            }
             player.seekTo(index, positionMs.coerceAtLeast(0L))
             player.prepare()
             player.play()
@@ -1147,6 +1294,11 @@ class PlayerManager(private val context: Context) {
         AppLog.logAction(context, "stream: subido a itag 251 en ${positionMs}ms (${track.title})")
         runCatching {
             player.replaceMediaItem(index, track.toMediaItem(index.toString()))
+            if (armedKey != null) {
+                mixPlayerInstance?.replaceMediaItem(
+                    index, track.toMediaItem(index.toString())
+                )
+            }
             player.seekTo(index, positionMs.coerceAtLeast(0L))
             player.prepare()
             player.play()
@@ -1467,7 +1619,7 @@ class PlayerManager(private val context: Context) {
             remoteSink?.setVolume(clamped)
             return
         }
-        if (!autoMixActive) player.volume = clamped
+        if (!autoMixActive) player.volume = clamped * duckFactor
     }
 
     fun toggleLike() {
@@ -1535,6 +1687,7 @@ class PlayerManager(private val context: Context) {
         cancelBufferWatchdog(logResume = false)
         stopTicker()
         player.stop()
+        abandonAudioFocus()
         originalQueue = emptyList()
         _positionMs.value = 0L
         _lyricsPositionMs.value = 0L
@@ -1549,7 +1702,9 @@ class PlayerManager(private val context: Context) {
         stopTicker()
         runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
         cancelAutoMix(restoreVolume = false)
+        abandonAudioFocus()
         runCatching { mixPlayerInstance?.release() }
+        mixPlayerInstance = null
         player.release()
     }
 
@@ -1752,27 +1907,11 @@ class PlayerManager(private val context: Context) {
 
     private fun mixPlayer(): ExoPlayer {
         mixPlayerInstance?.let { return it }
-        val created = ExoPlayer.Builder(context)
-            .setWakeMode(C.WAKE_MODE_LOCAL)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .setUsage(C.USAGE_MEDIA)
-                    .build(),
-                // Sin pedir foco: el principal ya lo tiene; pedirlo
-                // aquí pausaría la rola que está saliendo.
-                false
-            )
-            .setLoadControl(
-                DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(20_000, 60_000, 500, 2_000)
-                    .build()
-            )
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(context)
-                    .setDataSourceFactory(cachedDataSourceFactory)
-            )
-            .build()
+        // Deck standby idéntico al activo: al terminar la mezcla se
+        // queda como principal, así que nace con la misma
+        // configuración (buffer, noisy, caché). El foco de audio es
+        // manual y único para la app (ver audioFocusListener).
+        val created = buildDeck()
         mixPlayerInstance = created
         return created
     }
@@ -1787,8 +1926,17 @@ class PlayerManager(private val context: Context) {
             incoming.clearMediaItems()
             incoming.volume = 0f
             incoming.playWhenReady = false
-            incoming.setMediaItem(next.toMediaItem(nextIndex.toString()))
-            incoming.seekTo(cueMs)
+            // Cola COMPLETA en el standby, parado en la entrante: al
+            // terminar la mezcla este deck se queda como principal
+            // (sin seek de entrega) y ya trae timeline, siguiente y
+            // repeat para seguir como si nada.
+            val queue = _state.value.queue
+            incoming.setMediaItems(
+                queue.mapIndexed { i, track -> track.toMediaItem(i.toString()) },
+                nextIndex,
+                cueMs
+            )
+            incoming.repeatMode = player.repeatMode
             incoming.prepare()
             AppLog.logAction(
                 context,
@@ -1844,10 +1992,22 @@ class PlayerManager(private val context: Context) {
             if (armedKey != analysisKey(next)) {
                 incoming.stop()
                 incoming.clearMediaItems()
-                incoming.setMediaItem(next.toMediaItem(nextIndex.toString()))
-                incoming.seekTo(cueMs)
+                val queue = _state.value.queue
+                incoming.setMediaItems(
+                    queue.mapIndexed { i, track -> track.toMediaItem(i.toString()) },
+                    nextIndex,
+                    cueMs
+                )
+                incoming.repeatMode = player.repeatMode
                 incoming.prepare()
             }
+            // El saliente NO debe avanzar solo a la siguiente rola al
+            // terminar la suya: sonaría la entrante desde 0 a volumen
+            // casi cero encima de la mezcla (en el video del usuario
+            // el principal cambió solo a Dale Bogueto en 0:00). Se
+            // pausa al final de su rola y el fundido lo apaga.
+            player.setPauseAtEndOfMediaItems(true)
+            incoming.setPauseAtEndOfMediaItems(false)
             incoming.volume = 0f
             incoming.playbackParameters = PlaybackParameters(matchedSpeed, 1f)
             incoming.play()
@@ -1894,8 +2054,8 @@ class PlayerManager(private val context: Context) {
                 val trim = 1f / kotlin.math.sqrt(
                     maxOf(1f, outGain + inGain)
                 )
-                player.volume = volume * outGain * trim
-                incoming.volume = volume * inGain * trim
+                player.volume = volume * duckFactor * outGain * trim
+                incoming.volume = volume * duckFactor * inGain * trim
                 applyBassSwap(t)
                 // Avance para el crossfade de portada en la UI.
                 _state.update { it.copy(mixProgress = t.toFloat()) }
@@ -1936,153 +2096,162 @@ class PlayerManager(private val context: Context) {
     }
 
     /**
-     * Entrega sin hueco: el reproductor principal salta a la rola
-     * entrante en la posición exacta que lleva la mezcla (sus bytes
-     * ya están en el caché compartido) y el secundario se apaga
-     * cuando el principal ya suena.
+     * Entrega por INTERCAMBIO DE DECKS (1.0.6+52): el standby que
+     * ya está sonando la entrante se queda como reproductor
+     * principal y el saliente pasa a standby, apagado y limpio.
+     *
+     * La entrega anterior hacía seek del principal a la posición
+     * del secundario (predictivo + resincronización medida) y al
+     * apagar el secundario la rola se regresaba unos milisegundos:
+     * las posiciones que reporta ExoPlayer no incluyen la latencia
+     * real de cada AudioTrack, así que "alineado a ±60 ms" en
+     * papel sonaba desfasado en el altavoz. Aquí no hay seek ni
+     * segundo apagado: la entrante nunca deja de sonar, así que no
+     * hay retroceso posible. El listener y la sesión multimedia se
+     * mueven al nuevo deck en el mismo instante.
      */
     private fun promoteAutoMix(next: PlayerTrack, nextIndex: Int, matchedSpeed: Float) {
         val incoming = mixPlayerInstance
-        val position = runCatching { incoming?.currentPosition ?: 0L }
-            .getOrDefault(0L)
         releaseBassEq()
         _state.update { it.copy(mixProgress = 1f) }
-        // El principal entra en silencio: el secundario sigue
-        // sonando a volumen completo hasta que el principal
-        // confirme que ya suena EN la rola nueva y EN la misma
-        // posición. Seek PREDICTIVO: se salta a la posición del
-        // secundario MÁS lo que el seek/buffer va a tardar, porque
-        // el secundario sigue avanzando mientras el principal
-        // bufferiza en silencio. Antes se saltaba a la posición
-        // exacta capturada y al entregar el principal iba atrasado
-        // justo ese tiempo de buffer: al apagar el secundario la
-        // rola se regresaba unos milisegundos y seguía normal.
-        val leadMs = (300L * matchedSpeed).toLong()
-        runCatching {
-            player.volume = 0f
-            player.playbackParameters = PlaybackParameters(matchedSpeed, 1f)
-            player.seekTo(nextIndex, position + leadMs)
-            player.prepare()
-            player.play()
-        }
-        autoMixJob = scope.launch {
-            var waited = 0L
-            var handedOver = false
-            var lastDeltaMs = Long.MAX_VALUE
-            // Resincronización medida: con el principal sonando en
-            // silencio se compara su posición contra la del
-            // secundario; si va atrasado (o adelantado) más de
-            // 60 ms, seek correctivo en silencio con la latencia
-            // que el seek anterior de verdad tardó, y se vuelve a
-            // medir. El secundario nunca deja de sonar en el
-            // proceso, así que no hay hueco ni retroceso audible.
-            var attempts = 0
-            while (waited < 6_000L && attempts < 4) {
-                val seekStart = SystemClock.elapsedRealtime()
-                var ready = false
-                while (waited < 6_000L) {
-                    if (player.currentMediaItemIndex == nextIndex &&
-                        player.playbackState == Player.STATE_READY &&
-                        player.isPlaying
-                    ) {
-                        ready = true
-                        break
-                    }
-                    delay(25L)
-                    waited += 25L
-                }
-                if (!ready) break
-                val seekLatencyMs = SystemClock.elapsedRealtime() - seekStart
-                val incomingPos = runCatching {
-                    incoming?.currentPosition ?: player.currentPosition
-                }.getOrDefault(player.currentPosition)
-                lastDeltaMs = incomingPos - player.currentPosition
-                if (kotlin.math.abs(lastDeltaMs) <= 60L) {
-                    handedOver = true
-                    break
-                }
-                attempts++
-                if (attempts >= 4 || waited >= 6_000L) break
-                val correctiveLeadMs =
-                    (seekLatencyMs.coerceIn(80L, 500L) * matchedSpeed).toLong()
-                runCatching {
-                    player.seekTo(
-                        nextIndex,
-                        player.currentPosition + lastDeltaMs + correctiveLeadMs
-                    )
-                }
-            }
-            if (handedOver) {
-                // Posiciones alineadas a ±60 ms: cruce muy corto de
-                // volumen (120 ms), ni hueco ni eco de doble rola
-                // desfasada.
-                val volume = _state.value.volume
-                val steps = 6
-                for (i in 1..steps) {
-                    val t = i.toDouble() / steps
-                    runCatching {
-                        player.volume = volume * AutoMixCurves.inGain(t)
-                        incoming?.volume = volume * AutoMixCurves.outGain(t)
-                    }
-                    delay(20L)
-                }
-                runCatching { player.volume = volume }
-            } else {
-                // El principal no confirmó: que suene él de todos
-                // modos (mejor que silencio) y se registra.
-                runCatching { player.volume = _state.value.volume }
-                AppLog.logAction(
-                    context,
-                    "automix: entrega sin confirmar en ${waited}ms (${next.title})"
-                )
+        val queue = _state.value.queue
+        val incomingReady = incoming != null &&
+            incoming.playbackState == Player.STATE_READY &&
+            incoming.isPlaying
+        if (!incomingReady || incoming == null) {
+            // La entrante no llegó a sonar (buffer/red): entrega
+            // clásica en el deck activo, a la siguiente rola en su
+            // cue, mejor que quedarse en silencio o en la saliente
+            // pausada al final de su rola.
+            AppLog.logAction(
+                context,
+                "automix: entrante no lista, entrega clásica (${next.title})"
+            )
+            runCatching {
+                player.setPauseAtEndOfMediaItems(false)
+                player.volume = _state.value.volume * duckFactor
+                player.playbackParameters = PlaybackParameters(matchedSpeed, 1f)
+                player.seekTo(nextIndex, 0L)
+                player.prepare()
+                player.play()
             }
             runCatching {
                 incoming?.pause()
                 incoming?.stop()
                 incoming?.clearMediaItems()
             }
-            autoMixActive = false
-            autoMixForKey = null
-            armedKey = null
-            _state.update {
-                it.copy(
-                    isMixing = false,
-                    mixingNextTitle = null,
-                    mixingNextThumbnailUrl = null,
-                    mixingNextVideoId = null,
-                    mixProgress = 0f,
-                    isPlaying = player.isPlaying,
-                    isBuffering = player.playbackState == Player.STATE_BUFFERING
-                )
+            finishAutoMix(next, nextIndex, matchedSpeed, swapped = false)
+            return
+        }
+        val outgoing = player
+        // Índice real del entrante (si la rola era cortísima y ya
+        // avanzó dentro de su timeline, el estado sigue al deck).
+        val actualIndex = incoming.currentMediaItemIndex
+            .takeIf { it in queue.indices } ?: nextIndex
+        val actualTrack = queue.getOrNull(actualIndex) ?: next
+        val position = runCatching { incoming.currentPosition }
+            .getOrDefault(0L)
+        // Volumen final exacto en el entrante; el saliente se apaga
+        // ya fundido a cero por la curva, así que pararlo no corta
+        // nada audible.
+        runCatching {
+            incoming.volume = _state.value.volume * duckFactor
+            incoming.repeatMode = outgoing.repeatMode
+        }
+        runCatching {
+            outgoing.pause()
+            outgoing.stop()
+            outgoing.clearMediaItems()
+            outgoing.setPauseAtEndOfMediaItems(false)
+            outgoing.volume = _state.value.volume * duckFactor
+        }
+        // Intercambio: listener y sesión al nuevo principal.
+        outgoing.removeListener(playerListener)
+        player = incoming
+        mixPlayerInstance = outgoing
+        incoming.addListener(playerListener)
+        onActiveDeckChanged?.invoke(incoming)
+        AppLog.logAction(
+            context,
+            "automix: mezcla completa, deck entrante queda como " +
+                "principal sin seek (${actualTrack.title} en ${position}ms)"
+        )
+        finishAutoMix(actualTrack, actualIndex, matchedSpeed, swapped = true)
+    }
+
+    /** Cierre común de la mezcla: estado, autoplay y tempo. */
+    private fun finishAutoMix(
+        track: PlayerTrack,
+        index: Int,
+        matchedSpeed: Float,
+        swapped: Boolean
+    ) {
+        autoMixActive = false
+        autoMixForKey = null
+        armedKey = null
+        streamRefreshAttempts = 0
+        streamRefreshInFlight = false
+        val queue = _state.value.queue
+        _state.update {
+            it.copy(
+                current = track,
+                currentIndex = index,
+                isLiked = isLiked(track),
+                isMixing = false,
+                mixingNextTitle = null,
+                mixingNextThumbnailUrl = null,
+                mixingNextVideoId = null,
+                mixProgress = 0f,
+                isPlaying = player.isPlaying,
+                isBuffering = player.playbackState == Player.STATE_BUFFERING,
+                durationMs = player.duration.coerceAtLeast(0L)
+            )
+        }
+        updatePosition()
+        // Lo que el listener habría hecho en una transición normal:
+        // rellenar autoplay si quedan pocas y pre-bufferear la
+        // siguiente. En el intercambio no hay transición que lo
+        // dispare porque el deck ya venía sonando esta rola.
+        if (swapped) {
+            if (queue.size >= 2 && index >= queue.size - 2) {
+                onQueueRunningLow?.invoke(track)
             }
-            // Regreso suave de tempo al original de la rola (10 s),
-            // como soltar el pitch fader poco a poco.
-            val target = _state.value.playbackSpeed
-            if (abs(matchedSpeed - target) > 0.005f) {
-                tempoReturnJob?.cancel()
-                tempoReturnJob = scope.launch {
-                    val steps = 100
-                    for (i in 1..steps) {
-                        val speed = matchedSpeed +
-                            (target - matchedSpeed) * i / steps
-                        runCatching {
-                            player.playbackParameters =
-                                PlaybackParameters(speed, 1f)
-                        }
-                        delay(100L)
+            maybePrebufferNext()
+        }
+        // Regreso suave de tempo al original de la rola (10 s),
+        // como soltar el pitch fader poco a poco. `player` ya es el
+        // deck entrante tras el intercambio.
+        val target = _state.value.playbackSpeed
+        if (abs(matchedSpeed - target) > 0.005f) {
+            tempoReturnJob?.cancel()
+            tempoReturnJob = scope.launch {
+                val steps = 100
+                for (i in 1..steps) {
+                    val speed = matchedSpeed +
+                        (target - matchedSpeed) * i / steps
+                    runCatching {
+                        player.playbackParameters =
+                            PlaybackParameters(speed, 1f)
                     }
+                    delay(100L)
                 }
             }
-            AppLog.logAction(
-                context,
-                "automix: mezcla completa, suena ${next.title} " +
-                    "(entrega en ${waited}ms, desfase ${lastDeltaMs}ms)"
-            )
         }
     }
 
     private fun cancelAutoMix(restoreVolume: Boolean) {
         if (!autoMixActive && autoMixJob?.isActive != true) {
+            // Solo armado (standby bufferizando en silencio): se
+            // limpia igual, para que no quede un deck fantasma con
+            // la cola vieja si el usuario saltó de rola.
+            if (armedKey != null) {
+                runCatching {
+                    mixPlayerInstance?.pause()
+                    mixPlayerInstance?.stop()
+                    mixPlayerInstance?.clearMediaItems()
+                }
+                armedKey = null
+            }
             autoMixForKey = null
             return
         }
@@ -2094,8 +2263,9 @@ class PlayerManager(private val context: Context) {
             mixPlayerInstance?.stop()
             mixPlayerInstance?.clearMediaItems()
         }
+        runCatching { player.setPauseAtEndOfMediaItems(false) }
         if (restoreVolume) {
-            runCatching { player.volume = _state.value.volume }
+            runCatching { player.volume = _state.value.volume * duckFactor }
         }
         autoMixActive = false
         autoMixForKey = null

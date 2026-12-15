@@ -98,6 +98,23 @@ class PlaybackService : MediaSessionService() {
         // se queda: el manager reemplaza esa notificación plana por la
         // de medios con el mismo id 1001 en cuanto suena la rola.
         addSession(mediaSession!!)
+        // Decks DJ de AutoMix: al terminar una mezcla el deck
+        // entrante queda como principal (sin seek de entrega, para
+        // que la rola no se regrese unos milisegundos). La sesión
+        // debe apuntar al deck nuevo o los controles externos y la
+        // notificación seguirían hablando con el deck apagado.
+        playerManager.onActiveDeckChanged = {
+            runCatching {
+                mediaSession?.setPlayer(
+                    ExternalControlsPlayer(this, playerManager)
+                )
+            }.onFailure {
+                AppLog.logAction(
+                    this,
+                    "PlaybackService setPlayer FALLO: ${it.message}"
+                )
+            }
+        }
     }
 
     // Fase 3.10: no reiniciar el servicio tras una muerte por RAM.
@@ -161,6 +178,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         AppLog.logAction(this, "PlaybackService onDestroy")
+        playerManager?.onActiveDeckChanged = null
         mediaSession?.release()
         mediaSession = null
         super.onDestroy()
