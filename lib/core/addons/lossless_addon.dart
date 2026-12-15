@@ -4,15 +4,28 @@ import 'dart:io';
 import 'dart:typed_data';
 
 /// Addons lossless compatibles con el protocolo abierto de BitChord
-/// (manifest.json + search + stream, todo GET/JSON). PocoyiTUBE no
-/// trae ningún addon precargado: el usuario agrega los suyos por URL
-/// en Ajustes → Conexiones → Fuentes lossless, igual que BitChord.
+/// (manifest.json + search + stream, todo GET/JSON). PocoyiTUBE trae
+/// su fuente lossless integrada, sin servidor propio ni API en la
+/// nube: resuelve directo desde un índice público que entrega FLAC
+/// real verificado por bytes. El usuario puede apagarla o quitarla,
+/// y agregar más addons por URL en Ajustes → Conexiones.
 ///
 /// Compatibilidad real: los addons cuyo manifest declara
 /// `"bitchordAuth": true` solo aceptan la app oficial de BitChord
 /// (prueba de hardware atada a su llave de firma); desde PocoyiTUBE
 /// responden 401 y aquí se reporta ese motivo tal cual, sin fingir
 /// que funcionan. Los addons sin esa exigencia sí son compatibles.
+/// Fuente lossless integrada de PocoyiTUBE: sin pegar link, sin
+/// nube propia y sin Supabase. El índice público de fondo puede
+/// caerse o no tener una rola; en ese caso suena YouTube normal.
+const builtInLosslessAddon = LosslessAddon(
+  baseUrl:
+      'https://stream.pencarimovie.com/66ff097863dedb7ccd8401d5ffe616f3/music',
+  id: 'pocoyitube-lossless',
+  name: 'PocoyiTUBE Lossless',
+  version: '1',
+);
+
 class LosslessAddon {
   const LosslessAddon({
     required this.baseUrl,

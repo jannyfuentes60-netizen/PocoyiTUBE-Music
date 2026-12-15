@@ -187,8 +187,8 @@ class ConnectionsScreen extends ConsumerWidget {
   }
 }
 
-/// Fuentes lossless: addons del usuario por URL (protocolo abierto
-/// de BitChord). Sin ninguno precargado. Si un addon resuelve la
+/// Fuentes lossless: la integrada de PocoyiTUBE precargada, más
+/// addons del usuario por URL. Si una fuente resuelve la
 /// rola en FLAC real verificado suena eso; si no, YouTube normal.
 class _LosslessSourcesSection extends ConsumerWidget {
   const _LosslessSourcesSection();

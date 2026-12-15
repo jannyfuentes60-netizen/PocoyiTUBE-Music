@@ -7,10 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/providers.dart';
 import 'lossless_addon.dart';
 
-/// Addons lossless del usuario (Ajustes → Conexiones → Fuentes).
-/// Sin ninguno precargado: cada quien agrega los suyos por URL.
-/// Se guardan en el teléfono y se sincronizan con el host nativo,
-/// que es quien reproduce y descarga.
+/// Fuentes lossless (Ajustes → Conexiones → Fuentes): la integrada
+/// de PocoyiTUBE viene precargada y activada, sin pegar link; el
+/// usuario puede apagarla, quitarla o agregar más por URL. Se
+/// guardan en el teléfono y se sincronizan con el host nativo.
 final losslessAddonsProvider =
     NotifierProvider<LosslessAddonsNotifier, List<LosslessAddon>>(
       LosslessAddonsNotifier.new,
@@ -22,6 +22,7 @@ class LosslessAddonsNotifier extends Notifier<List<LosslessAddon>> {
 
   final LosslessAddonClient _client;
   static const preferenceKey = 'lossless_addons_v1';
+  static const builtInRemovedKey = 'lossless_builtin_removed_v1';
 
   @override
   List<LosslessAddon> build() {
@@ -32,19 +33,28 @@ class LosslessAddonsNotifier extends Notifier<List<LosslessAddon>> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(preferenceKey);
-    if (raw == null || raw.isEmpty) return;
-    try {
-      final decoded = jsonDecode(raw) as List<dynamic>;
-      state = decoded
-          .whereType<Map<dynamic, dynamic>>()
-          .map((e) => LosslessAddon.fromJson(Map<String, dynamic>.from(e)))
-          .where((addon) => addon.baseUrl.isNotEmpty && addon.id.isNotEmpty)
-          .toList();
-      await _syncNative();
-    } catch (_) {
-      // JSON corrupto: se empieza sin addons, sin crashear.
-      state = const <LosslessAddon>[];
+    var loaded = <LosslessAddon>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as List<dynamic>;
+        loaded = decoded
+            .whereType<Map<dynamic, dynamic>>()
+            .map((e) => LosslessAddon.fromJson(Map<String, dynamic>.from(e)))
+            .where((addon) => addon.baseUrl.isNotEmpty && addon.id.isNotEmpty)
+            .toList();
+      } catch (_) {
+        loaded = <LosslessAddon>[];
+      }
     }
+    // Fuente integrada: precargada salvo que el usuario la haya
+    // quitado. Si ya la tenía agregada a mano, no se duplica.
+    final removed = prefs.getBool(builtInRemovedKey) ?? false;
+    if (!removed &&
+        !loaded.any((a) => a.baseUrl == builtInLosslessAddon.baseUrl)) {
+      loaded = <LosslessAddon>[builtInLosslessAddon, ...loaded];
+    }
+    state = loaded;
+    await _save();
   }
 
   Future<void> _save() async {
@@ -81,6 +91,10 @@ class LosslessAddonsNotifier extends Notifier<List<LosslessAddon>> {
   }
 
   Future<void> remove(LosslessAddon addon) async {
+    if (addon.baseUrl == builtInLosslessAddon.baseUrl) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(builtInRemovedKey, true);
+    }
     state = state.where((a) => a.baseUrl != addon.baseUrl).toList();
     await _save();
   }

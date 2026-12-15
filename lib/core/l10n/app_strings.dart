@@ -52,8 +52,8 @@ class AppStrings {
   );
   String get losslessSources => _t('Fuentes lossless', 'Lossless sources');
   String get losslessSourcesHint => _t(
-    'Agrega tus addons lossless por URL. Si un addon tiene la canción en FLAC real, suena eso; si no, YouTube Music normal. La app no trae ninguno precargado.',
-    'Add your lossless addons by URL. If an addon has the song in real FLAC, that plays; otherwise normal YouTube Music. The app ships with none preloaded.',
+    'PocoyiTUBE Lossless ya viene integrado, sin pegar link. Si tiene la canción en FLAC real, suena eso; si no, YouTube Music normal. Puedes agregar más addons por URL.',
+    'PocoyiTUBE Lossless is built in, no link to paste. If it has the song in real FLAC, that plays; otherwise normal YouTube Music. You can add more addons by URL.',
   );
   String get addAddon => _t('Agregar addon', 'Add addon');
   String get addonUrlHint => _t(
