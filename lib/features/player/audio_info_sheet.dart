@@ -112,18 +112,10 @@ class _AudioInfo {
     bitrateKbps: bitrateKbps,
   ).qualityLabel;
 
-  /// Sin pérdida: formato o códec en el set de Mornye, o bitDepth
-  /// conocido — un códec con pérdida no tiene bit depth (MediaMetadata
-  /// Retriever lo devuelve null en MP3/AAC, y en M4A el códec se asume
-  /// AAC por la MIME, así que el bitDepth es la señal que distingue un
-  /// ALAC en contenedor M4A).
-  bool get lossless {
-    final f = (format ?? '').toLowerCase();
-    final c = (codec ?? '').toLowerCase();
-    return _losslessFormats.contains(f) ||
-        _losslessFormats.contains(c) ||
-        (bitDepth ?? 0) > 0;
-  }
+  /// Sin pérdida solo FLAC/WAV/ALAC verificados. OPUS/MP3/M4A/
+  /// AAC/OGG son con pérdida aunque haya bitDepth reportado.
+  bool get lossless =>
+      AudioFormatInfo.isLosslessFormat(format, codec, bitDepth);
 
   bool get hiRes =>
       lossless && ((bitDepth ?? 0) > 16 || (sampleRateHz ?? 0) > 48000);
@@ -144,8 +136,6 @@ class _AudioInfo {
     _ => strings.unavailable,
   };
 }
-
-const _losslessFormats = {'flac', 'alac', 'wav', 'aiff', 'ape', 'wv', 'pcm'};
 
 class _AudioInfoSheet extends StatefulWidget {
   const _AudioInfoSheet({required this.player, required this.host});

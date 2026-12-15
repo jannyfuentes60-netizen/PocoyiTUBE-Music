@@ -416,14 +416,43 @@ class AudioFormatInfo {
         bitrateKbps: (json['bitrateKbps'] as num?)?.toInt(),
       );
 
+  /// ¿Sin pérdida de verdad? Solo FLAC/WAV/ALAC (y AIFF/APE/WV/PCM)
+  /// verificados por formato o códec. OPUS/MP3/M4A/AAC/OGG y demás
+  /// con pérdida NUNCA son sin pérdida, aunque el reproductor
+  /// reporte bitDepth (ExoPlayer lo da también en OPUS: por eso
+  /// salía "OPUS · Sin pérdida", 2026-12-15). El contenedor M4A
+  /// solo es sin pérdida si el códec es ALAC; sin códec conocido,
+  /// el bitDepth distingue ALAC de AAC.
+  static bool isLosslessFormat(String? format, String? codec, int? bitDepth) {
+    String norm(String? value) =>
+        (value ?? '').toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    const lossless = {'flac', 'alac', 'wav', 'wave', 'aiff', 'ape', 'wv', 'pcm'};
+    const lossy = {
+      'opus', 'mp3', 'aac', 'ogg', 'oga', 'vorbis', 'wma', 'webm',
+      'm4a', 'mp4', 'amr', 'ac3', 'eac3', 'dts',
+    };
+    final f = norm(format);
+    final c = norm(codec);
+    if (lossless.contains(c)) return true;
+    if (lossy.contains(c)) return false;
+    if (lossless.contains(f)) return true;
+    // M4A/MP4 sin códec: ALAC trae bitDepth, AAC no.
+    if (f == 'm4a' || f == 'mp4') return (bitDepth ?? 0) > 0;
+    if (lossy.contains(f)) return false;
+    return false;
+  }
+
+  bool get lossless => isLosslessFormat(format, null, bitDepth);
+
   String get qualityLabel {
     final parts = <String>[];
     if (format != null && format!.isNotEmpty) {
       parts.add(format!.toUpperCase());
     }
-    if ((bitDepth ?? 0) > 0) parts.add('$bitDepth-bit');
+    // Bits solo en sin pérdida; en con pérdida van los kbps.
+    if (lossless && (bitDepth ?? 0) > 0) parts.add('$bitDepth-bit');
     if ((sampleRateHz ?? 0) > 0) parts.add(_khz(sampleRateHz!));
-    if ((bitDepth ?? 0) == 0 && (bitrateKbps ?? 0) > 0) {
+    if (!lossless && (bitrateKbps ?? 0) > 0) {
       parts.add('$bitrateKbps kbps');
     }
     return parts.join('  ·  ');
