@@ -39,9 +39,9 @@ Widget topProfileFlightShuttle(
 
   if (!isProfile(fromHeroContext) && !isProfile(toHeroContext)) {
     final toWidget = toHeroContext.widget;
-    if (toWidget is Hero) return toWidget.child;
+    if (toWidget is Hero) return RepaintBoundary(child: toWidget.child);
   }
-  return const ProfileGlassFace();
+  return const RepaintBoundary(child: ProfileGlassFace());
 }
 
 /// Icono de personita (o foto de la cuenta de YouTube si hay
