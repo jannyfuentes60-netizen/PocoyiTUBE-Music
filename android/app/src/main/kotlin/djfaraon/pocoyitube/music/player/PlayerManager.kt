@@ -3,6 +3,7 @@ package djfaraon.pocoyitube.music.player
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -1946,46 +1947,84 @@ class PlayerManager(private val context: Context) {
             .getOrDefault(0L)
         releaseBassEq()
         _state.update { it.copy(mixProgress = 1f) }
+        // El principal entra en silencio: el secundario sigue
+        // sonando a volumen completo hasta que el principal
+        // confirme que ya suena EN la rola nueva y EN la misma
+        // posición. Seek PREDICTIVO: se salta a la posición del
+        // secundario MÁS lo que el seek/buffer va a tardar, porque
+        // el secundario sigue avanzando mientras el principal
+        // bufferiza en silencio. Antes se saltaba a la posición
+        // exacta capturada y al entregar el principal iba atrasado
+        // justo ese tiempo de buffer: al apagar el secundario la
+        // rola se regresaba unos milisegundos y seguía normal.
+        val leadMs = (300L * matchedSpeed).toLong()
         runCatching {
-            // El principal entra en silencio: el secundario sigue
-            // sonando a volumen completo hasta que el principal
-            // confirme que ya suena EN la rola nueva. Antes se
-            // apagaba el secundario en cuanto el principal decía
-            // isPlaying (todavía en la rola vieja, antes del seek)
-            // y quedaba el hueco de buffer: se pausaba y reanudaba
-            // justo al cambiar portada y nombre.
             player.volume = 0f
             player.playbackParameters = PlaybackParameters(matchedSpeed, 1f)
-            player.seekTo(nextIndex, position)
+            player.seekTo(nextIndex, position + leadMs)
             player.prepare()
             player.play()
         }
         autoMixJob = scope.launch {
             var waited = 0L
             var handedOver = false
-            while (waited < 6_000L) {
-                if (player.currentMediaItemIndex == nextIndex &&
-                    player.playbackState == Player.STATE_READY &&
-                    player.isPlaying
-                ) {
+            var lastDeltaMs = Long.MAX_VALUE
+            // Resincronización medida: con el principal sonando en
+            // silencio se compara su posición contra la del
+            // secundario; si va atrasado (o adelantado) más de
+            // 60 ms, seek correctivo en silencio con la latencia
+            // que el seek anterior de verdad tardó, y se vuelve a
+            // medir. El secundario nunca deja de sonar en el
+            // proceso, así que no hay hueco ni retroceso audible.
+            var attempts = 0
+            while (waited < 6_000L && attempts < 4) {
+                val seekStart = SystemClock.elapsedRealtime()
+                var ready = false
+                while (waited < 6_000L) {
+                    if (player.currentMediaItemIndex == nextIndex &&
+                        player.playbackState == Player.STATE_READY &&
+                        player.isPlaying
+                    ) {
+                        ready = true
+                        break
+                    }
+                    delay(25L)
+                    waited += 25L
+                }
+                if (!ready) break
+                val seekLatencyMs = SystemClock.elapsedRealtime() - seekStart
+                val incomingPos = runCatching {
+                    incoming?.currentPosition ?: player.currentPosition
+                }.getOrDefault(player.currentPosition)
+                lastDeltaMs = incomingPos - player.currentPosition
+                if (kotlin.math.abs(lastDeltaMs) <= 60L) {
                     handedOver = true
                     break
                 }
-                delay(50L)
-                waited += 50L
+                attempts++
+                if (attempts >= 4 || waited >= 6_000L) break
+                val correctiveLeadMs =
+                    (seekLatencyMs.coerceIn(80L, 500L) * matchedSpeed).toLong()
+                runCatching {
+                    player.seekTo(
+                        nextIndex,
+                        player.currentPosition + lastDeltaMs + correctiveLeadMs
+                    )
+                }
             }
             if (handedOver) {
-                // Cruce corto de volumen entre los dos reproductores
-                // en la misma posición: ni hueco ni doble volumen.
+                // Posiciones alineadas a ±60 ms: cruce muy corto de
+                // volumen (120 ms), ni hueco ni eco de doble rola
+                // desfasada.
                 val volume = _state.value.volume
-                val steps = 8
+                val steps = 6
                 for (i in 1..steps) {
                     val t = i.toDouble() / steps
                     runCatching {
                         player.volume = volume * AutoMixCurves.inGain(t)
                         incoming?.volume = volume * AutoMixCurves.outGain(t)
                     }
-                    delay(40L)
+                    delay(20L)
                 }
                 runCatching { player.volume = volume }
             } else {
@@ -2037,7 +2076,7 @@ class PlayerManager(private val context: Context) {
             AppLog.logAction(
                 context,
                 "automix: mezcla completa, suena ${next.title} " +
-                    "(entrega en ${waited}ms)"
+                    "(entrega en ${waited}ms, desfase ${lastDeltaMs}ms)"
             )
         }
     }
