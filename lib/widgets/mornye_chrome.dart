@@ -104,6 +104,7 @@ class MornyeGlassPanel extends ConsumerWidget {
     this.smoothCorners = false,
     this.highlightIntensity = 1,
     this.glassProgress = 1,
+    this.darkVeil = 0.35,
   });
 
   const MornyeGlassPanel.overlay({
@@ -112,7 +113,7 @@ class MornyeGlassPanel extends ConsumerWidget {
     this.radius = 32,
     this.firstInGroup = true,
     this.lastInGroup = true,
-    this.tintOpacity = 0.78,
+    this.tintOpacity = 0.52,
     this.tintColor,
     this.blurEnabled = true,
     this.samplesBackdrop = true,
@@ -121,6 +122,12 @@ class MornyeGlassPanel extends ConsumerWidget {
     this.smoothCorners = false,
     this.highlightIntensity = 1,
     this.glassProgress = 1,
+    // 1.0.6+61: menús flotantes con MÁS vidrio y menos opacos
+    // (antes tinte 0.78 + velo negro 0.35 = casi sólido). Tinte
+    // 0.52 y velo 0.12: se ve el fondo desenfocado a través del
+    // menú, como el vidrio de navegación de Mornye (0.36 oscuro),
+    // sin perder legibilidad del texto.
+    this.darkVeil = 0.12,
   }) : strongTint = true;
 
   /// A computer's panel: tinted nearly solid and without the lens, which
@@ -141,7 +148,8 @@ class MornyeGlassPanel extends ConsumerWidget {
        highlightBorder = false,
        smoothCorners = false,
        highlightIntensity = 1,
-       glassProgress = 1;
+       glassProgress = 1,
+       darkVeil = 0.35;
 
   /// The [tintOpacity] of a computer's panel.
   static const double desktopPanelTint = 1;
@@ -165,6 +173,9 @@ class MornyeGlassPanel extends ConsumerWidget {
   final double highlightIntensity;
   final double glassProgress;
 
+  /// Velo negro bajo el tinte en tema oscuro (ver MornyeGlass).
+  final double darkVeil;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MornyeGlass.navigation(
@@ -181,6 +192,7 @@ class MornyeGlassPanel extends ConsumerWidget {
       smoothCorners: smoothCorners,
       highlightIntensity: highlightIntensity,
       glassProgress: glassProgress,
+      darkVeil: darkVeil,
       // Tile ink must paint above the glass tint rather than beneath it.
       child: Material(type: MaterialType.transparency, child: child),
     );
@@ -207,6 +219,7 @@ class MornyeGlass extends ConsumerWidget {
     this.smoothCorners = false,
     this.highlightIntensity = 1,
     this.glassProgress = 1,
+    this.darkVeil = 0.35,
   });
 
   // Quantized and shared across surfaces. Avoid composed color filters and
@@ -263,6 +276,11 @@ class MornyeGlass extends ConsumerWidget {
 
   /// Reveal glass through its tint, without isolating the backdrop in opacity.
   final double glassProgress;
+
+  /// Alfa del velo negro que acota fondos claros en tema oscuro.
+  /// 0.35 por defecto (chrome); los menús flotantes pasan 0.12 para
+  /// que se vea más el vidrio y menos una placa opaca (1.0.6+61).
+  final double darkVeil;
 
   /// Plain-page surfaces keep their tint without filtering a uniform backdrop.
   final bool samplesBackdrop;
@@ -322,7 +340,7 @@ class MornyeGlass extends ConsumerWidget {
         // Bound bright artwork with paint instead of filtering backdrop luma.
         baseTint = Color.alphaBlend(
           baseTint,
-          Colors.black.withValues(alpha: 0.35),
+          Colors.black.withValues(alpha: darkVeil),
         );
       }
       // Let the upper end of the clarity slider reveal more of the page. Keep

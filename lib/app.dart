@@ -3,7 +3,6 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart' show Priority;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -378,10 +377,10 @@ class PocoyiTubeApp extends ConsumerWidget {
     final update = ref.watch(updateControllerProvider);
     final language = ref.watch(appLanguageProvider);
     final setupCompleted = ref.watch(initialSetupCompletedProvider);
-    // AutoMix: instanciar al arrancar empuja el ajuste guardado al motor.
-    ref.watch(autoMixProvider);
-    // Transiciones creadas: empujarlas al motor al arrancar.
-    ref.watch(customTransitionsProvider);
+    // 1.0.6+61: AutoMix y transiciones creadas ya NO se instancian
+    // en el build raíz: su carga (prefs + empuje al motor por canal)
+    // competía con el primer frame. El shell los instancia tras el
+    // primer frame (ver _ShellState.initState).
     // Sin alternador de temas (cancelado por el usuario): la app
     // sigue el tema del sistema. El idioma sí es ajuste (5.4): del
     // dispositivo o fijado, aplicado en vivo por MaterialApp.
@@ -525,9 +524,20 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
         .read(hostChannelProvider)
         .shareUrlStream
         .listen(_openShareSheet);
-    // 5.9: calentar en reposo, sin bloquear el primer frame ni la
-    // carga de Inicio. Tarea idle: corre cuando el hilo está libre.
-    WidgetsBinding.instance.scheduleTask(_warmUp, Priority.idle);
+    // 1.0.6+61: ajustes que se empujan al motor (AutoMix y
+    // transiciones creadas) tras el primer frame, no en el build
+    // raíz: su carga de prefs + canal no compite con el arranque.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(autoMixProvider);
+      ref.read(customTransitionsProvider);
+    });
+    // Calentar el vidrio poco después del primer frame (1.0.6+61:
+    // antes tarea idle, que con Inicio cargando red/portadas podía
+    // tardar segundos y la primera animación pagaba los shaders).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future<void>.delayed(const Duration(milliseconds: 350), _warmUp);
+    });
   }
 
   /// Primera entrada a otra sección sin trabón (5.9).
@@ -671,15 +681,9 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final glassEnabled = ref.watch(glassActuallyEnabledProvider);
     final collapsed = ref.watch(chromeCollapsedProvider);
-    // Vidrio seguro en primer frame: arranca apagado (flat) y se arma
-    // tras el primer frame, UNA sola vez. El vidrio del primer frame
-    // tumbaba el A07 en la v1.12.0 Kotlin.
-    final armed = ref.watch(glassArmedProvider);
-    if (!armed) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => ref.read(glassArmedProvider.notifier).set(true),
-      );
-    }
+    // 1.0.6+61: el vidrio va puesto desde el primer frame (ver
+    // GlassArmedNotifier); ya no hay armado tras el primer frame ni
+    // la reconstrucción masiva que clavaba el arranque.
     ref.listen(landingDipProvider, (previous, next) {
       if (previous != next) _triggerDip();
     });

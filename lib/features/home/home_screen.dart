@@ -290,7 +290,7 @@ class HomeScreen extends ConsumerWidget {
               },
               loading: () => const SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(child: CupertinoActivityIndicator(radius: 16)),
               ),
               error: (error, _) => SliverFillRemaining(
                 hasScrollBody: false,

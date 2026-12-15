@@ -33,11 +33,12 @@ import 'core/settings/app_settings.dart';
 /// el arranque. Sin tope de fps: vsync manda (90/120/144 Hz).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // 5.8 arranque: nivel por RAM y preferencias se leen EN PARALELO
-  // (antes dos esperas en serie antes del primer frame).
-  final tierFuture = _resolveTier();
+  // 1.0.6+61 arranque: el nivel por RAM se lee SÍNCRONO (un archivo
+  // chico de /proc, microsegundos) y la única espera antes del
+  // primer frame es SharedPreferences. Antes tier y prefs eran dos
+  // futuros y el primer frame esperaba la cadena completa.
+  final tier = _resolveTierSync();
   final prefsFuture = SharedPreferences.getInstance();
-  final tier = await tierFuture;
   // 5.4: idioma, bandera de configuración inicial, vidrio elegido y
   // formato/calidad por defecto se precargan para que el primer
   // frame ya salga como el usuario lo dejó (sin parpadeo de idioma
@@ -151,11 +152,13 @@ class RuntimeTier {
   }
 }
 
-/// RAM total desde /proc/meminfo (sin plugin nuevo). Si no se puede
-/// leer, estándar (el default seguro de Mornye).
-Future<RuntimeTier> _resolveTier() async {
+/// RAM total desde /proc/meminfo (sin plugin nuevo), síncrono: es
+/// un archivo chico y así el arranque no espera un futuro más antes
+/// del primer frame (1.0.6+61). Si no se puede leer, estándar (el
+/// default seguro de Mornye).
+RuntimeTier _resolveTierSync() {
   try {
-    final meminfo = await File('/proc/meminfo').readAsString();
+    final meminfo = File('/proc/meminfo').readAsStringSync();
     final match = RegExp(r'MemTotal:\s+(\d+)\s+kB').firstMatch(meminfo);
     final totalMb = (int.tryParse(match?.group(1) ?? '') ?? 0) ~/ 1024;
     return RuntimeTier.forRamMb(totalMb);

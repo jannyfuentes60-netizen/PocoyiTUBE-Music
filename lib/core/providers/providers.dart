@@ -57,12 +57,17 @@ class GlassModeNotifier extends Notifier<GlassMode> {
   }
 }
 
-/// Vidrio armado: false en el primer frame (vidrio apagado/flat) y true
-/// tras él. Lección de la v1.12.0 Kotlin: el vidrio del primer frame
-/// tumbaba el A07, así que el vidrio solo se prende tras el primer frame.
+/// Vidrio armado desde el primer frame (1.0.6+61). Antes arrancaba
+/// apagado (flat) y se prendía tras el primer frame por una lección
+/// de la v1.12.0 Kotlin (AGSL); en Flutter/Impeller eso dejaba la app
+/// clavada en un primer frame sin liquid glass y el armado disparaba
+/// la reconstrucción de TODAS las superficies de vidrio + compilación
+/// de shaders de golpe en el segundo frame: el trabón al entrar que
+/// reportó el usuario. Con el vidrio puesto desde el inicio, el
+/// primer frame ya sale completo y no hay reconstrucción masiva.
 class GlassArmedNotifier extends Notifier<bool> {
   @override
-  bool build() => false;
+  bool build() => true;
 
   void set(bool value) => state = value;
 }
@@ -175,8 +180,18 @@ final landingDipProvider = NotifierProvider<LandingDipNotifier, int>(
 /// secciones: el inicio muestra su estado vacío con Reintentar.
 final homeSectionsProvider = FutureProvider<List<HomeSection>>((ref) async {
   final host = ref.watch(hostChannelProvider);
-  // Calienta el motor sin bloquear la carga de las secciones.
-  unawaited(host.ensureEngineReady());
+  // Calienta el motor yt-dlp SIN competir con el arranque
+  // (1.0.6+61): inicializar Python/Chaquopy es trabajo pesado de
+  // CPU y hacerlo en el primer frame clavaba la entrada y las
+  // primeras animaciones. Inicio no lo necesita (InnerTube); se
+  // calienta a los 4 s, ya con la app asentada. Buscar/descargar
+  // lo piden al momento si el usuario llega antes.
+  unawaited(
+    Future<void>.delayed(
+      const Duration(seconds: 4),
+      () => host.ensureEngineReady(),
+    ),
+  );
   final first = await host.getHomeSections();
   if (first.isNotEmpty) return first;
   await Future<void>.delayed(const Duration(milliseconds: 1500));

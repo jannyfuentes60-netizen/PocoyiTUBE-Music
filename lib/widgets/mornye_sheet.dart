@@ -56,7 +56,9 @@ Future<T?> showMornyeSheet<T>(
     isDismissible: true,
     useSafeArea: false,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black54,
+    // 1.0.6+61: barrera más ligera (antes black54): la hoja es
+    // vidrio y el fondo debe seguir viéndose desenfocado.
+    barrierColor: Colors.black26,
     barrierLabel: 'Cerrar',
     sheetAnimationStyle: AnimationStyle(
       duration: MornyeMotion.sheetEnter,
@@ -85,6 +87,8 @@ Future<T?> showMornyeSheet<T>(
               child: MornyeGlass.navigation(
                 radius: 0,
                 refracts: false,
+                tintOpacity: 0.45,
+                darkVeil: 0.12,
                 blurEnabled: glassEnabled,
                 child: Material(
                   color: Colors.transparent,
@@ -107,6 +111,8 @@ Future<T?> showMornyeSheet<T>(
           child: MornyeGlass.navigation(
             radius: 32,
             refracts: false,
+            tintOpacity: 0.45,
+            darkVeil: 0.12,
             blurEnabled: glassEnabled,
             child: Material(
               color: Colors.transparent,
