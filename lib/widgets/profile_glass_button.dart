@@ -20,6 +20,30 @@ import 'mornye_sheet.dart';
 /// con la página y la pastilla se encoge de vuelta a la personita.
 const String topProfileHeroTag = 'top-profile-actions';
 
+/// Vuelo del Hero de arriba: solo se convierte en personita cuando
+/// un extremo ES la personita (pestaña ↔ detalle). Entre menús
+/// anidados (artista → álbum/single/EP y de regreso) los dos
+/// extremos ya son botones pegados: se quedan los botones, sin
+/// pasar por la foto de perfil en medio.
+Widget topProfileFlightShuttle(
+  BuildContext flightContext,
+  Animation<double> animation,
+  HeroFlightDirection flightDirection,
+  BuildContext fromHeroContext,
+  BuildContext toHeroContext,
+) {
+  bool isProfile(BuildContext heroContext) {
+    final widget = heroContext.widget;
+    return widget is Hero && widget.child is ProfileGlassFace;
+  }
+
+  if (!isProfile(fromHeroContext) && !isProfile(toHeroContext)) {
+    final toWidget = toHeroContext.widget;
+    if (toWidget is Hero) return toWidget.child;
+  }
+  return const ProfileGlassFace();
+}
+
 /// Icono de personita (o foto de la cuenta de YouTube si hay
 /// sesión) con bordes liquid glass de Mornye: círculo de vidrio de
 /// 44 con la foto adentro, para que el borde de vidrio se vea
@@ -33,7 +57,7 @@ class ProfileGlassButton extends StatelessWidget {
       tag: topProfileHeroTag,
       // Durante el vuelo hacia/desde la pastilla de la colección
       // se dibuja la personita misma, encogiéndose/estirándose.
-      flightShuttleBuilder: (_, _, _, _, _) => const ProfileGlassFace(),
+      flightShuttleBuilder: topProfileFlightShuttle,
       child: const ProfileGlassFace(),
     );
   }

@@ -229,7 +229,7 @@ class CollectionTopBar extends ConsumerWidget {
           // y esta pastilla se encoge de vuelta a la personita.
           Hero(
             tag: topProfileHeroTag,
-            flightShuttleBuilder: (_, _, _, _, _) => const ProfileGlassFace(),
+            flightShuttleBuilder: topProfileFlightShuttle,
             child: MornyeGlass.navigation(
               radius: 22,
               blurEnabled: glassEnabled,
@@ -495,8 +495,7 @@ class _DetailTopBar extends ConsumerWidget {
               if (action != null)
                 Hero(
                   tag: topProfileHeroTag,
-                  flightShuttleBuilder: (_, _, _, _, _) =>
-                      const ProfileGlassFace(),
+                  flightShuttleBuilder: topProfileFlightShuttle,
                   child: action!,
                 ),
             ],
