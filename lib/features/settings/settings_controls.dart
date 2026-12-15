@@ -128,6 +128,49 @@ class DownloadFolderControl extends ConsumerWidget {
   }
 }
 
+/// Chip de elección estilo iOS 27: pastilla, sin check de Material,
+/// elegida en color primario con texto blanco.
+class _IosChoiceChip extends StatelessWidget {
+  const _IosChoiceChip({
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      shape: const StadiumBorder(),
+      side: BorderSide(
+        color: selected
+            ? Colors.transparent
+            : scheme.onSurface.withValues(alpha: 0.12),
+      ),
+      backgroundColor: scheme.surfaceContainer,
+      selectedColor: scheme.primary,
+      labelStyle: TextStyle(
+        fontSize: 15,
+        letterSpacing: -0.3,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+        color: selected ? scheme.onPrimary : scheme.onSurface,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      onSelected: (_) {
+        HapticFeedback.selectionClick();
+        onSelected();
+      },
+    );
+  }
+}
+
 class DownloadDefaultsControls extends ConsumerWidget {
   const DownloadDefaultsControls({super.key});
 
@@ -154,10 +197,10 @@ class DownloadDefaultsControls extends ConsumerWidget {
             runSpacing: 8,
             children: <Widget>[
               for (final format in DownloadDefaults.formats)
-                ChoiceChip(
-                  label: Text(formatLabel(format)),
+                _IosChoiceChip(
+                  label: formatLabel(format),
                   selected: defaults.format == format,
-                  onSelected: (_) => unawaited(
+                  onSelected: () => unawaited(
                     ref
                         .read(downloadDefaultsProvider.notifier)
                         .setFormat(format),
@@ -190,10 +233,10 @@ class DownloadDefaultsControls extends ConsumerWidget {
     if (defaults.format == 'FLAC') {
       return <Widget>[
         for (final depth in DownloadDefaults.flacBitDepths)
-          ChoiceChip(
-            label: Text('FLAC · $depth-bit'),
+          _IosChoiceChip(
+            label: 'FLAC · $depth-bit',
             selected: defaults.flacBitDepth == depth,
-            onSelected: (_) => unawaited(
+            onSelected: () => unawaited(
               ref
                   .read(downloadDefaultsProvider.notifier)
                   .setFlacBitDepth(depth),
@@ -204,12 +247,12 @@ class DownloadDefaultsControls extends ConsumerWidget {
     if (defaults.isVideo) {
       return <Widget>[
         for (final height in DownloadDefaults.videoHeights)
-          ChoiceChip(
-            label: Text(
-              height == null ? 'MP4 · ${s.bestQuality}' : 'MP4 · ${height}p',
-            ),
+          _IosChoiceChip(
+            label: height == null
+                ? 'MP4 · ${s.bestQuality}'
+                : 'MP4 · ${height}p',
             selected: defaults.videoHeight == height,
-            onSelected: (_) => unawaited(
+            onSelected: () => unawaited(
               ref
                   .read(downloadDefaultsProvider.notifier)
                   .setVideoHeight(height),
@@ -219,10 +262,10 @@ class DownloadDefaultsControls extends ConsumerWidget {
     }
     return <Widget>[
       for (final bitrate in DownloadDefaults.audioBitrates)
-        ChoiceChip(
-          label: Text('${formatLabel(defaults.format)} · $bitrate kbps'),
+        _IosChoiceChip(
+          label: '${formatLabel(defaults.format)} · $bitrate kbps',
           selected: defaults.audioBitrate == bitrate,
-          onSelected: (_) => unawaited(
+          onSelected: () => unawaited(
             ref
                 .read(downloadDefaultsProvider.notifier)
                 .setAudioBitrate(bitrate),

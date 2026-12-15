@@ -30,7 +30,7 @@ class AppearanceScreen extends ConsumerWidget {
     return Scaffold(
       body: CustomScrollView(
         slivers: <Widget>[
-          SliverToBoxAdapter(child: MornyeSheetPageHeader(title: s.appearance)),
+          MornyeSheetPageHeaderSliver(title: s.appearance),
           const SliverToBoxAdapter(child: SizedBox(height: 8)),
           SliverToBoxAdapter(child: SettingsSectionHeader(title: s.glassMode)),
           SliverToBoxAdapter(

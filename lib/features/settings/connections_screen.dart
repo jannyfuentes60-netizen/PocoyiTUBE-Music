@@ -31,9 +31,7 @@ class ConnectionsScreen extends ConsumerWidget {
     return Scaffold(
       body: CustomScrollView(
         slivers: <Widget>[
-          SliverToBoxAdapter(
-            child: MornyeSheetPageHeader(title: s.connections),
-          ),
+          MornyeSheetPageHeaderSliver(title: s.connections),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(0, 8, 0, 96),
             sliver: SliverList.list(
@@ -170,8 +168,9 @@ class ConnectionsScreen extends ConsumerWidget {
     );
     controller.dispose();
     if (cookie == null || cookie.isEmpty || !context.mounted) return;
-    final account =
-        await ref.read(hostChannelProvider).saveYouTubeCookie(cookie);
+    final account = await ref
+        .read(hostChannelProvider)
+        .saveYouTubeCookie(cookie);
     if (!context.mounted) return;
     if (account.connected) {
       ref.read(youTubeAccountProvider.notifier).setAccount(account);
@@ -251,14 +250,12 @@ class _LosslessSourcesSection extends ConsumerWidget {
     try {
       final addon = await ref.read(losslessAddonsProvider.notifier).add(url);
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('${addon.name}: ${s.addonOk}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('${addon.name}: ${s.addonOk}')));
     } on AddonException catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
     }
   }
 }

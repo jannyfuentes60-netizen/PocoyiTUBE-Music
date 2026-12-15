@@ -714,7 +714,6 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final active = _items
         .where((d) => d.status == 'DOWNLOADING' || d.status == 'QUEUED')
         .toList();
@@ -729,37 +728,12 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     final completed = _items.where((d) => d.status == 'COMPLETED').toList();
     return CustomScrollView(
       slivers: <Widget>[
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(
-              top: MediaQuery.paddingOf(context).top + 8,
-              left: 20,
-              right: 20,
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: GlassCircleButton(
-                icon: CupertinoIcons.chevron_left,
-                tooltip: context.s.back,
-                onPressed: () =>
-                    context.canPop() ? context.pop() : context.go('/library'),
-              ),
-            ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-            child: Semantics(
-              header: true,
-              child: Text(
-                context.s.downloads,
-                style: PocoyiDesign.tabTitle.copyWith(
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-            ),
-          ),
+        // Regresar pegado arriba acompañando el scroll, igual que
+        // las demás pantallas de detalle/lista.
+        DetailTopBarSliver(
+          title: context.s.downloads,
+          onBack: () =>
+              context.canPop() ? context.pop() : context.go('/library'),
         ),
         if (_loading)
           const SliverFillRemaining(

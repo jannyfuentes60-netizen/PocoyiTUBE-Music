@@ -31,38 +31,12 @@ class _LibraryPageScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       // 1.0.3: sin scrollCacheExtent inventado, como Mornye.
+      // Regresar + acción (el + de Mis listas) pegados arriba
+      // acompañando el scroll y convirtiéndose desde la personita,
+      // igual que playlist/álbum/artista.
       body: CustomScrollView(
         slivers: <Widget>[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                MediaQuery.paddingOf(context).top + 8,
-                20,
-                10,
-              ),
-              child: Row(
-                children: <Widget>[
-                  GlassCircleButton(
-                    icon: CupertinoIcons.chevron_back,
-                    tooltip: context.s.back,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontSize: 26, fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  ?action,
-                ],
-              ),
-            ),
-          ),
+          DetailTopBarSliver(title: title, action: action),
           ...children,
           const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
         ],
@@ -109,8 +83,7 @@ class UserPlaylistsPage extends ConsumerStatefulWidget {
   const UserPlaylistsPage({super.key});
 
   @override
-  ConsumerState<UserPlaylistsPage> createState() =>
-      _UserPlaylistsPageState();
+  ConsumerState<UserPlaylistsPage> createState() => _UserPlaylistsPageState();
 }
 
 class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
@@ -144,9 +117,8 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Crear en la cuenta: nombre, y elegir si se llena con las
@@ -156,9 +128,9 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
     final name = await promptPlaylistName(context);
     if (name == null || !mounted) return;
     final host = ref.read(hostChannelProvider);
-    final sections = await ref.read(homeSectionsProvider.future).catchError(
-      (_) => <HomeSection>[],
-    );
+    final sections = await ref
+        .read(homeSectionsProvider.future)
+        .catchError((_) => <HomeSection>[]);
     final recommended = <MediaItem>[];
     final seen = <String>{};
     for (final section in sections) {
@@ -271,9 +243,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
                   ),
                 ),
                 subtitle: Text(
-                  playlist.channel.isEmpty
-                      ? 'YouTube'
-                      : playlist.channel,
+                  playlist.channel.isEmpty ? 'YouTube' : playlist.channel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -431,7 +401,6 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
   }
 }
 
-
 /// Elegir recomendadas para llenar la playlist nueva de la cuenta.
 class _RecommendedPicker extends StatefulWidget {
   const _RecommendedPicker({required this.songs, required this.playlistName});
@@ -519,8 +488,7 @@ class _RecommendedPickerState extends State<_RecommendedPicker> {
                 children: <Widget>[
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () =>
-                          Navigator.of(context).pop(<MediaItem>[]),
+                      onPressed: () => Navigator.of(context).pop(<MediaItem>[]),
                       child: Text(context.s.createEmpty),
                     ),
                   ),

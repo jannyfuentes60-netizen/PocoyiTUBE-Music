@@ -33,47 +33,47 @@ import 'package:flutter/material.dart';
 /// secciones se dibujan dentro del mismo menú (Navigator anidado).
 abstract final class SettingsLayout {
   /// Margen horizontal de la página (16): nada pegado al borde.
-  static const double pageMargin = 20;
+  static const double pageMargin = 16;
 
   /// Radio de las tarjetas de grupo (Mornye `SettingsGroup`).
-  static const double groupRadius = 24;
+  static const double groupRadius = 26;
 
   /// Gap entre grupos de la lista principal.
-  static const double groupGap = 28;
+  static const double groupGap = 24;
 
   /// Padding interno de cada fila (16h/12v): todas las filas miden
   /// lo mismo (título `bodyLarge` + subtítulo `bodySmall`).
   static const EdgeInsets rowPadding = EdgeInsets.symmetric(
-    horizontal: 18,
-    vertical: 16,
+    horizontal: 16,
+    vertical: 11,
   );
 
   /// Tamaño del icono de fila (24, Mornye `SettingsItem`).
-  static const double rowIconSize = 24;
+  static const double rowIconSize = 32;
 
   /// Gap entre el icono y el texto de la fila.
-  static const double rowIconGap = 14;
+  static const double rowIconGap = 12;
 
   /// Tamaño del chevron de fila (`CupertinoIcons.forward`).
-  static const double chevronSize = 20;
+  static const double chevronSize = 16;
 
   /// Indent del divisor entre filas (= padding 16 + icono 24 +
   /// gap 12): el divisor empieza donde empieza el texto.
-  static const double dividerIndent = 70;
+  static const double dividerIndent = 60;
 
   /// End indent del divisor entre filas.
-  static const double dividerEndIndent = 18;
+  static const double dividerEndIndent = 16;
 
   /// Padding del encabezado de sección (16/20/16/8).
   static const EdgeInsets sectionHeaderPadding = EdgeInsets.fromLTRB(
-    24,
-    4,
-    24,
-    12,
+    32,
+    2,
+    32,
+    7,
   );
 
   /// Padding de la nota al pie de página (16/12/16/32).
-  static const EdgeInsets notePadding = EdgeInsets.fromLTRB(16, 12, 16, 32);
+  static const EdgeInsets notePadding = EdgeInsets.fromLTRB(32, 8, 32, 28);
 }
 
 /// Tarjeta de grupo de ajustes (Mornye `SettingsGroup`):
@@ -114,8 +114,17 @@ class SettingsGroupCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
             border: Border.all(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.07),
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
             ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: theme.brightness == Brightness.dark ? 0.18 : 0.05,
+                ),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: rows),
         ),
@@ -137,7 +146,7 @@ class SettingsRowDivider extends StatelessWidget {
       thickness: 0.5,
       indent: indent,
       endIndent: SettingsLayout.dividerEndIndent,
-      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.12),
+      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.10),
     );
   }
 }
@@ -159,9 +168,10 @@ class SettingsSectionHeader extends StatelessWidget {
         child: Text(
           title.toUpperCase(),
           style: theme.textTheme.labelLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.2,
+            fontSize: 13,
+            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.6,
           ),
         ),
       ),
@@ -184,6 +194,9 @@ class SettingsNote extends StatelessWidget {
       child: Text(
         text,
         style: theme.textTheme.bodySmall?.copyWith(
+          fontSize: 13,
+          height: 1.3,
+          letterSpacing: -0.2,
           color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
@@ -250,7 +263,7 @@ class SettingsRow extends StatelessWidget {
             ? Icon(
                 CupertinoIcons.forward,
                 size: SettingsLayout.chevronSize,
-                color: scheme.onSurfaceVariant,
+                color: scheme.onSurfaceVariant.withValues(alpha: 0.45),
               )
             : null);
     final content = Padding(
@@ -261,15 +274,28 @@ class SettingsRow extends StatelessWidget {
             leading!,
             const SizedBox(width: SettingsLayout.rowIconGap),
           ] else if (icon != null) ...<Widget>[
+            // Cuadrito sólido de color con icono blanco, como los
+            // Ajustes de iOS (32 dp, radio 9, degradado sutil).
             Container(
-              width: 38,
-              height: 38,
+              width: SettingsLayout.rowIconSize,
+              height: SettingsLayout.rowIconSize,
               decoration: BoxDecoration(
-                color: (iconColor ?? scheme.onSurface).withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[
+                    Color.lerp(
+                      iconColor ?? scheme.primary,
+                      Colors.white,
+                      0.18,
+                    )!,
+                    iconColor ?? scheme.primary,
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(9),
               ),
               alignment: Alignment.center,
-              child: Icon(icon, size: 21, color: iconColor ?? scheme.onSurface),
+              child: Icon(icon, size: 19, color: Colors.white),
             ),
             const SizedBox(width: SettingsLayout.rowIconGap),
           ],
@@ -285,7 +311,13 @@ class SettingsRow extends StatelessWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: titleStyle ?? theme.textTheme.bodyLarge,
+                        style:
+                            titleStyle ??
+                            theme.textTheme.bodyLarge?.copyWith(
+                              fontSize: 17,
+                              height: 1.2,
+                              letterSpacing: -0.4,
+                            ),
                       ),
                     ),
                     if (titleSuffix != null) ...<Widget>[
@@ -294,7 +326,8 @@ class SettingsRow extends StatelessWidget {
                     ],
                   ],
                 ),
-                if (subtitle != null)
+                if (subtitle != null) ...<Widget>[
+                  const SizedBox(height: 1),
                   Text(
                     subtitle!,
                     maxLines: subtitleMaxLines,
@@ -302,9 +335,13 @@ class SettingsRow extends StatelessWidget {
                         ? null
                         : TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 13,
+                      height: 1.25,
+                      letterSpacing: -0.2,
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -318,7 +355,12 @@ class SettingsRow extends StatelessWidget {
     if (onTap == null) return content;
     return Material(
       color: Colors.transparent,
-      child: InkWell(onTap: onTap, child: content),
+      child: InkWell(
+        onTap: onTap,
+        splashColor: Colors.transparent,
+        highlightColor: scheme.onSurface.withValues(alpha: 0.07),
+        child: content,
+      ),
     );
   }
 }

@@ -88,9 +88,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           // usa `SliverAppBar.large` en sus páginas de ajustes: la
           // página dentro de una hoja usa `MornyePageSheetHeader`
           // (botón redondo de vidrio + título centrado 17 w600).
-          SliverToBoxAdapter(
-            child: MornyeSheetPageHeader(title: context.s.profile),
-          ),
+          MornyeSheetPageHeaderSliver(title: context.s.profile),
           // Aire entre el encabezado y el avatar (8, como en las
           // subpáginas de `_SubPage`).
           const SliverToBoxAdapter(child: SizedBox(height: 8)),

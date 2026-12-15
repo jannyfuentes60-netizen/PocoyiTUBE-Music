@@ -116,7 +116,7 @@ Future<T?> showMornyeSheet<T>(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
+                        padding: EdgeInsets.fromLTRB(0, 12, 0, 10),
                         child: MornyeSheetHandle(),
                       ),
                       Flexible(fit: FlexFit.loose, child: child),
@@ -140,11 +140,11 @@ class MornyeSheetHandle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Container(
-        width: 36,
-        height: 4,
+        width: 40,
+        height: 5,
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(2),
+          borderRadius: BorderRadius.circular(3),
         ),
       ),
     );
@@ -289,4 +289,99 @@ class MornyeMenuRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// [MornyeSheetPageHeader] pegado arriba acompañando el scroll de
+/// la subpágina (Ajustes y Editar Inicio): el botón de regresar y
+/// el título quedan fijos mientras el contenido pasa por debajo,
+/// con fundido de material cuando ya hay contenido debajo. Mismo
+/// comportamiento que los botones de playlist/álbum/artista y de
+/// las listas de Biblioteca.
+class MornyeSheetPageHeaderSliver extends StatelessWidget {
+  const MornyeSheetPageHeaderSliver({
+    super.key,
+    required this.title,
+    this.onBack,
+    this.topInset = 0,
+  });
+
+  final String title;
+  final VoidCallback? onBack;
+
+  /// Inset de la barra de estado cuando la página es ruta completa
+  /// (Editar Inicio); dentro de una hoja va en 0.
+  final double topInset;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPersistentHeader(
+      pinned: true,
+      delegate: _MornyeSheetPageHeaderDelegate(
+        title: title,
+        onBack: onBack,
+        topInset: topInset,
+      ),
+    );
+  }
+}
+
+class _MornyeSheetPageHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const _MornyeSheetPageHeaderDelegate({
+    required this.title,
+    required this.onBack,
+    required this.topInset,
+  });
+
+  final String title;
+  final VoidCallback? onBack;
+  final double topInset;
+
+  // 16 + botón 44 + 12 del encabezado, más el inset si aplica.
+  double get _extent => topInset + 72;
+
+  @override
+  double get minExtent => _extent;
+
+  @override
+  double get maxExtent => _extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final theme = Theme.of(context);
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: AnimatedOpacity(
+            opacity: overlapsContent ? 1 : 0,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.scaffoldBackgroundColor.withValues(alpha: 0.88),
+                border: Border(
+                  bottom: BorderSide(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: MornyeSheetPageHeader(title: title, onBack: onBack),
+        ),
+      ],
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _MornyeSheetPageHeaderDelegate oldDelegate) =>
+      oldDelegate.title != title ||
+      oldDelegate.onBack != onBack ||
+      oldDelegate.topInset != topInset;
 }

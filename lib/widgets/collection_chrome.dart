@@ -340,3 +340,169 @@ class _CollectionTopBarDelegate extends SliverPersistentHeaderDelegate {
       oldDelegate.onShare != onShare ||
       oldDelegate.onMenu != onMenu;
 }
+
+/// Barra superior de pantallas de detalle/lista (Mis listas,
+/// Guardados, Artistas, Álbumes, Canciones, Descargas): regresar a
+/// la izquierda y la acción de la derecha (p. ej. el + de crear
+/// lista) PEGADOS arriba acompañando el scroll, igual que la
+/// pastilla compartir+••• de playlist/álbum/artista. La acción de
+/// la derecha lleva el mismo Hero de la personita de las pestañas:
+/// al entrar, la personita se convierte en ese botón (en el mismo
+/// sitio, derecha 16 / arriba +8); al salir, se encoge de vuelta a
+/// la personita y regresar se va con la página. El título se
+/// encoge un poco y aparece el material de vidrio detrás cuando el
+/// contenido pasa por debajo, para que no se encime con la lista.
+class DetailTopBarSliver extends StatelessWidget {
+  const DetailTopBarSliver({
+    super.key,
+    required this.title,
+    this.action,
+    this.onBack,
+  });
+
+  final String title;
+
+  /// Botón circular de la derecha (+, compartir, •••…), si la
+  /// pantalla tiene uno. Se convierte desde/hacia la personita.
+  final Widget? action;
+
+  /// Qué hace regresar; null = `Navigator.maybePop`.
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPersistentHeader(
+      pinned: true,
+      delegate: _DetailTopBarDelegate(
+        topPadding: MediaQuery.paddingOf(context).top,
+        title: title,
+        action: action,
+        onBack: onBack,
+      ),
+    );
+  }
+}
+
+class _DetailTopBarDelegate extends SliverPersistentHeaderDelegate {
+  const _DetailTopBarDelegate({
+    required this.topPadding,
+    required this.title,
+    required this.action,
+    required this.onBack,
+  });
+
+  final double topPadding;
+  final String title;
+  final Widget? action;
+  final VoidCallback? onBack;
+
+  double get _extent => topPadding + 60;
+
+  @override
+  double get minExtent => _extent;
+
+  @override
+  double get maxExtent => _extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return _DetailTopBar(
+      title: title,
+      action: action,
+      onBack: onBack,
+      overlapsContent: overlapsContent,
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _DetailTopBarDelegate oldDelegate) =>
+      oldDelegate.topPadding != topPadding ||
+      oldDelegate.title != title ||
+      oldDelegate.action != action ||
+      oldDelegate.onBack != onBack;
+}
+
+class _DetailTopBar extends ConsumerWidget {
+  const _DetailTopBar({
+    required this.title,
+    required this.action,
+    required this.onBack,
+    required this.overlapsContent,
+  });
+
+  final String title;
+  final Widget? action;
+  final VoidCallback? onBack;
+  final bool overlapsContent;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final glassEnabled = ref.watch(glassActuallyEnabledProvider);
+    return Stack(
+      children: <Widget>[
+        // Material de la barra: solo aparece (con fundido) cuando
+        // la lista ya pasa por debajo; arriba del todo la barra es
+        // transparente y solo se ven los botones de vidrio.
+        Positioned.fill(
+          child: AnimatedOpacity(
+            opacity: overlapsContent ? 1 : 0,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            child: MornyeGlass.navigation(
+              radius: 0,
+              refracts: false,
+              blurEnabled: glassEnabled,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.paddingOf(context).top + 8,
+            16,
+            8,
+          ),
+          child: Row(
+            children: <Widget>[
+              GlassCircleButton(
+                icon: CupertinoIcons.chevron_back,
+                tooltip: context.s.back,
+                onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOut,
+                  style: TextStyle(
+                    fontSize: overlapsContent ? 20 : 26,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              if (action != null)
+                Hero(
+                  tag: topProfileHeroTag,
+                  flightShuttleBuilder: (_, _, _, _, _) =>
+                      const ProfileGlassFace(),
+                  child: action!,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

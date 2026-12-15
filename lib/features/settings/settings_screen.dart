@@ -115,8 +115,12 @@ class SettingsSheet extends ConsumerWidget {
           builder: (routeContext) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const MornyeSheetHandle(),
-              const SizedBox(height: 12),
+              // Barrita de minimizar con aire: nunca pegada al
+              // borde superior de la hoja.
+              const Padding(
+                padding: EdgeInsets.only(top: 14, bottom: 10),
+                child: MornyeSheetHandle(),
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
@@ -127,14 +131,23 @@ class SettingsSheet extends ConsumerWidget {
                         // 5.6 diseño propio: título grande con aire,
                         // jerarquía PocoyiTUBE (no la hoja de Mornye).
                         style: Theme.of(routeContext).textTheme.headlineMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                            ?.copyWith(
+                              fontSize: 34,
+                              height: 1.1,
+                              letterSpacing: -0.8,
+                              fontWeight: FontWeight.w700,
+                            ),
                       ),
                     ),
                     Material(
-                      color: Theme.of(routeContext)
-                          .colorScheme
-                          .surfaceContainerHighest,
-                      shape: const CircleBorder(),
+                      color: Theme.of(routeContext).colorScheme.onSurface
+                          .withValues(alpha: 0.08),
+                      shape: CircleBorder(
+                        side: BorderSide(
+                          color: Theme.of(routeContext).colorScheme.onSurface
+                              .withValues(alpha: 0.08),
+                        ),
+                      ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: () {
@@ -147,8 +160,8 @@ class SettingsSheet extends ConsumerWidget {
                         child: Tooltip(
                           message: routeContext.s.close,
                           child: SizedBox.square(
-                            dimension: 32,
-                            child: Icon(CupertinoIcons.xmark, size: 20),
+                            dimension: 36,
+                            child: Icon(CupertinoIcons.xmark, size: 17),
                           ),
                         ),
                       ),
@@ -156,7 +169,7 @@ class SettingsSheet extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               const Expanded(child: SettingsContent()),
             ],
           ),
@@ -209,6 +222,7 @@ class _Category {
     required this.title,
     required this.subtitle,
     required this.page,
+    this.statusColor,
   });
 
   final IconData icon;
@@ -216,13 +230,18 @@ class _Category {
   final String title;
   final String subtitle;
   final Widget page;
+
+  /// Punto de estado visible junto al chevron (Lossless:
+  /// verde jalando, rojo no responde, gris apagado).
+  final Color? statusColor;
 }
 
 /// Color del icono de categoría como en Mornye (`settings_tab.dart`,
 /// `_iconColorFor`): tono 300 en oscuro, 800 en claro.
 Color _categoryIconColor(BuildContext context, MaterialColor color) {
-  final dark = Theme.of(context).brightness == Brightness.dark;
-  return color[dark ? 300 : 800]!;
+  // Tono vivo sólido del cuadrito iOS (el icono va blanco encima);
+  // el 300 pastel de antes se lavaba y el 800 se veía apagado.
+  return color[500]!;
 }
 
 /// Contenido de ajustes reutilizable: lo envuelve la pantalla
@@ -345,6 +364,13 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
             color: Colors.teal,
             title: 'PocoyiTUBE Lossless',
             subtitle: losslessStatus,
+            statusColor: losslessBuiltIn == null || !losslessBuiltIn.enabled
+                ? Colors.grey
+                : losslessBuiltIn.lastHealth == 'ok'
+                ? const Color(0xFF30D158)
+                : losslessBuiltIn.lastHealth == 'error'
+                ? const Color(0xFFFF453A)
+                : const Color(0xFFFF9F0A),
             page: const ConnectionsScreen(),
           ),
         ],
@@ -488,10 +514,14 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                 onTapOutside: (_) => _searchFocus.unfocus(),
                 decoration: InputDecoration(
                   hintText: context.s.searchSettings,
-                  hintStyle: TextStyle(color: scheme.onSurfaceVariant),
+                  hintStyle: TextStyle(
+                    fontSize: 17,
+                    letterSpacing: -0.4,
+                    color: scheme.onSurfaceVariant,
+                  ),
                   prefixIcon: Icon(
                     CupertinoIcons.search,
-                    size: 15.5,
+                    size: 17,
                     color: scheme.onSurfaceVariant,
                   ),
                   prefixIconConstraints: const BoxConstraints.tightFor(
@@ -575,7 +605,11 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                                   : profileName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleLarge,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontSize: 20,
+                                letterSpacing: -0.4,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             Text(
                               completedCount > 0
@@ -584,6 +618,8 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 13,
+                                letterSpacing: -0.2,
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
@@ -592,8 +628,8 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                       ),
                       Icon(
                         CupertinoIcons.forward,
-                        size: 20,
-                        color: scheme.onSurfaceVariant,
+                        size: SettingsLayout.chevronSize,
+                        color: scheme.onSurfaceVariant.withValues(alpha: 0.45),
                       ),
                     ],
                   ),
@@ -649,6 +685,28 @@ class _CategoryRow extends StatelessWidget {
       iconColor: _categoryIconColor(context, category.color),
       title: category.title,
       subtitle: category.subtitle,
+      trailing: category.statusColor == null
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: category.statusColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  CupertinoIcons.forward,
+                  size: SettingsLayout.chevronSize,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant
+                      .withValues(alpha: 0.45),
+                ),
+              ],
+            ),
       onTap: onTap,
     );
   }
@@ -673,7 +731,7 @@ class _SubPage extends StatelessWidget {
     return Scaffold(
       body: CustomScrollView(
         slivers: <Widget>[
-          SliverToBoxAdapter(child: MornyeSheetPageHeader(title: title)),
+          MornyeSheetPageHeaderSliver(title: title),
           SliverPadding(
             // 4.2: 96 abajo (antes 32): la deslizada de cada subpágina
             // (como Descargar) se extiende hasta el final para que la
