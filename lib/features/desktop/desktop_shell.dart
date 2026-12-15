@@ -570,6 +570,7 @@ class _DesktopQueuePanel extends ConsumerWidget {
                       ),
                     )
                   : ListView.builder(
+                      addAutomaticKeepAlives: false,
                       padding: const EdgeInsets.only(bottom: 12),
                       itemCount: queue.length,
                       itemBuilder: (context, index) {

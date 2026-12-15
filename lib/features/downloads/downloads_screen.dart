@@ -771,6 +771,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
 
   SliverList _downloadRows(List<DownloadEntity> items) {
     return SliverList.builder(
+      addAutomaticKeepAlives: false,
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];

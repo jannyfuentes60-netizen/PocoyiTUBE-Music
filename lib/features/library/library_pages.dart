@@ -220,6 +220,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
           )
         else
           SliverList.builder(
+            addAutomaticKeepAlives: false,
             itemCount: (_accountPlaylists ?? const <MediaItem>[]).length,
             itemBuilder: (context, index) {
               final playlist = _accountPlaylists![index];
@@ -289,6 +290,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
           )
         else
           SliverList.builder(
+            addAutomaticKeepAlives: false,
             itemCount: library.playlists.length,
             itemBuilder: (context, index) {
               final playlist = library.playlists[index];
@@ -450,6 +452,7 @@ class _RecommendedPickerState extends State<_RecommendedPicker> {
             ),
             Expanded(
               child: ListView.builder(
+                addAutomaticKeepAlives: false,
                 itemCount: widget.songs.length,
                 itemBuilder: (context, index) {
                   final song = widget.songs[index];
@@ -538,6 +541,7 @@ class SavedItemsPage extends ConsumerWidget {
           )
         else
           SliverList.builder(
+            addAutomaticKeepAlives: false,
             itemCount: items.length,
             itemBuilder: (context, index) {
               final item = items[index];
@@ -619,6 +623,7 @@ class LibraryArtistsPage extends ConsumerWidget {
           )
         else
           SliverList.builder(
+            addAutomaticKeepAlives: false,
             itemCount: artists.length,
             itemBuilder: (context, index) {
               final artist = artists[index];
@@ -705,6 +710,7 @@ class LibraryAlbumsPage extends ConsumerWidget {
           )
         else
           SliverList.builder(
+            addAutomaticKeepAlives: false,
             itemCount: albums.length,
             itemBuilder: (context, index) {
               final album = albums[index];
@@ -758,6 +764,7 @@ class LibrarySongsPage extends ConsumerWidget {
           )
         else
           SliverList.builder(
+            addAutomaticKeepAlives: false,
             itemCount: downloads.length,
             itemBuilder: (context, index) {
               final download = downloads[index];

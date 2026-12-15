@@ -914,6 +914,7 @@ class _TopPicksRow extends StatelessWidget {
       // borde es el vistazo intencional de Mornye ("A phone shows
       // one card and a good part of the next").
       child: ListView.builder(
+        addAutomaticKeepAlives: false,
         scrollDirection: Axis.horizontal,
         itemExtent: cardWidth + 16,
         padding: const EdgeInsets.only(left: 20, right: 4),
@@ -1085,6 +1086,7 @@ class _ShelfRow extends StatelessWidget {
       // RepaintBoundary del delegate, sin uno manual duplicado.
       // Padding derecho 4 + gap 16 del último extent = 20 al final.
       child: ListView.builder(
+        addAutomaticKeepAlives: false,
         scrollDirection: Axis.horizontal,
         itemExtent: coverSize + 16,
         padding: const EdgeInsets.only(left: 20, right: 4),
@@ -1181,6 +1183,7 @@ class QuickPicksGrid extends StatelessWidget {
         return SizedBox(
           height: rows * rowHeight + (rows - 1) * rowGap,
           child: ListView.builder(
+        addAutomaticKeepAlives: false,
             scrollDirection: Axis.horizontal,
             itemExtent: columnWidth + 16,
             padding: const EdgeInsets.only(left: 20, right: 4),

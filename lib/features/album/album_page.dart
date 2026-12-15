@@ -420,6 +420,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
               )
             else
               SliverList.builder(
+                addAutomaticKeepAlives: false,
                 itemCount: _mixMode ? tracks.length * 2 - 1 : tracks.length,
                 itemBuilder: (context, rawIndex) {
                   if (_mixMode && rawIndex.isOdd) {

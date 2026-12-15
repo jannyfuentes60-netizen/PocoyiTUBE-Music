@@ -305,8 +305,7 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: <Widget>[
                             OutlinedButton(
-                              onPressed: () =>
-                                  Navigator.of(context).maybePop(),
+                              onPressed: () => Navigator.of(context).maybePop(),
                               child: Text(context.s.back),
                             ),
                             const SizedBox(width: 12),
@@ -416,6 +415,7 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                 if (topSongs.isNotEmpty) ...<Widget>[
                   SliverToBoxAdapter(child: _SectionTitle(context.s.popular)),
                   SliverList.builder(
+                    addAutomaticKeepAlives: false,
                     itemCount: topSongs.length,
                     itemBuilder: (context, index) {
                       final song = topSongs[index];
@@ -484,6 +484,7 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                           : SizedBox(
                               height: 176,
                               child: ListView.separated(
+                                addAutomaticKeepAlives: false,
                                 scrollDirection: Axis.horizontal,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 20,

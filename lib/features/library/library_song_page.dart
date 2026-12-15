@@ -457,6 +457,7 @@ class _LibrarySongPageState extends ConsumerState<LibrarySongPage> {
                 ),
               ),
               SliverList.builder(
+                addAutomaticKeepAlives: false,
                 itemCount: suggested.length,
                 itemBuilder: (context, index) {
                   final download = suggested[index];

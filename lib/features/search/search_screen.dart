@@ -250,6 +250,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       );
     }
     return SliverList.builder(
+      addAutomaticKeepAlives: false,
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
@@ -267,6 +268,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Widget _collectionSliver(List<MediaItem> items, String origin) {
     return SliverList.builder(
+      addAutomaticKeepAlives: false,
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
