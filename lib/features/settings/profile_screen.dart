@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
+import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_sheet.dart';
+import 'connections_screen.dart' show AccountAvatar;
 import 'settings_layout.dart';
 
 /// Perfil (fase 3.4): nombre + estadísticas REALES.
@@ -68,6 +70,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final name = ref.watch(profileNameProvider);
+    final account = ref.watch(youTubeAccountProvider);
+    final accountName = account.connected ? (account.name?.trim() ?? '') : '';
+    final displayName = accountName.isNotEmpty ? accountName : name;
     // Sincroniza el campo cuando llega el nombre guardado (o cambia
     // fuera); mientras se escribe no se toca.
     if (!_nameFocus.hasFocus && _nameController.text != name) {
@@ -97,27 +102,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Row(
                 children: <Widget>[
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: accent,
-                      shape: BoxShape.circle,
+                  if (account.connected)
+                    AccountAvatar(photoUrl: account.photoUrl, size: 72)
+                  else
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        CupertinoIcons.person,
+                        size: 36,
+                        color: Colors.white,
+                      ),
                     ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      CupertinoIcons.person,
-                      size: 36,
-                      color: Colors.white,
-                    ),
-                  ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          name.isEmpty ? context.s.noName : name,
+                          displayName.isEmpty ? context.s.noName : displayName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleLarge?.copyWith(
@@ -126,7 +134,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          completed.isEmpty
+                          account.connected &&
+                                  (account.handle?.trim().isNotEmpty ?? false)
+                              ? account.handle!.trim()
+                              : completed.isEmpty
                               ? context.s.noDownloadsProfile
                               : context.s.downloadedCount(completed.length),
                           style: theme.textTheme.bodyMedium?.copyWith(
@@ -140,6 +151,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             ),
           ),
+          if (!account.connected)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -233,7 +245,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             ),
           ],
-          SliverToBoxAdapter(child: SettingsNote(text: context.s.profileNote)),
+          SliverToBoxAdapter(
+            child: SettingsNote(
+              text: account.connected
+                  ? context.s.profileNoteConnected
+                  : context.s.profileNote,
+            ),
+          ),
         ],
       ),
     );
@@ -311,9 +329,12 @@ class _RecentDownloadRow extends StatelessWidget {
             width: 48,
             height: 48,
             color: theme.colorScheme.surfaceContainerHigh,
-            child: download.thumbnailUrl != null
-                ? Image.network(download.thumbnailUrl!, fit: BoxFit.cover)
-                : const Icon(CupertinoIcons.music_note),
+            child: CoverImage(
+              url: download.thumbnailUrl,
+              videoId: download.videoId,
+              width: 48,
+              height: 48,
+            ),
           ),
         ),
       ),

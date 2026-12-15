@@ -691,8 +691,13 @@ class AppStrings {
   String get downloaded => _t('Descargadas', 'Downloaded');
   String get recentDownloads => _t('Descargas recientes', 'Recent downloads');
   String get profileNote => _t(
-    'El nombre se guarda solo en este dispositivo. Todavía no se puede cambiar la foto de perfil.',
-    'Your name is saved only on this device. The profile photo cannot be changed yet.',
+    'El nombre se guarda solo en este dispositivo. Conecta tu cuenta de YouTube en Conexiones para ver tu nombre y foto aquí.',
+    'Your name is saved only on this device. Connect your YouTube account in Connections to see your name and photo here.',
+  );
+
+  String get profileNoteConnected => _t(
+    'Nombre y foto de tu cuenta de YouTube conectada.',
+    'Name and photo from your connected YouTube account.',
   );
 
   // Reproductor.
