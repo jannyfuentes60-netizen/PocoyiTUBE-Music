@@ -131,11 +131,8 @@ class DownloadsScreen extends ConsumerWidget {
             // subir por encima de la pastilla. Solo con datos: en
             // vacío/cargando/error el `SliverFillRemaining` ya llena la
             // pantalla y un despeje extra sería hueco negro.
-            if (viewState == 'data')
-              // 5.0: el despeje lo observa solo el espaciador, no esta
-              // pantalla (plegar la barra al deslizar reconstruía
-              // Biblioteca entera).
-              const SliverToBoxAdapter(child: BottomClearanceSpace()),
+            // Despeje siempre, también en vacío/cargando/error.
+            const SliverToBoxAdapter(child: BottomClearanceSpace()),
           ],
         ),
         // Personita/foto pegada arriba: acompaña el scroll de Biblioteca.

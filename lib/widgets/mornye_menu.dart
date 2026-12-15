@@ -116,7 +116,7 @@ class MornyeContextMenu extends StatelessWidget {
             Flexible(
               child: SingleChildScrollView(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  padding: const EdgeInsets.fromLTRB(0, 10, 0, 24),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[

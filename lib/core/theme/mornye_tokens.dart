@@ -226,12 +226,11 @@ abstract final class MornyeBarSizes {
     required bool hasPlayer,
     required double systemBottomInset,
   }) {
-    final chrome = collapsed
-        ? compactCircle
-        : hasPlayer
-        ? normalHeight
-        : tabBarHeight;
-    return chrome + systemBottomInset + 8;
+    // 1.0.6+59: despeje SIEMPRE completo (reproductor + secciones
+    // + aire), aunque la barra esté plegada o no suene nada: al
+    // llegar hasta abajo el cromo se despliega y el último
+    // contenido quedaba amontonado debajo de la barra.
+    return normalHeight + systemBottomInset + 24;
   }
 
   /// Altura EXACTA de la MornyeSelectionPill ("la pastillita

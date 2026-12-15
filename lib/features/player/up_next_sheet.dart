@@ -232,7 +232,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
         else
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
               itemCount: upcoming.length,
               itemExtent: 55,
               itemBuilder: (context, index) {

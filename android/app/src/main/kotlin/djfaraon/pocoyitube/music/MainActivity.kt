@@ -300,6 +300,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "ensureEngineReady" -> ensureEngineReady(result)
                 "getHomeSections" -> getHomeSections(result)
                 "searchYtmusic" -> searchYtmusic(call, result)
+                "searchSuggestions" -> searchSuggestions(call, result)
                 // 5.5: colección/artista reales, compartir del
                 // sistema, biblioteca del usuario y favorito.
                 "getCollection" -> getCollection(call, result)
@@ -773,6 +774,20 @@ class MainActivity : FlutterFragmentActivity() {
                     "inicio: FALLO (${t.javaClass.simpleName}: ${t.message})"
                 )
                 result.success(lastGoodHomeSections)
+            }
+        }
+    }
+
+    private fun searchSuggestions(call: MethodCall, result: MethodChannel.Result) {
+        hostScope.launch {
+            try {
+                val query = (callArgs(call)["query"] as? String).orEmpty()
+                result.success(
+                    container().youtubeDlRepository
+                        .fetchSearchSuggestions(query)
+                )
+            } catch (t: Throwable) {
+                result.success(emptyList<String>())
             }
         }
     }

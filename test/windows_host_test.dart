@@ -115,6 +115,11 @@ class FakeInnerTube implements WindowsInnertubeClient {
   }) async => CategorizedSearchResults(songs: <MediaItem>[song('search00001')]);
 
   @override
+  Future<List<String>> searchSuggestions(String query) async => <String>[
+    '$query rodeo',
+  ];
+
+  @override
   Future<CollectionPageData?> getCollection(MediaItem item) async =>
       CollectionPageData(item: item, tracks: <MediaItem>[song('collect0001')]);
 

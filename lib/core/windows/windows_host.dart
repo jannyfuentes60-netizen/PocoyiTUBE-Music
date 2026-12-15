@@ -76,6 +76,8 @@ abstract interface class WindowsInnertubeClient {
     int limit = 40,
   });
 
+  Future<List<String>> searchSuggestions(String query);
+
   Future<CollectionPageData?> getCollection(MediaItem item);
 
   Future<ArtistPageData?> getArtistPage(MediaItem item);
@@ -117,6 +119,10 @@ class WindowsInnertubeAdapter implements WindowsInnertubeClient {
     String query, {
     int limit = 40,
   }) => _client.searchYtmusicCategorized(query, limit: limit);
+
+  @override
+  Future<List<String>> searchSuggestions(String query) =>
+      _client.searchSuggestions(query);
 
   @override
   Future<CollectionPageData?> getCollection(MediaItem item) =>
@@ -2036,6 +2042,15 @@ class WindowsHost extends HostChannel {
       downloads: _downloads.map((record) => record.toEntity()).toList(),
       layout: parseWindowsHomeLayout(_homeLayoutIds),
     );
+  }
+
+  @override
+  Future<List<String>> searchSuggestions(String query) async {
+    try {
+      return await _client.searchSuggestions(query);
+    } catch (_) {
+      return const <String>[];
+    }
   }
 
   @override

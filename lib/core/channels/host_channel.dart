@@ -220,6 +220,19 @@ class HostChannel {
         .toList();
   }
 
+  /// Sugerencias en vivo de YouTube Music mientras se escribe
+  /// (music/get_search_suggestions). Vacío si el host no contesta:
+  /// las sugerencias nunca bloquean la búsqueda.
+  Future<List<String>> searchSuggestions(String query) async {
+    if (query.trim().isEmpty) return const <String>[];
+    final result = await _call<List<Object?>>(
+      'searchSuggestions',
+      <String, dynamic>{'query': query.trim()},
+    );
+    if (result == null) return const <String>[];
+    return result.whereType<String>().toList();
+  }
+
   Future<List<MediaItem>> searchYtmusic(String query, {int limit = 40}) async {
     final result = await searchYtmusicCategorized(query, limit: limit);
     return result.songs;
@@ -344,9 +357,7 @@ class HostChannel {
       <String, dynamic>{'title': title, 'videoIds': videoIds},
     );
     if (result == null) return null;
-    return MediaItem.fromJson(
-      _deepCast(result) as Map<String, dynamic>,
-    );
+    return MediaItem.fromJson(_deepCast(result) as Map<String, dynamic>);
   }
 
   Future<bool> addToAccountPlaylist(
@@ -419,11 +430,10 @@ class HostChannel {
   /// Transiciones creadas por el usuario entre dos rolas de una
   /// playlist (tipo Spotify Mix): se aplican a ese par aunque
   /// AutoMix general esté apagado.
-  Future<void> setCustomTransitions(
-    List<Map<String, dynamic>> transitions,
-  ) => _call<void>('setCustomTransitions', <String, dynamic>{
-    'transitions': transitions,
-  });
+  Future<void> setCustomTransitions(List<Map<String, dynamic>> transitions) =>
+      _call<void>('setCustomTransitions', <String, dynamic>{
+        'transitions': transitions,
+      });
 
   /// BPM/tonalidad ya analizados en el teléfono para una rola
   /// (null si aún no se analiza; se analiza al reproducirla).
@@ -435,6 +445,7 @@ class HostChannel {
     if (result == null) return null;
     return _deepCast(result) as Map<String, dynamic>;
   }
+
   Future<void> playAt(int index) =>
       _call<void>('playAt', <String, dynamic>{'index': index});
   Future<void> toggleLike() => _call<void>('toggleLike');

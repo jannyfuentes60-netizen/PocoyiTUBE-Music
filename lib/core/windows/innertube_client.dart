@@ -1889,6 +1889,38 @@ class InnerTubeClient {
     return _lastGoodHomeSections;
   }
 
+  /// Sugerencias en vivo (music/get_search_suggestions), espejo
+  /// del host Android. Vacío si no contesta.
+  Future<List<String>> searchSuggestions(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return const <String>[];
+    final body = _webRemixContext()..['input'] = trimmed;
+    final root = await _postMusic('music/get_search_suggestions', body);
+    if (root == null) return const <String>[];
+    final out = <String>[];
+    void walk(Object? node) {
+      if (node is Map) {
+        final renderer = node['searchSuggestionRenderer'];
+        if (renderer is Map) {
+          final endpoint = renderer['navigationEndpoint'];
+          final search = endpoint is Map ? endpoint['searchEndpoint'] : null;
+          final q = search is Map ? search['query'] : null;
+          if (q is String && q.isNotEmpty && !out.contains(q)) out.add(q);
+        }
+        for (final v in node.values) {
+          walk(v);
+        }
+      } else if (node is List) {
+        for (final v in node) {
+          walk(v);
+        }
+      }
+    }
+
+    walk(root);
+    return out.take(8).toList();
+  }
+
   // ---- Búsqueda categorizada ----
 
   /// Buscar por categorías (5.5): canciones (hasta [limit], con

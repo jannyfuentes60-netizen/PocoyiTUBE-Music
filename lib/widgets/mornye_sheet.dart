@@ -113,7 +113,7 @@ Future<T?> showMornyeSheet<T>(
               child: SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 20),
                   // Barra de minimizar fija arriba del menú: fuera
                   // del contenido desplazable, no se va con la
                   // lista. Zona de arrastre ancha y alta para que

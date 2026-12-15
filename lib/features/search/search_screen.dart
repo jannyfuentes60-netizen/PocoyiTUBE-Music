@@ -87,17 +87,52 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   /// (API pública sin cuenta, solo búsqueda).
   String _source = 'youtube';
 
+  /// Sugerencias en vivo de YouTube Music mientras escribe.
+  List<String> _suggestions = const <String>[];
+  bool _showSuggestions = false;
+  Timer? _suggestTimer;
+  int _suggestSeq = 0;
+
   @override
   void initState() {
     super.initState();
-    _controller.addListener(() {
-      // El botón de limpiar aparece y desaparece con el texto.
-      if (mounted) setState(() {});
+    _controller.addListener(_onTextChanged);
+    _focusNode.addListener(() {
+      if (!mounted) return;
+      if (_focusNode.hasFocus && _controller.text.trim().isNotEmpty) {
+        _onTextChanged();
+      } else if (!_focusNode.hasFocus) {
+        setState(() => _showSuggestions = false);
+      }
+    });
+  }
+
+  void _onTextChanged() {
+    if (!mounted) return;
+    final query = _controller.text.trim();
+    _suggestTimer?.cancel();
+    if (query.isEmpty || _source != 'youtube') {
+      setState(() {
+        _suggestions = const <String>[];
+        _showSuggestions = false;
+      });
+      return;
+    }
+    setState(() => _showSuggestions = true);
+    final seq = ++_suggestSeq;
+    _suggestTimer = Timer(const Duration(milliseconds: 180), () async {
+      final found = await ref
+          .read(hostChannelProvider)
+          .searchSuggestions(query);
+      if (!mounted || seq != _suggestSeq) return;
+      if (_controller.text.trim() != query) return;
+      setState(() => _suggestions = found);
     });
   }
 
   @override
   void dispose() {
+    _suggestTimer?.cancel();
     // Fase 3.12: cancelar el pre-buffer de visibles al salir de
     // Buscar (la lista ya no vale).
     unawaited(
@@ -115,6 +150,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     // (Recientes): es lo que el usuario buscó de verdad, no un dato
     // inventado. El historial del host (Room) aún no tiene canal.
     ref.read(recentSearchesProvider.notifier).add(query);
+    _suggestTimer?.cancel();
+    _suggestSeq++;
+    setState(() => _showSuggestions = false);
     _focusNode.unfocus();
     setState(() {
       _searching = true;
@@ -171,6 +209,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _searched = false;
       _error = null;
       _filter = 'all';
+      _suggestions = const <String>[];
+      _showSuggestions = false;
     });
   }
 
@@ -309,67 +349,94 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: MornyeGlass.navigation(
-                  radius: 28,
-                  blurEnabled: glassEnabled,
-                  child: SizedBox(
-                    height: 44,
-                    child: TextField(
-                      controller: _controller,
-                      focusNode: _focusNode,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => _submit(),
-                      onTapOutside: (_) => _focusNode.unfocus(),
-                      decoration: InputDecoration(
-                        hintText: _source == 'deezer'
-                            ? context.s.searchSongsArtists
-                            : context.s.searchSongsArtistsLists,
-                        hintStyle: TextStyle(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        prefixIcon: Icon(
-                          CupertinoIcons.search,
-                          size: 15.5,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        prefixIconConstraints: const BoxConstraints.tightFor(
-                          width: 48,
-                          height: 44,
-                        ),
-                        suffixIcon: _controller.text.isEmpty
-                            ? null
-                            : IconButton(
-                                icon: const Icon(
-                                  CupertinoIcons.clear_circled_solid,
-                                ),
-                                tooltip: context.s.clear,
-                                onPressed: _clear,
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: MornyeGlass.navigation(
+                        radius: 26,
+                        blurEnabled: glassEnabled,
+                        child: SizedBox(
+                          height: 52,
+                          child: TextField(
+                            controller: _controller,
+                            focusNode: _focusNode,
+                            textInputAction: TextInputAction.search,
+                            onSubmitted: (_) => _submit(),
+                            onTapOutside: (_) => _focusNode.unfocus(),
+                            decoration: InputDecoration(
+                              hintText: _source == 'deezer'
+                                  ? context.s.searchSongsArtists
+                                  : context.s.searchSongsArtistsLists,
+                              hintStyle: TextStyle(
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
-                        suffixIconConstraints: const BoxConstraints.tightFor(
-                          width: 48,
-                          height: 44,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide.none,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide.none,
-                        ),
-                        filled: true,
-                        fillColor: Colors.transparent,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 11,
+                              prefixIcon: Icon(
+                                CupertinoIcons.search,
+                                size: 18,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                              prefixIconConstraints:
+                                  const BoxConstraints.tightFor(
+                                    width: 50,
+                                    height: 52,
+                                  ),
+                              suffixIcon: _controller.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      icon: const Icon(
+                                        CupertinoIcons.clear_circled_solid,
+                                      ),
+                                      tooltip: context.s.clear,
+                                      onPressed: _clear,
+                                    ),
+                              suffixIconConstraints:
+                                  const BoxConstraints.tightFor(
+                                    width: 50,
+                                    height: 52,
+                                  ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(26),
+                                borderSide: BorderSide.none,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(26),
+                                borderSide: BorderSide.none,
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(26),
+                                borderSide: BorderSide.none,
+                              ),
+                              filled: true,
+                              fillColor: Colors.transparent,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 15,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: _focusNode.hasFocus || _controller.text.isNotEmpty
+                          ? TextButton(
+                              onPressed: () {
+                                _clear();
+                                _focusNode.unfocus();
+                              },
+                              child: Text(
+                                context.s.cancel,
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -401,7 +468,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
             ),
-            if (!_searched && !_searching)
+            if (_showSuggestions && query.isNotEmpty)
+              SliverToBoxAdapter(
+                child: _SuggestionsCard(
+                  query: query,
+                  suggestions: _suggestions,
+                  glassEnabled: glassEnabled,
+                  onPick: _runQuery,
+                  onFill: (text) {
+                    _controller.text = text;
+                    _controller.selection = TextSelection.collapsed(
+                      offset: text.length,
+                    );
+                  },
+                ),
+              )
+            else if (!_searched && !_searching)
               if (recents.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
@@ -467,14 +549,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               SliverToBoxAdapter(
                 child: Column(
                   children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: LinearProgressIndicator(
-                        color: theme.colorScheme.tertiary,
-                        backgroundColor: theme.colorScheme.surfaceContainerHigh,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 20),
+                    _IosLoadingPill(glassEnabled: glassEnabled),
+                    const SizedBox(height: 20),
                     const _SearchSkeleton(),
                   ],
                 ),
@@ -501,11 +578,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               if (_searching)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: LinearProgressIndicator(
-                      color: theme.colorScheme.tertiary,
-                      backgroundColor: theme.colorScheme.surfaceContainerHigh,
-                    ),
+                    padding: const EdgeInsets.only(top: 12),
+                    child: _IosLoadingPill(glassEnabled: glassEnabled),
                   ),
                 ),
               SliverToBoxAdapter(
@@ -590,6 +664,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               // de la pastilla/barra y la deslizada llega hasta abajo.
               const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 16)),
             ],
+            // Despeje en TODOS los estados (sugerencias, recientes,
+            // vacío, error): el último contenido nunca queda bajo
+            // la barra de secciones + reproductor.
+            if (_showSuggestions || !_searched || _error != null)
+              const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 16)),
           ],
         ),
         // Personita/foto pegada arriba: acompaña el scroll de Buscar.
@@ -916,6 +995,151 @@ class _CollectionSearchRow extends ConsumerWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sugerencias en vivo estilo iOS 27: tarjeta de vidrio Mornye con
+/// filas agrupadas, lupa en círculo, lo ya escrito en negrita y
+/// flecha para completar sin buscar todavía.
+class _SuggestionsCard extends StatelessWidget {
+  const _SuggestionsCard({
+    required this.query,
+    required this.suggestions,
+    required this.glassEnabled,
+    required this.onPick,
+    required this.onFill,
+  });
+
+  final String query;
+  final List<String> suggestions;
+  final bool glassEnabled;
+  final ValueChanged<String> onPick;
+  final ValueChanged<String> onFill;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (suggestions.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 28),
+        child: _IosLoadingPill(glassEnabled: glassEnabled),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      child: MornyeGlass.navigation(
+        radius: 26,
+        blurEnabled: glassEnabled,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (var i = 0; i < suggestions.length; i++) ...<Widget>[
+              if (i > 0)
+                Divider(
+                  height: 0.5,
+                  indent: 64,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                ),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onPick(suggestions[i]);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                    child: Row(
+                      children: <Widget>[
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: 0.14,
+                            ),
+                          ),
+                          child: Icon(
+                            CupertinoIcons.search,
+                            size: 17,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(child: _highlight(context, suggestions[i])),
+                        IconButton(
+                          icon: const Icon(
+                            CupertinoIcons.arrow_up_left,
+                            size: 18,
+                          ),
+                          color: theme.colorScheme.onSurfaceVariant,
+                          tooltip: suggestions[i],
+                          onPressed: () => onFill(suggestions[i]),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _highlight(BuildContext context, String text) {
+    final theme = Theme.of(context);
+    final lower = text.toLowerCase();
+    final q = query.toLowerCase();
+    final at = lower.indexOf(q);
+    const base = TextStyle(fontSize: 17);
+    if (at < 0) {
+      return Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: base,
+      );
+    }
+    return RichText(
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      text: TextSpan(
+        style: base.copyWith(color: theme.colorScheme.onSurface),
+        children: <TextSpan>[
+          TextSpan(text: text.substring(0, at)),
+          TextSpan(
+            text: text.substring(at, at + q.length),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          TextSpan(text: text.substring(at + q.length)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Carga estilo iOS: círculo de Cupertino dentro de pastilla de
+/// vidrio. Cero barra lineal de Android.
+class _IosLoadingPill extends StatelessWidget {
+  const _IosLoadingPill({required this.glassEnabled});
+
+  final bool glassEnabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: MornyeGlass.navigation(
+        radius: 28,
+        blurEnabled: glassEnabled,
+        child: const Padding(
+          padding: EdgeInsets.all(16),
+          child: CupertinoActivityIndicator(radius: 14),
         ),
       ),
     );

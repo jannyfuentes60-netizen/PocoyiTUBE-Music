@@ -648,6 +648,96 @@ class YoutubeDlRepository(
         return null
     }
 
+    // Sugerencias en vivo mientras se escribe en Buscar
+    // (music/get_search_suggestions, WEB_REMIX, verificado
+    // 2026-12-15): devuelve las consultas sugeridas reales.
+    // Con cuenta salen personalizadas; si la sesión muere,
+    // reintenta anónimo. Vacío si no contesta: nunca bloquea.
+    suspend fun fetchSearchSuggestions(query: String): List<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (query.isBlank()) return@runCatching emptyList()
+                val root = searchSuggestionsJson(query, useAuth = true)
+                val out = mutableListOf<String>()
+                collectSuggestions(root, out)
+                out.distinct().take(8)
+            }.getOrDefault(emptyList())
+        }
+
+    private fun collectSuggestions(node: Any?, out: MutableList<String>) {
+        when (node) {
+            is JSONObject -> {
+                node.optJSONObject("searchSuggestionRenderer")
+                    ?.optJSONObject("navigationEndpoint")
+                    ?.optJSONObject("searchEndpoint")
+                    ?.optString("query")
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { out += it }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    collectSuggestions(node.opt(keys.next()), out)
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    collectSuggestions(node.opt(i), out)
+                }
+            }
+        }
+    }
+
+    private fun searchSuggestionsJson(
+        query: String,
+        useAuth: Boolean
+    ): JSONObject {
+        val url = URL(
+            "https://music.youtube.com/youtubei/v1/music/get_search_suggestions" +
+                "?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
+        )
+        val bodyObj = JSONObject().apply {
+            put("context", JSONObject().apply {
+                put("client", JSONObject().apply {
+                    put("clientName", "WEB_REMIX")
+                    put("clientVersion", "1.20240122.01.00")
+                    put("hl", "es")
+                    put("gl", "MX")
+                })
+            })
+            put("input", query)
+        }
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 8000
+            readTimeout = 8000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+            )
+            setRequestProperty("Origin", "https://music.youtube.com")
+            setRequestProperty("Referer", "https://music.youtube.com/")
+            if (useAuth) YouTubeSession.applyAuth(context, this)
+        }
+        try {
+            connection.outputStream.use {
+                it.write(bodyObj.toString().toByteArray(Charsets.UTF_8))
+            }
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                if (useAuth && YouTubeSession.isConnected(context)) {
+                    return searchSuggestionsJson(query, useAuth = false)
+                }
+                error("HTTP ${connection.responseCode}")
+            }
+            val text = connection.inputStream.bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+            return JSONObject(text)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun ytmusicSearchJson(
         query: String,
         params: String?,
