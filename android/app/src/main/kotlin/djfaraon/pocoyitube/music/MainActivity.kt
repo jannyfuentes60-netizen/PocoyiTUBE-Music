@@ -381,6 +381,24 @@ class MainActivity : FlutterFragmentActivity() {
                         harmonic = args?.get("harmonic") as? Boolean ?: true
                     )
                 }
+                "setCustomTransitions" -> runPlayerOp(result) {
+                    val args = callArgs(call)
+                    val transitions = (args["transitions"] as? List<*>)
+                        .orEmpty()
+                        .filterIsInstance<Map<String, Any?>>()
+                    container().playerManager.setCustomTransitions(transitions)
+                }
+                "getAutoMixAnalysis" -> {
+                    val args = callArgs(call)
+                    result.success(
+                        container().playerManager.autoMixAnalysisMap(
+                            (args["videoId"] as? String).orEmpty()
+                        )
+                    )
+                }
+                "getAccountPlaylists" -> accountPlaylists(result)
+                "createAccountPlaylist" -> createAccountPlaylist(call, result)
+                "addToAccountPlaylist" -> addToAccountPlaylist(call, result)
                 "playAt" -> runPlayerOp(result) {
                     val index = (call.arguments as? Map<*, *>)?.get("index") as? Number
                     container().playerManager.playAt(index?.toInt() ?: 0)
@@ -767,6 +785,70 @@ class MainActivity : FlutterFragmentActivity() {
             } catch (t: Throwable) {
                 result.success(emptySearchResult())
             }
+        }
+    }
+
+    // Playlists de la cuenta de YouTube (Biblioteca > Playlists).
+    private fun accountPlaylists(result: MethodChannel.Result) {
+        hostScope.launch {
+            container().youtubeDlRepository.fetchAccountPlaylists().fold(
+                onSuccess = { items ->
+                    result.success(items.map { mediaToMap(it) })
+                },
+                onFailure = {
+                    result.error(
+                        "ACCOUNT_PLAYLISTS_FAILED",
+                        it.message ?: "No se pudieron traer tus playlists",
+                        null
+                    )
+                }
+            )
+        }
+    }
+
+    private fun createAccountPlaylist(
+        call: MethodCall,
+        result: MethodChannel.Result
+    ) {
+        hostScope.launch {
+            val args = callArgs(call)
+            val title = (args["title"] as? String).orEmpty()
+            val videoIds = (args["videoIds"] as? List<*>)
+                .orEmpty().filterIsInstance<String>()
+            container().youtubeDlRepository
+                .createAccountPlaylist(title, videoIds).fold(
+                    onSuccess = { result.success(mediaToMap(it)) },
+                    onFailure = {
+                        result.error(
+                            "ACCOUNT_PLAYLIST_CREATE_FAILED",
+                            it.message ?: "No se pudo crear la playlist",
+                            null
+                        )
+                    }
+                )
+        }
+    }
+
+    private fun addToAccountPlaylist(
+        call: MethodCall,
+        result: MethodChannel.Result
+    ) {
+        hostScope.launch {
+            val args = callArgs(call)
+            val playlistId = (args["playlistId"] as? String).orEmpty()
+            val videoIds = (args["videoIds"] as? List<*>)
+                .orEmpty().filterIsInstance<String>()
+            container().youtubeDlRepository
+                .addToAccountPlaylist(playlistId, videoIds).fold(
+                    onSuccess = { result.success(true) },
+                    onFailure = {
+                        result.error(
+                            "ACCOUNT_PLAYLIST_ADD_FAILED",
+                            it.message ?: "No se pudo agregar a la playlist",
+                            null
+                        )
+                    }
+                )
         }
     }
 

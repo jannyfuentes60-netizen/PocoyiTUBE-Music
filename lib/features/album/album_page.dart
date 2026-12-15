@@ -18,6 +18,7 @@ import '../../widgets/cover_image.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
+import '../transitions/transition_editor.dart';
 
 export '../../core/models/navigation_args.dart' show AlbumPageArgs;
 
@@ -48,6 +49,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
   String? _description;
   bool _loading = false;
   bool _loadFailed = false;
+  bool _mixMode = false;
 
   bool get _isUserPlaylist => widget.args.userPlaylistId != null;
 
@@ -310,6 +312,17 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                               ? null
                               : () => _playAll(tracks, shuffle: true),
                         ),
+                        if ((_isUserPlaylist || item.isPlaylist) &&
+                            tracks.length >= 2) ...<Widget>[
+                          const SizedBox(width: 12),
+                          GlassCircleButton(
+                            icon: CupertinoIcons.waveform,
+                            tooltip: context.s.transitionMix,
+                            selected: _mixMode,
+                            onPressed: () =>
+                                setState(() => _mixMode = !_mixMode),
+                          ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -409,8 +422,31 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
               )
             else
               SliverList.builder(
-                itemCount: tracks.length,
-                itemBuilder: (context, index) {
+                itemCount: _mixMode ? tracks.length * 2 - 1 : tracks.length,
+                itemBuilder: (context, rawIndex) {
+                  if (_mixMode && rawIndex.isOdd) {
+                    final pair = rawIndex ~/ 2;
+                    final playlistId =
+                        widget.args.userPlaylistId ??
+                        item.browseId ??
+                        item.id;
+                    return TransitionRow(
+                      transition: ref
+                          .watch(customTransitionsProvider.notifier)
+                          .forPair(
+                            playlistId,
+                            tracks[pair],
+                            tracks[pair + 1],
+                          ),
+                      onTap: () => openTransitionEditor(
+                        context,
+                        playlistId: playlistId,
+                        from: tracks[pair],
+                        to: tracks[pair + 1],
+                      ),
+                    );
+                  }
+                  final index = _mixMode ? rawIndex ~/ 2 : rawIndex;
                   final track = tracks[index];
                   return SongRow(
                     key: ValueKey('collection-${track.id}-$index'),

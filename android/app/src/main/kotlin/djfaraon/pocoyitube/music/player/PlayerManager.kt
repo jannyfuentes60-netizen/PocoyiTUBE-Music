@@ -1729,6 +1729,60 @@ class PlayerManager(private val context: Context) {
     private var autoMixForKey: String? = null
     private var armedKey: String? = null
 
+    // Transiciones creadas por el usuario entre dos rolas de una
+    // playlist (tipo Spotify Mix): mandan sobre AutoMix general y
+    // se aplican aunque AutoMix esté apagado.
+    data class CustomTransition(
+        val preset: String = "auto",
+        val bars: Int = 4,
+        val seconds: Double = 8.0,
+        val curve: String = "smooth",
+        val bassSwap: Double = 0.5,
+        val bassPoint: Double = 0.5,
+        val filter: String = "none",
+        val beatmatch: Boolean = true,
+        val tempoPercent: Double = 0.0,
+        val cueOffsetMs: Long = 0L,
+        val exitOffsetMs: Long = 0L,
+        val loopMs: Long = 0L,
+        val loopCount: Int = 0
+    )
+
+    private var customTransitions: Map<String, CustomTransition> = emptyMap()
+
+    fun setCustomTransitions(transitions: List<Map<String, Any?>>) {
+        customTransitions = transitions.mapNotNull { map ->
+            val from = map["fromId"] as? String ?: return@mapNotNull null
+            val to = map["toId"] as? String ?: return@mapNotNull null
+            "$from>$to" to CustomTransition(
+                preset = map["preset"] as? String ?: "auto",
+                bars = (map["bars"] as? Number)?.toInt() ?: 4,
+                seconds = (map["seconds"] as? Number)?.toDouble() ?: 8.0,
+                curve = map["curve"] as? String ?: "smooth",
+                bassSwap = (map["bassSwap"] as? Number)?.toDouble() ?: 0.5,
+                bassPoint = (map["bassPoint"] as? Number)?.toDouble() ?: 0.5,
+                filter = map["filter"] as? String ?: "none",
+                beatmatch = map["beatmatch"] as? Boolean ?: true,
+                tempoPercent = (map["tempoPercent"] as? Number)?.toDouble() ?: 0.0,
+                cueOffsetMs = (((map["cueOffsetSeconds"] as? Number)?.toDouble() ?: 0.0) * 1000).toLong(),
+                exitOffsetMs = (((map["exitOffsetSeconds"] as? Number)?.toDouble() ?: 0.0) * 1000).toLong(),
+                loopMs = (((map["loopSeconds"] as? Number)?.toDouble() ?: 0.0) * 1000).toLong(),
+                loopCount = (map["loopCount"] as? Number)?.toInt() ?: 0
+            )
+        }.toMap()
+        AppLog.logAction(context, "transiciones: ${customTransitions.size} creadas")
+    }
+
+    fun autoMixAnalysisMap(videoId: String): Map<String, Any?>? {
+        val a = AutoMixAnalyzer.loadPersisted(context, videoId) ?: return null
+        return mapOf(
+            "bpm" to a.bpm,
+            "camelot" to a.camelotLabel,
+            "cueMs" to a.cueMs,
+            "confidence" to a.confidence
+        )
+    }
+
     fun setAutoMix(enabled: Boolean, seconds: Int, harmonic: Boolean) {
         autoMixEnabled = enabled
         // Segundos = duración del fundido MANUAL (AutoMix apagado).
@@ -1761,7 +1815,6 @@ class PlayerManager(private val context: Context) {
 
     private fun maybeAutoMix() {
         if (autoMixActive || isCasting) return
-        if (!autoMixEnabled && autoMixSeconds <= 0) return
         if (!player.isPlaying || player.playbackState != Player.STATE_READY) return
         val state = _state.value
         val current = state.current ?: return
@@ -1769,6 +1822,11 @@ class PlayerManager(private val context: Context) {
         val nextIndex = nextIndexForAutoMix() ?: return
         val next = state.queue[nextIndex]
         if (next.uri.isBlank() || next.isVideo) return
+        val custom = customTransitions[
+            analysisKey(current) + ">" + analysisKey(next)
+        ]
+        if (custom == null && !autoMixEnabled && autoMixSeconds <= 0) return
+        val smart = autoMixEnabled || custom != null
         val duration = player.duration
         if (duration < 45_000L) return
         val position = player.currentPosition
@@ -1777,26 +1835,35 @@ class PlayerManager(private val context: Context) {
         // Análisis anticipado: solo AutoMix encendido y con colchón
         // de buffer amplio (o archivo local) para no robarle red a
         // la rola que suena. En fundido manual no se analiza nada.
-        if (autoMixEnabled && remaining < 150_000L) {
+        if (smart && remaining < 150_000L) {
             scheduleAnalysis(current, next)
         }
 
-        val currentAnalysis = if (autoMixEnabled) {
+        val currentAnalysis = if (smart) {
             AutoMixAnalyzer.cached(analysisKey(current))
         } else {
             null
         }
-        val nextAnalysis = if (autoMixEnabled) {
+        val nextAnalysis = if (smart) {
             AutoMixAnalyzer.cached(analysisKey(next))
         } else {
             null
         }
-        var fadeMs = if (autoMixEnabled) {
-            intelligentFadeMs(currentAnalysis, nextAnalysis)
-        } else {
-            autoMixSeconds * 1000L
+        var fadeMs = when {
+            custom != null -> {
+                val bpm = currentAnalysis?.bpm ?: 0.0
+                if (bpm > 0) {
+                    // Duración en compases como Spotify: 2/4/8.
+                    (custom.bars * 4.0 * 60_000.0 / bpm).toLong()
+                        .coerceIn(1_500L, 24_000L)
+                } else {
+                    (custom.seconds * 1000).toLong().coerceIn(1_000L, 24_000L)
+                }
+            }
+            autoMixEnabled -> intelligentFadeMs(currentAnalysis, nextAnalysis)
+            else -> autoMixSeconds * 1000L
         }
-        val outroMs = if (autoMixEnabled) {
+        val outroMs = if (smart) {
             currentAnalysis?.outroMs?.takeIf { it > 0L } ?: duration
         } else {
             duration
@@ -1808,12 +1875,13 @@ class PlayerManager(private val context: Context) {
         // apagado, no una duración fija. Cada rola mezcla distinto.
         val fadeStart = currentAnalysis?.fadeStartMs ?: 0L
         val fadeEnd = currentAnalysis?.fadeEndMs ?: 0L
-        if (autoMixEnabled && fadeStart > 0L && fadeEnd > fadeStart) {
+        if (smart && custom == null && fadeStart > 0L && fadeEnd > fadeStart) {
             val preLeadMs = (fadeMs / 3).coerceIn(2_000L, 4_500L)
             mixStartMs = fadeStart - preLeadMs
             fadeMs = (fadeEnd - mixStartMs).coerceIn(4_000L, 20_000L)
             mixStartMs = fadeEnd - fadeMs
         }
+        if (custom != null) mixStartMs += custom.exitOffsetMs
         // Análisis tardío: si el punto ya pasó, la mezcla se
         // comprime a lo que queda hasta el fin del fade/final.
         if (position > mixStartMs) {
@@ -1827,11 +1895,11 @@ class PlayerManager(private val context: Context) {
         // segundos y la mezcla entra muda. Esa era la causa de
         // "no sirve ese automix".
         if (position >= mixStartMs - ARM_LEAD_MS) {
-            armIncoming(next, nextIndex, nextAnalysis?.cueMs ?: 0L)
+            armIncoming(next, nextIndex, ((nextAnalysis?.cueMs ?: 0L) + (custom?.cueOffsetMs ?: 0L)).coerceAtLeast(0L))
         }
         if (position < mixStartMs || remaining < 1_500L) return
         if (autoMixForKey == analysisKey(current) + ">" + analysisKey(next)) return
-        startAutoMix(next, nextIndex, fadeMs, currentAnalysis, nextAnalysis)
+        startAutoMix(next, nextIndex, fadeMs, currentAnalysis, nextAnalysis, custom)
     }
 
     /**
@@ -1895,7 +1963,7 @@ class PlayerManager(private val context: Context) {
         targets.forEach { analysisAttempted.add(analysisKey(it)) }
         analysisJob = scope.launch(Dispatchers.IO) {
             for (track in targets) {
-                if (!autoMixEnabled) break
+                if (!autoMixEnabled && customTransitions.isEmpty()) break
                 runCatching {
                     AutoMixAnalyzer.analyze(
                         context, analysisKey(track), track.uri, track.title
@@ -1956,7 +2024,8 @@ class PlayerManager(private val context: Context) {
         nextIndex: Int,
         fadeMs: Long,
         currentAnalysis: AutoMixAnalysis?,
-        nextAnalysis: AutoMixAnalysis?
+        nextAnalysis: AutoMixAnalysis?,
+        custom: CustomTransition? = null
     ) {
         val state = _state.value
         val current = state.current ?: return
@@ -1967,7 +2036,7 @@ class PlayerManager(private val context: Context) {
         // Beatmatch: la entrante suena al BPM de la saliente, con
         // pitch corregido (sin ardilla) y tope ±8% como un DJ.
         var matchedSpeed = userSpeed
-        if (autoMixHarmonic && currentAnalysis != null && nextAnalysis != null &&
+        if ((custom?.beatmatch ?: autoMixHarmonic) && currentAnalysis != null && nextAnalysis != null &&
             currentAnalysis.bpm > 0 && nextAnalysis.bpm > 0 &&
             currentAnalysis.confidence > 0.15 && nextAnalysis.confidence > 0.15
         ) {
@@ -1975,7 +2044,12 @@ class PlayerManager(private val context: Context) {
                 .coerceIn(0.92, 1.08)
             matchedSpeed = (userSpeed * ratio).toFloat()
         }
-        val cueMs = nextAnalysis?.cueMs ?: 0L
+        if (custom != null && custom.tempoPercent != 0.0) {
+            matchedSpeed = (matchedSpeed *
+                (1.0 + custom.tempoPercent / 100.0)).toFloat()
+        }
+        val cueMs = ((nextAnalysis?.cueMs ?: 0L) +
+            (custom?.cueOffsetMs ?: 0L)).coerceAtLeast(0L)
         AppLog.logAction(
             context,
             "automix: mezcla ${current.title} -> ${next.title} " +
@@ -2045,18 +2119,32 @@ class PlayerManager(private val context: Context) {
             val effectiveFadeMs = maxOf(1_500L, fadeMs - waited)
             val steps = maxOf(1L, effectiveFadeMs / 50L)
             var step = 0L
+            // Repetir outro: la saliente repite sus últimos
+            // segundos bajando el volumen, como un loop de DJ.
+            val loopStartPos = player.currentPosition
+            var loopsDone = 0
             while (step <= steps) {
                 val t = step.toDouble() / steps.toDouble()
+                if (custom != null && custom.loopMs >= 500L &&
+                    loopsDone < custom.loopCount &&
+                    player.currentPosition >= loopStartPos + custom.loopMs
+                ) {
+                    runCatching { player.seekTo(loopStartPos) }
+                    loopsDone++
+                }
                 val volume = _state.value.volume
-                val outGain = AutoMixCurves.outGain(t)
-                val inGain = AutoMixCurves.inGain(t)
+                val (outGain, inGain) = if (custom != null) {
+                    AutoMixCurves.gains(custom.curve, t)
+                } else {
+                    AutoMixCurves.outGain(t) to AutoMixCurves.inGain(t)
+                }
                 // Headroom: dos rolas a la vez no deben clipear.
                 val trim = 1f / kotlin.math.sqrt(
                     maxOf(1f, outGain + inGain)
                 )
                 player.volume = volume * duckFactor * outGain * trim
                 incoming.volume = volume * duckFactor * inGain * trim
-                applyBassSwap(t)
+                applyBassSwap(t, custom)
                 // Avance para el crossfade de portada en la UI.
                 _state.update { it.copy(mixProgress = t.toFloat()) }
                 step++
@@ -2071,21 +2159,71 @@ class PlayerManager(private val context: Context) {
         Equalizer(0, sessionId).apply { enabled = true }
     }.getOrNull()
 
-    private fun applyBassSwap(t: Double) {
-        // Banda más baja de cada EQ (la del bajo).
-        fun setLow(eq: Equalizer?, fraction: Double) {
+    private fun applyBassSwap(t: Double, custom: CustomTransition? = null) {
+        fun setBand(eq: Equalizer?, band: Int, fraction: Double) {
             if (eq == null) return
             runCatching {
+                if (band < 0 || band >= eq.numberOfBands) return
                 val range = eq.bandLevelRange
-                val level = (range[0] + (0 - range[0]) * fraction).toInt()
-                    .toShort()
-                eq.setBandLevel(0, level)
+                val level = (range[0] + (0 - range[0]) *
+                    fraction.coerceIn(0.0, 1.0)).toInt().toShort()
+                eq.setBandLevel(band.toShort(), level)
             }
         }
-        // Entrante: sin bajo hasta el 55%, luego lo recupera.
-        setLow(mixEqualizerIn, if (t < 0.55) 0.0 else (t - 0.55) / 0.45)
-        // Saliente: bajo completo hasta el 45%, luego lo pierde.
-        setLow(mixEqualizerOut, if (t < 0.45) 1.0 else 1.0 - (t - 0.45) / 0.55)
+        fun bands(eq: Equalizer?): Triple<Int, Int, Int> {
+            val n = runCatching { eq?.numberOfBands?.toInt() ?: 0 }
+                .getOrDefault(0)
+            if (n <= 0) return Triple(0, 0, 0)
+            return Triple(0, n / 2, n - 1)
+        }
+        val amount = custom?.bassSwap ?: 1.0
+        val point = custom?.bassPoint ?: 0.5
+        val span = 0.45
+        val inLow = when {
+            t < point - span / 2 -> 1.0 - amount
+            t > point + span / 2 -> 1.0
+            else -> (1.0 - amount) +
+                amount * (t - (point - span / 2)) / span
+        }
+        val outLow = when {
+            t < point - span / 2 -> 1.0
+            t > point + span / 2 -> 1.0 - amount
+            else -> 1.0 - amount * (t - (point - span / 2)) / span
+        }
+        val (outLowBand, outMidBand, outHighBand) = bands(mixEqualizerOut)
+        val (inLowBand, inMidBand, inHighBand) = bands(mixEqualizerIn)
+        setBand(mixEqualizerIn, inLowBand, inLow)
+        setBand(mixEqualizerOut, outLowBand, outLow)
+        // Filtro/EQ del preset con bandas del ecualizador: no es un
+        // filtro analógico, pero ahoga/adelgaza de verdad.
+        when (custom?.filter) {
+            "rise" -> {
+                // Entrante se abre (agudos/medios suben), saliente
+                // pierde cuerpo.
+                setBand(mixEqualizerIn, inMidBand, 0.25 + 0.75 * t)
+                setBand(mixEqualizerIn, inHighBand, t)
+                setBand(mixEqualizerOut, outMidBand, 1.0 - 0.6 * t)
+            }
+            "wave" -> {
+                setBand(mixEqualizerIn, inHighBand, t)
+                setBand(mixEqualizerIn, inMidBand, 0.4 + 0.6 * t)
+                setBand(mixEqualizerOut, outHighBand, 1.0 - t)
+                setBand(mixEqualizerOut, outMidBand, 1.0 - 0.6 * t)
+            }
+            "melt" -> {
+                // Pasa-altos: entrante fina que gana cuerpo,
+                // saliente se adelgaza.
+                setBand(mixEqualizerIn, inMidBand, 0.3 + 0.7 * t)
+                setBand(mixEqualizerOut, outMidBand, 1.0 - 0.7 * t)
+                setBand(mixEqualizerOut, outHighBand, 1.0 - 0.4 * t)
+            }
+            "blend" -> {
+                setBand(mixEqualizerIn, inMidBand, 0.4 + 0.6 * t)
+                setBand(mixEqualizerIn, inHighBand, 0.4 + 0.6 * t)
+                setBand(mixEqualizerOut, outMidBand, 1.0 - 0.6 * t)
+                setBand(mixEqualizerOut, outHighBand, 1.0 - 0.6 * t)
+            }
+        }
     }
 
     private fun releaseBassEq() {

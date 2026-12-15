@@ -684,4 +684,32 @@ object AutoMixAnalyzer {
 object AutoMixCurves {
     fun outGain(t: Double): Float = cos(t.coerceIn(0.0, 1.0) * PI / 2.0).toFloat()
     fun inGain(t: Double): Float = sin(t.coerceIn(0.0, 1.0) * PI / 2.0).toFloat()
+
+    /**
+     * Curvas del creador de transiciones (tipo Spotify Mix):
+     * smooth equal-power, linear con bache al centro, overlap con
+     * ambas a pleno, melt difusa, early/late y slam corte seco.
+     * Espejo exacto de transitionGains en Dart (el gráfico).
+     */
+    fun gains(curve: String, t: Double): Pair<Float, Float> {
+        val x = t.coerceIn(0.0, 1.0)
+        return when (curve) {
+            "linear" -> (1.0 - x).toFloat() to x.toFloat()
+            "overlap" -> {
+                val out = if (x < 0.8) 1.0
+                    else cos((x - 0.8) / 0.2 * PI / 2.0)
+                val inn = if (x > 0.2) 1.0
+                    else sin(x / 0.2 * PI / 2.0)
+                out.toFloat() to inn.toFloat()
+            }
+            "slam" -> if (x < 0.5) 1f to 0f else 0f to 1f
+            "melt" -> Math.pow(1.0 - x, 1.6).toFloat() to
+                Math.pow(x, 1.6).toFloat()
+            "early" -> cos(min(1.0, x * 1.6) * PI / 2.0).toFloat() to
+                sin(max(0.0, (x - 0.35) / 0.65) * PI / 2.0).toFloat()
+            "late" -> cos(max(0.0, (x - 0.35) / 0.65) * PI / 2.0).toFloat() to
+                sin(min(1.0, x * 1.6) * PI / 2.0).toFloat()
+            else -> outGain(x) to inGain(x)
+        }
+    }
 }

@@ -136,6 +136,10 @@ class HostChannel {
   bool get isConnected => _connected;
   bool _connected = false;
 
+  /// Motivo real del último fallo del host (para mostrarlo, no
+  /// tragarlo): lo llena _call cuando llega PlatformException.
+  String? lastError;
+
   Future<T?> _call<T>(String method, [Map<String, dynamic>? args]) async {
     try {
       final result = await _methods.invokeMethod<T>(method, args);
@@ -146,6 +150,7 @@ class HostChannel {
       return null;
     } on PlatformException catch (e) {
       debugPrint('HostChannel.$method falló: $e');
+      lastError = e.message;
       return null;
     }
   }
@@ -316,6 +321,46 @@ class HostChannel {
   Future<void> setHomeLayout(List<String> ids) =>
       _call<void>('setHomeLayout', <String, dynamic>{'ids': ids});
 
+  /// Playlists de la cuenta de YouTube conectada. Null + lastError
+  /// con el motivo si no hay cuenta o YouTube falló.
+  Future<List<MediaItem>?> getAccountPlaylists() async {
+    lastError = null;
+    final result = await _call<List<Object?>>('getAccountPlaylists');
+    if (result == null) return null;
+    return (_deepCast(result) as List<dynamic>)
+        .map((e) => MediaItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Crea una playlist EN la cuenta de YouTube, opcionalmente ya
+  /// con rolas. Null + lastError si falló.
+  Future<MediaItem?> createAccountPlaylist(
+    String title, {
+    List<String> videoIds = const <String>[],
+  }) async {
+    lastError = null;
+    final result = await _call<Map<Object?, Object?>>(
+      'createAccountPlaylist',
+      <String, dynamic>{'title': title, 'videoIds': videoIds},
+    );
+    if (result == null) return null;
+    return MediaItem.fromJson(
+      _deepCast(result) as Map<String, dynamic>,
+    );
+  }
+
+  Future<bool> addToAccountPlaylist(
+    String playlistId,
+    List<String> videoIds,
+  ) async {
+    lastError = null;
+    return await _call<bool>('addToAccountPlaylist', <String, dynamic>{
+          'playlistId': playlistId,
+          'videoIds': videoIds,
+        }) ??
+        false;
+  }
+
   Future<List<MediaItem>> fetchAutoplay(String videoId) async {
     final result = await _call<List<Object?>>(
       'fetchAutoplay',
@@ -370,6 +415,26 @@ class HostChannel {
     'seconds': seconds,
     'harmonic': harmonic,
   });
+
+  /// Transiciones creadas por el usuario entre dos rolas de una
+  /// playlist (tipo Spotify Mix): se aplican a ese par aunque
+  /// AutoMix general esté apagado.
+  Future<void> setCustomTransitions(
+    List<Map<String, dynamic>> transitions,
+  ) => _call<void>('setCustomTransitions', <String, dynamic>{
+    'transitions': transitions,
+  });
+
+  /// BPM/tonalidad ya analizados en el teléfono para una rola
+  /// (null si aún no se analiza; se analiza al reproducirla).
+  Future<Map<String, dynamic>?> getAutoMixAnalysis(String videoId) async {
+    final result = await _call<Map<Object?, Object?>>(
+      'getAutoMixAnalysis',
+      <String, dynamic>{'videoId': videoId},
+    );
+    if (result == null) return null;
+    return _deepCast(result) as Map<String, dynamic>;
+  }
   Future<void> playAt(int index) =>
       _call<void>('playAt', <String, dynamic>{'index': index});
   Future<void> toggleLike() => _call<void>('toggleLike');

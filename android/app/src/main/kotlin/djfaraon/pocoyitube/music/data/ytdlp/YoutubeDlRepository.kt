@@ -1090,6 +1090,219 @@ class YoutubeDlRepository(
             }
         }
 
+    // ---- Playlists de la cuenta de YouTube (Biblioteca) ----
+    // Con la sesión de Conexiones: traer las playlists de la
+    // cuenta, crear nuevas EN la cuenta y agregar rolas. Sin
+    // cuenta, error con motivo real (nunca lista vacía fingida).
+
+    private fun ytmusicPostAuth(endpoint: String, body: JSONObject): JSONObject {
+        if (!YouTubeSession.isConnected(context)) {
+            error("Conecta tu cuenta de YouTube en Ajustes > Conexiones")
+        }
+        val url = URL(
+            "https://music.youtube.com/youtubei/v1/$endpoint" +
+                "?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&prettyPrint=false"
+        )
+        body.put("context", JSONObject().apply {
+            put("client", JSONObject().apply {
+                put("clientName", "WEB_REMIX")
+                put("clientVersion", "1.20240122.01.00")
+                put("hl", "es")
+                put("gl", "MX")
+            })
+        })
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15000
+            readTimeout = 20000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+            )
+            setRequestProperty("Origin", "https://music.youtube.com")
+            setRequestProperty("Referer", "https://music.youtube.com/")
+            YouTubeSession.applyAuth(context, this)
+        }
+        try {
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+            val code = connection.responseCode
+            val stream = if (code == HttpURLConnection.HTTP_OK) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                .orEmpty()
+            if (code != HttpURLConnection.HTTP_OK) {
+                error("YouTube respondió HTTP $code en $endpoint")
+            }
+            return if (text.isBlank()) JSONObject() else JSONObject(text)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun collectAccountPlaylists(
+        node: Any?,
+        out: MutableList<MediaItem>,
+        seen: HashSet<String>
+    ) {
+        when (node) {
+            is JSONObject -> {
+                parseYtmusicItem(node)?.let { item ->
+                    val browse = item.browseId.orEmpty()
+                    val playlistId = browse.removePrefix("VL")
+                    if ((item.kind == "playlist" ||
+                            browse.startsWith("VLPL") ||
+                            browse.startsWith("PL")) &&
+                        playlistId.isNotBlank() && seen.add(playlistId)
+                    ) {
+                        out += item.copy(
+                            id = playlistId,
+                            browseId = "VL$playlistId",
+                            kind = "playlist"
+                        )
+                    }
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    collectAccountPlaylists(node.opt(keys.next()), out, seen)
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    collectAccountPlaylists(node.opt(i), out, seen)
+                }
+            }
+        }
+    }
+
+    suspend fun fetchAccountPlaylists(): Result<List<MediaItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (!YouTubeSession.isConnected(context)) {
+                    error("Conecta tu cuenta de YouTube en Ajustes > Conexiones")
+                }
+                val out = mutableListOf<MediaItem>()
+                val seen = HashSet<String>()
+                for (browseId in listOf(
+                    "FEmusic_liked_playlists",
+                    "FEmusic_library_landing"
+                )) {
+                    val root = ytmusicBrowseJson(browseId, null)
+                    if (root != null) collectAccountPlaylists(root, out, seen)
+                    if (out.isNotEmpty() && browseId == "FEmusic_liked_playlists") {
+                        break
+                    }
+                }
+                AppLog.logAction(
+                    context,
+                    "playlists cuenta: ${out.size} de YouTube"
+                )
+                out
+            }.onFailure {
+                AppLog.logAction(
+                    context,
+                    "playlists cuenta FALLO: ${it.message}"
+                )
+                throw it
+            }
+        }
+
+    private fun findPlaylistId(node: Any?): String? {
+        when (node) {
+            is JSONObject -> {
+                val direct = node.optString("playlistId")
+                if (direct.isNotBlank()) return direct
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    findPlaylistId(node.opt(keys.next()))?.let { return it }
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    findPlaylistId(node.opt(i))?.let { return it }
+                }
+            }
+        }
+        return null
+    }
+
+    suspend fun createAccountPlaylist(
+        title: String,
+        videoIds: List<String>
+    ): Result<MediaItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("title", title)
+                put("privacyStatus", "PRIVATE")
+                if (videoIds.isNotEmpty()) {
+                    put("videoIds", JSONArray(videoIds))
+                }
+            }
+            val root = ytmusicPostAuth("playlist/create", body)
+            val playlistId = findPlaylistId(root)
+                ?: error("YouTube no devolvió el id de la playlist")
+            AppLog.logAction(
+                context,
+                "playlists cuenta: creada $title ($playlistId) con ${videoIds.size} rolas"
+            )
+            MediaItem(
+                id = playlistId,
+                title = title,
+                channel = "YouTube",
+                durationSeconds = 0L,
+                thumbnailUrl = "",
+                webpageUrl = "",
+                browseId = "VL$playlistId",
+                kind = "playlist"
+            )
+        }.onFailure {
+            AppLog.logAction(
+                context,
+                "playlists cuenta crear FALLO: ${it.message}"
+            )
+            throw it
+        }
+    }
+
+    suspend fun addToAccountPlaylist(
+        playlistId: String,
+        videoIds: List<String>
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanId = playlistId.removePrefix("VL")
+            val actions = JSONArray()
+            for (videoId in videoIds) {
+                actions.put(JSONObject().apply {
+                    put("action", "ACTION_ADD_VIDEO")
+                    put("addedVideoId", videoId)
+                })
+            }
+            val body = JSONObject().apply {
+                put("playlistId", cleanId)
+                put("actions", actions)
+            }
+            ytmusicPostAuth("browse/edit_playlist", body)
+            AppLog.logAction(
+                context,
+                "playlists cuenta: +${videoIds.size} rolas a $cleanId"
+            )
+            Unit
+        }.onFailure {
+            AppLog.logAction(
+                context,
+                "playlists cuenta agregar FALLO: ${it.message}"
+            )
+            throw it
+        }
+    }
+
     // ---- 5.5: colección (álbum/single/EP/playlist) y artista ----
 
     // Listas de secciones de un browse, en orden: singleColumn

@@ -102,25 +102,213 @@ class _EmptyLibrary extends StatelessWidget {
   }
 }
 
-/// Mis listas: crear, abrir, reproducir/descargar desde su página.
-class UserPlaylistsPage extends ConsumerWidget {
+/// Biblioteca > Playlists: las de tu cuenta de YouTube (crear ahí
+/// mismo, llenar con recomendadas) y las locales de la app. Sobre
+/// cualquiera trabaja el creador de transiciones (botón Mix).
+class UserPlaylistsPage extends ConsumerStatefulWidget {
   const UserPlaylistsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<UserPlaylistsPage> createState() =>
+      _UserPlaylistsPageState();
+}
+
+class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
+  List<MediaItem>? _accountPlaylists;
+  String? _accountError;
+  bool _loadingAccount = true;
+  bool _creating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAccount();
+  }
+
+  Future<void> _loadAccount() async {
+    setState(() {
+      _loadingAccount = true;
+      _accountError = null;
+    });
+    final host = ref.read(hostChannelProvider);
+    final playlists = await host.getAccountPlaylists();
+    if (!mounted) return;
+    setState(() {
+      _loadingAccount = false;
+      _accountPlaylists = playlists;
+      _accountError = playlists == null
+          ? (host.lastError ?? context.s.noPlaylistsHint)
+          : null;
+    });
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Crear en la cuenta: nombre, y elegir si se llena con las
+  /// recomendadas de la app (de Inicio, con tu cuenta) o vacía.
+  Future<void> _createInAccount() async {
+    if (_creating) return;
+    final name = await promptPlaylistName(context);
+    if (name == null || !mounted) return;
+    final host = ref.read(hostChannelProvider);
+    final sections = await ref.read(homeSectionsProvider.future).catchError(
+      (_) => <HomeSection>[],
+    );
+    final recommended = <MediaItem>[];
+    final seen = <String>{};
+    for (final section in sections) {
+      for (final item in section.items) {
+        if (item.kind == 'song' && seen.add(item.id)) {
+          recommended.add(item);
+        }
+        if (recommended.length >= 30) break;
+      }
+      if (recommended.length >= 30) break;
+    }
+    if (!mounted) return;
+    List<MediaItem>? chosen;
+    if (recommended.isNotEmpty) {
+      chosen = await showModalBottomSheet<List<MediaItem>>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) =>
+            _RecommendedPicker(songs: recommended, playlistName: name),
+      );
+      if (!mounted || chosen == null) return;
+    }
+    setState(() => _creating = true);
+    final created = await host.createAccountPlaylist(
+      name,
+      videoIds: (chosen ?? const <MediaItem>[]).map((e) => e.id).toList(),
+    );
+    if (!mounted) return;
+    setState(() => _creating = false);
+    if (created == null) {
+      _snack(host.lastError ?? context.s.noPlaylistsHint);
+      return;
+    }
+    _snack(context.s.playlistCreated);
+    await _loadAccount();
+  }
+
+  Widget _sectionHeader(String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+    child: Text(
+      title,
+      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
     final library = ref.watch(userLibraryProvider);
     return _LibraryPageScaffold(
       title: context.s.myPlaylists,
       action: GlassCircleButton(
         icon: CupertinoIcons.add,
         tooltip: context.s.createPlaylist,
-        onPressed: () async {
-          final name = await promptPlaylistName(context);
-          if (name == null || !context.mounted) return;
-          ref.read(userLibraryProvider.notifier).createPlaylist(name);
-        },
+        onPressed: _creating ? null : _createInAccount,
       ),
       children: <Widget>[
+        SliverToBoxAdapter(child: _sectionHeader(context.s.playlistsInAccount)),
+        if (_loadingAccount)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: <Widget>[
+                  const CupertinoActivityIndicator(),
+                  const SizedBox(width: 12),
+                  Text(context.s.loadingPlaylists),
+                ],
+              ),
+            ),
+          )
+        else if (_accountError != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(_accountError!),
+                  TextButton(
+                    onPressed: _loadAccount,
+                    child: Text(context.s.retry),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: (_accountPlaylists ?? const <MediaItem>[]).length,
+            itemBuilder: (context, index) {
+              final playlist = _accountPlaylists![index];
+              return ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 6,
+                ),
+                leading: CoverImage.forItem(
+                  playlist,
+                  width: 52,
+                  height: 52,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                title: Text(
+                  playlist.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  playlist.channel.isEmpty
+                      ? 'YouTube'
+                      : playlist.channel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => context.push(
+                  '/collection',
+                  extra: CollectionPageArgs(item: playlist),
+                ),
+              );
+            },
+          ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+            child: FilledButton.icon(
+              onPressed: _creating ? null : _createInAccount,
+              icon: const Icon(CupertinoIcons.add),
+              label: Text(context.s.createPlaylistInAccount),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(child: _sectionHeader(context.s.playlistsLocal)),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final name = await promptPlaylistName(context);
+                if (name == null || !context.mounted) return;
+                ref.read(userLibraryProvider.notifier).createPlaylist(name);
+              },
+              icon: const Icon(CupertinoIcons.add),
+              label: Text(context.s.createPlaylist),
+            ),
+          ),
+        ),
         if (library.playlists.isEmpty)
           SliverToBoxAdapter(
             child: _EmptyLibrary(
@@ -239,6 +427,122 @@ class UserPlaylistsPage extends ConsumerWidget {
             },
           ),
       ],
+    );
+  }
+}
+
+
+/// Elegir recomendadas para llenar la playlist nueva de la cuenta.
+class _RecommendedPicker extends StatefulWidget {
+  const _RecommendedPicker({required this.songs, required this.playlistName});
+
+  final List<MediaItem> songs;
+  final String playlistName;
+
+  @override
+  State<_RecommendedPicker> createState() => _RecommendedPickerState();
+}
+
+class _RecommendedPickerState extends State<_RecommendedPicker> {
+  late final Set<String> _selected = widget.songs
+      .take(10)
+      .map((e) => e.id)
+      .toSet();
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.8,
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  context.s.fillWithRecommended,
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${context.s.recommendedSongs} • ${widget.playlistName}',
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: widget.songs.length,
+                itemBuilder: (context, index) {
+                  final song = widget.songs[index];
+                  final checked = _selected.contains(song.id);
+                  return CheckboxListTile(
+                    value: checked,
+                    onChanged: (_) => setState(() {
+                      if (checked) {
+                        _selected.remove(song.id);
+                      } else {
+                        _selected.add(song.id);
+                      }
+                    }),
+                    secondary: CoverImage.forItem(
+                      song,
+                      width: 44,
+                      height: 44,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    title: Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      song.channel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () =>
+                          Navigator.of(context).pop(<MediaItem>[]),
+                      child: Text(context.s.createEmpty),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(context).pop(
+                        widget.songs
+                            .where((e) => _selected.contains(e.id))
+                            .toList(),
+                      ),
+                      child: Text(
+                        '${context.s.createPlaylist} (${_selected.length})',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

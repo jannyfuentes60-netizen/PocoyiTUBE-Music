@@ -26,6 +26,7 @@ import 'features/home/home_screen.dart';
 import 'features/onboarding/initial_setup_screen.dart';
 import 'features/player/player_screen.dart';
 import 'features/search/search_screen.dart';
+import 'features/transitions/transition_editor.dart';
 import 'features/update/update_controller.dart';
 import 'features/update/update_ui.dart';
 
@@ -379,6 +380,8 @@ class PocoyiTubeApp extends ConsumerWidget {
     final setupCompleted = ref.watch(initialSetupCompletedProvider);
     // AutoMix: instanciar al arrancar empuja el ajuste guardado al motor.
     ref.watch(autoMixProvider);
+    // Transiciones creadas: empujarlas al motor al arrancar.
+    ref.watch(customTransitionsProvider);
     // Sin alternador de temas (cancelado por el usuario): la app
     // sigue el tema del sistema. El idioma sí es ajuste (5.4): del
     // dispositivo o fijado, aplicado en vivo por MaterialApp.

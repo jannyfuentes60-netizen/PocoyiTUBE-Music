@@ -315,6 +315,10 @@ Future<void> showAddToPlaylistSheet(
                       );
                     },
                   ),
+                  _AccountPlaylistsTiles(
+                    tracks: tracks,
+                    messenger: messenger,
+                  ),
                   for (final playlist in library.playlists)
                     ListTile(
                       leading: playlist.coverTrack == null
@@ -664,4 +668,141 @@ Future<void> showCollectionContextMenu(
       ],
     ],
   );
+}
+
+/// Playlists de la cuenta de YouTube dentro de "Añadir a la
+/// lista" (3 puntos): agregar la rola ahí o crear una nueva en la
+/// cuenta ya con la rola. Si no hay cuenta, dice el motivo real.
+class _AccountPlaylistsTiles extends ConsumerStatefulWidget {
+  const _AccountPlaylistsTiles({
+    required this.tracks,
+    required this.messenger,
+  });
+
+  final List<MediaItem> tracks;
+  final ScaffoldMessengerState messenger;
+
+  @override
+  ConsumerState<_AccountPlaylistsTiles> createState() =>
+      _AccountPlaylistsTilesState();
+}
+
+class _AccountPlaylistsTilesState
+    extends ConsumerState<_AccountPlaylistsTiles> {
+  List<MediaItem>? _playlists;
+  String? _error;
+  bool _loading = true;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final host = ref.read(hostChannelProvider);
+    final playlists = await host.getAccountPlaylists();
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _playlists = playlists;
+      _error = playlists == null ? host.lastError : null;
+    });
+  }
+
+  void _snack(String message) => widget.messenger.showSnackBar(
+    SnackBar(content: Text(message)),
+  );
+
+  Future<void> _add(MediaItem playlist) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final host = ref.read(hostChannelProvider);
+    final ok = await host.addToAccountPlaylist(
+      playlist.id,
+      widget.tracks.map((e) => e.id).toList(),
+    );
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    _snack(
+      ok
+          ? context.s.addedToAccountPlaylist
+          : (host.lastError ?? context.s.noPlaylistsHint),
+    );
+  }
+
+  Future<void> _create() async {
+    if (_busy) return;
+    final name = await promptPlaylistName(context);
+    if (name == null || !mounted) return;
+    setState(() => _busy = true);
+    final host = ref.read(hostChannelProvider);
+    final created = await host.createAccountPlaylist(
+      name,
+      videoIds: widget.tracks.map((e) => e.id).toList(),
+    );
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    _snack(
+      created != null
+          ? context.s.playlistCreated
+          : (host.lastError ?? context.s.noPlaylistsHint),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text(
+            context.s.playlistsInAccount,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: CupertinoActivityIndicator(),
+          )
+        else if (_error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(_error!),
+          )
+        else
+          for (final playlist in _playlists ?? const <MediaItem>[])
+            ListTile(
+              leading: CoverImage.forItem(
+                playlist,
+                width: 44,
+                height: 44,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              title: Text(
+                playlist.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: const Text('YouTube'),
+              onTap: _busy ? null : () => _add(playlist),
+            ),
+        ListTile(
+          leading: const Icon(CupertinoIcons.add_circled),
+          title: Text(context.s.createPlaylistInAccount),
+          onTap: _busy ? null : _create,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text(
+            context.s.playlistsLocal,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    );
+  }
 }

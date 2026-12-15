@@ -154,6 +154,36 @@ class AppStrings {
     'Songs you download will appear here. Files downloaded with the Kotlin version are imported the first time you open the app.',
   );
   String get playlists => _t('Listas de reproducción', 'Playlists');
+  String get playlistsInAccount => _t(
+    'En tu cuenta de YouTube',
+    'In your YouTube account',
+  );
+  String get playlistsLocal => _t('En esta app', 'In this app');
+  String get createPlaylistInAccount => _t(
+    'Crear playlist en tu cuenta',
+    'Create playlist in your account',
+  );
+  String get fillWithRecommended => _t(
+    'Llenarla con recomendadas de la app',
+    'Fill it with app recommendations',
+  );
+  String get recommendedSongs => _t(
+    'Recomendadas para ti',
+    'Recommended for you',
+  );
+  String get createEmpty => _t('Crear vacía', 'Create empty');
+  String get addedToAccountPlaylist => _t(
+    'Agregada a la playlist',
+    'Added to the playlist',
+  );
+  String get playlistCreated => _t(
+    'Playlist creada en tu cuenta',
+    'Playlist created in your account',
+  );
+  String get loadingPlaylists => _t(
+    'Trayendo tus playlists…',
+    'Loading your playlists…',
+  );
   String get artists => _t('Artistas', 'Artists');
   String get albums => _t('Álbumes', 'Albums');
   String get songs => _t('Canciones', 'Songs');
@@ -533,6 +563,66 @@ class AppStrings {
     'Analiza BPM y tonalidad en tu teléfono para mezclar en el punto correcto',
     'Analyzes BPM and key on your phone to mix at the right point',
   );
+  String get transitionMix => _t('Mix', 'Mix');
+  String get transitionEditor => _t('Crear transición', 'Create transition');
+  String get transitionCreate =>
+      _t('Crear transición', 'Create transition');
+  String get transitionPresets => _t('Presets', 'Presets');
+  String get transitionAuto => _t('Auto', 'Auto');
+  String get transitionFade => _t('Desvanecer', 'Fade');
+  String get transitionRise => _t('Ascender', 'Rise');
+  String get transitionBlend => _t('Fusión', 'Blend');
+  String get transitionWave => _t('Ola', 'Wave');
+  String get transitionMelt => _t('Derretir', 'Melt');
+  String get transitionSlam => _t('Golpe', 'Slam');
+  String get transitionLoop => _t('Repetir outro', 'Loop outro');
+  String get transitionLength => _t('Duración', 'Length');
+  String get transitionBars => _t('compases', 'bars');
+  String get transitionSeconds =>
+      _t('Duración si no hay BPM', 'Length without BPM');
+  String get transitionVolumeCurve =>
+      _t('Curva de volumen', 'Volume curve');
+  String get transitionCurveHint => _t(
+    'La línea que baja es la rola que sale; la que sube, la que entra.',
+    'The falling line is the outgoing song; the rising one is incoming.',
+  );
+  String get transitionCurveSmooth => _t('Suave', 'Smooth');
+  String get transitionCurveLinear => _t('Lineal', 'Linear');
+  String get transitionCurveOverlap => _t('Solapada', 'Overlap');
+  String get transitionCurveEarly => _t('Salida temprana', 'Early out');
+  String get transitionCurveLate => _t('Entrada temprana', 'Early in');
+  String get transitionBassSwap =>
+      _t('Intercambio de bajos', 'Bass swap');
+  String get transitionBassPoint =>
+      _t('Punto del intercambio de bajos', 'Bass swap point');
+  String get transitionFilter => _t('Filtro / EQ', 'Filter / EQ');
+  String get transitionFilterNone => _t('Ninguno', 'None');
+  String get transitionFilterRise =>
+      _t('Se abre al entrar', 'Opens on entry');
+  String get transitionFilterWave =>
+      _t('Pasa-bajos en ambas', 'Low-pass on both');
+  String get transitionFilterMelt =>
+      _t('Pasa-altos, se derrite', 'High-pass melt');
+  String get transitionFilterBlend =>
+      _t('Cruce por bandas', 'Band crossover');
+  String get transitionBeatmatch =>
+      _t('Igualar BPM (beatmatch)', 'Match BPM (beatmatch)');
+  String get transitionTempo =>
+      _t('Ajuste manual de tempo', 'Manual tempo adjust');
+  String get transitionCue =>
+      _t('Entrada de la siguiente', 'Next song entry');
+  String get transitionExit =>
+      _t('Salida de esta rola', 'This song exit');
+  String get transitionLoopSeconds =>
+      _t('Repetir segundos del outro', 'Repeat outro seconds');
+  String get transitionLoopCount =>
+      _t('Veces que se repite', 'Repeat count');
+  String get transitionPreview =>
+      _t('Escuchar transición', 'Preview transition');
+  String get transitionDelete =>
+      _t('Borrar transición', 'Delete transition');
+  String get transitionBpmUnknown =>
+      _t('BPM al reproducirla', 'BPM when played');
   String get lyricsNote => _t(
     'La letra sincronizada se busca sola para cada rola, en paralelo en estos proveedores; gana el primero que traiga tiempos por palabra. El reproductor muestra qué proveedor la dio.',
     'Synced lyrics are searched automatically for each song across these providers; the first with word timing wins. The player shows which provider supplied them.',
