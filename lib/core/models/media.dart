@@ -462,6 +462,9 @@ class PlayerState {
     this.isLoadingStream = false,
     this.isMixing = false,
     this.mixingNextTitle,
+    this.mixingNextThumbnailUrl,
+    this.mixingNextVideoId,
+    this.mixProgress = 0,
     this.isSeeking = false,
     this.repeatMode = 0,
     this.shuffle = false,
@@ -494,6 +497,9 @@ class PlayerState {
       isLoadingStream: json['isLoadingStream'] as bool? ?? false,
       isMixing: json['isMixing'] as bool? ?? false,
       mixingNextTitle: json['mixingNextTitle'] as String?,
+      mixingNextThumbnailUrl: json['mixingNextThumbnailUrl'] as String?,
+      mixingNextVideoId: json['mixingNextVideoId'] as String?,
+      mixProgress: (json['mixProgress'] as num?)?.toDouble() ?? 0,
       isSeeking: json['isSeeking'] as bool? ?? false,
       repeatMode: (json['repeatMode'] as num?)?.toInt() ?? 0,
       shuffle: json['shuffle'] as bool? ?? false,
@@ -528,6 +534,9 @@ class PlayerState {
     bool? isLoadingStream,
     bool? isMixing,
     String? mixingNextTitle,
+    String? mixingNextThumbnailUrl,
+    String? mixingNextVideoId,
+    double? mixProgress,
     bool? isSeeking,
     int? repeatMode,
     bool? shuffle,
@@ -555,6 +564,10 @@ class PlayerState {
     isLoadingStream: isLoadingStream ?? this.isLoadingStream,
     isMixing: isMixing ?? this.isMixing,
     mixingNextTitle: mixingNextTitle ?? this.mixingNextTitle,
+    mixingNextThumbnailUrl:
+        mixingNextThumbnailUrl ?? this.mixingNextThumbnailUrl,
+    mixingNextVideoId: mixingNextVideoId ?? this.mixingNextVideoId,
+    mixProgress: mixProgress ?? this.mixProgress,
     isSeeking: isSeeking ?? this.isSeeking,
     repeatMode: repeatMode ?? this.repeatMode,
     shuffle: shuffle ?? this.shuffle,
@@ -592,6 +605,13 @@ class PlayerState {
   final bool isLoadingStream;
   final bool isMixing;
   final String? mixingNextTitle;
+
+  /// Portada de la rola entrante y avance 0..1 del fundido de
+  /// audio: la UI desvanece la portada anterior y aparece la
+  /// siguiente justo durante la transición AutoMix.
+  final String? mixingNextThumbnailUrl;
+  final String? mixingNextVideoId;
+  final double mixProgress;
   final bool isSeeking;
   final int repeatMode;
   final bool shuffle;

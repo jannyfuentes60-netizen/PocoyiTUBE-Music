@@ -381,6 +381,9 @@ class FullBleedArtworkBackground extends StatefulWidget {
     required this.isPlaying,
     this.sharpOpacity = 1,
     this.service,
+    this.nextThumbnailUrl,
+    this.nextVideoId,
+    this.mixProgress = 0,
   });
 
   final String? thumbnailUrl;
@@ -391,6 +394,13 @@ class FullBleedArtworkBackground extends StatefulWidget {
   final bool isPlaying;
   final double sharpOpacity;
   final AnimatedArtworkService? service;
+
+  /// Portada entrante de AutoMix y avance del fundido: el fondo
+  /// completo (blur + capa nítida) se desvanece a la siguiente
+  /// justo durante la transición.
+  final String? nextThumbnailUrl;
+  final String? nextVideoId;
+  final double mixProgress;
 
   @override
   State<FullBleedArtworkBackground> createState() =>
@@ -443,77 +453,43 @@ class _FullBleedArtworkBackgroundState
 
   @override
   Widget build(BuildContext context) {
-    final cover = CoverImage(
-      url: widget.thumbnailUrl,
-      videoId: widget.videoId,
-      iconSize: 96,
-    );
     return LayoutBuilder(
       builder: (context, constraints) {
-        // La capa nítida es cuadrada (alto = ancho), no llega tan
-        // abajo ni se agranda como al llenar toda la pantalla; en
-        // apaisado se acota al alto disponible. Sin márgenes ni
-        // radio: el cuadrado no se ve porque su borde inferior se
-        // desvanece por completo hacia la continuación con blur.
         final sharpHeight = constraints.maxWidth.clamp(
           0.0,
           constraints.maxHeight,
         );
+        final hasNext =
+            widget.mixProgress > 0 &&
+            (widget.nextThumbnailUrl != null ||
+                (widget.nextVideoId?.isNotEmpty ?? false));
         return Stack(
           key: const ValueKey('player-fullbleed-artwork'),
           fit: StackFit.expand,
           children: <Widget>[
-            // Continuación de colores: la misma portada, estirada y
-            // con blur fuerte, es lo que se ve abajo tras los
-            // controles.
-            RepaintBoundary(
-              child: ImageFiltered(
-                key: const ValueKey('player-artwork-blur-continuation'),
-                imageFilter: ui.ImageFilter.blur(sigmaX: 48, sigmaY: 48),
-                child: Transform.scale(scale: 1.3, child: cover),
-              ),
+            _layer(
+              thumbnailUrl: widget.thumbnailUrl,
+              videoId: widget.videoId,
+              sharpHeight: sharpHeight,
+              animatedUrl: _animatedUrl,
             ),
-            const ColoredBox(color: Color(0x59000000)),
-            // Capa nítida (o animada) cuadrada arriba, desvanecida
-            // hacia el blur sin borde visible.
-            Positioned(
-              key: const ValueKey('player-artwork-sharp-square'),
-              top: 0,
-              left: 0,
-              right: 0,
-              height: sharpHeight,
-              child: Opacity(
-                opacity: widget.sharpOpacity.clamp(0.0, 1.0),
-                child: ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (rect) => const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[
-                      Colors.white,
-                      Colors.white,
-                      Colors.transparent,
-                    ],
-                    stops: <double>[0, 0.72, 1],
-                  ).createShader(rect),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      cover,
-                      if (_animatedUrl != null)
-                        _AnimatedArtworkVideo(
-                          key: ValueKey('animated-artwork-$_animatedUrl'),
-                          url: _animatedUrl!,
-                          isPlaying: widget.isPlaying,
-                          onError: () {
-                            if (mounted) setState(() => _animatedUrl = null);
-                          },
-                        ),
-                    ],
+            if (hasNext)
+              Positioned.fill(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: widget.mixProgress.clamp(0.0, 1.0)),
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.linear,
+                  builder: (context, progress, child) =>
+                      Opacity(opacity: progress, child: child),
+                  child: _layer(
+                    thumbnailUrl: widget.nextThumbnailUrl,
+                    videoId: widget.nextVideoId,
+                    sharpHeight: sharpHeight,
+                    animatedUrl: null,
+                    keySuffix: '-next',
                   ),
                 ),
               ),
-            ),
             // Velo inferior para que título y controles se lean
             // sobre cualquier portada.
             const DecoratedBox(
@@ -533,6 +509,68 @@ class _FullBleedArtworkBackgroundState
           ],
         );
       },
+    );
+  }
+
+  Widget _layer({
+    required String? thumbnailUrl,
+    required String? videoId,
+    required double sharpHeight,
+    required String? animatedUrl,
+    String keySuffix = '',
+  }) {
+    final cover = CoverImage(url: thumbnailUrl, videoId: videoId, iconSize: 96);
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        // Continuación de colores: la misma portada, estirada y
+        // con blur fuerte, es lo que se ve abajo tras los
+        // controles.
+        RepaintBoundary(
+          child: ImageFiltered(
+            key: ValueKey('player-artwork-blur-continuation$keySuffix'),
+            imageFilter: ui.ImageFilter.blur(sigmaX: 48, sigmaY: 48),
+            child: Transform.scale(scale: 1.3, child: cover),
+          ),
+        ),
+        const ColoredBox(color: Color(0x59000000)),
+        // Capa nítida (o animada) cuadrada arriba, desvanecida
+        // hacia el blur sin borde visible.
+        Positioned(
+          key: ValueKey('player-artwork-sharp-square$keySuffix'),
+          top: 0,
+          left: 0,
+          right: 0,
+          height: sharpHeight,
+          child: Opacity(
+            opacity: widget.sharpOpacity.clamp(0.0, 1.0),
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[Colors.white, Colors.white, Colors.transparent],
+                stops: <double>[0, 0.72, 1],
+              ).createShader(rect),
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  cover,
+                  if (animatedUrl != null)
+                    _AnimatedArtworkVideo(
+                      key: ValueKey('animated-artwork-$animatedUrl'),
+                      url: animatedUrl,
+                      isPlaying: widget.isPlaying,
+                      onError: () {
+                        if (mounted) setState(() => _animatedUrl = null);
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

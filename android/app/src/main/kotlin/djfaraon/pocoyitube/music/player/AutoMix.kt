@@ -49,13 +49,19 @@ data class AutoMixAnalysis(
     val cueMs: Long,
     val outroMs: Long, // 0 = usar el final real
     val beatPhaseMs: Long,
-    val confidence: Double
+    val confidence: Double,
+    // Desvanecimiento real del outro (1.0.6+49): dónde la rola
+    // empieza a apagarse (primer casi silencio sostenido o patrón
+    // de fade) y dónde ya quedó en silencio. 0 = no hay fade: la
+    // rola termina fuerte y la mezcla va contra el final normal.
+    val fadeStartMs: Long = 0L,
+    val fadeEndMs: Long = 0L
 ) {
     val camelotLabel: String get() = "$camelot${if (major) "B" else "A"}"
 }
 
 object AutoMixAnalyzer {
-    private const val PREFS = "automix_analysis_v1"
+    private const val PREFS = "automix_analysis_v2"
     private const val TARGET_RATE = 11025
     private const val FFT_SIZE = 2048
     private const val HOP = 512 // ~46 ms a 11025 Hz
@@ -69,7 +75,7 @@ object AutoMixAnalyzer {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(key, null) ?: return null
         val parts = raw.split(",")
-        if (parts.size != 7) return null
+        if (parts.size != 9) return null
         val analysis = runCatching {
             AutoMixAnalysis(
                 bpm = parts[0].toDouble(),
@@ -78,7 +84,9 @@ object AutoMixAnalyzer {
                 cueMs = parts[3].toLong(),
                 outroMs = parts[4].toLong(),
                 beatPhaseMs = parts[5].toLong(),
-                confidence = parts[6].toDouble()
+                confidence = parts[6].toDouble(),
+                fadeStartMs = parts[7].toLong(),
+                fadeEndMs = parts[8].toLong()
             )
         }.getOrNull() ?: return null
         cache[key] = analysis
@@ -92,7 +100,8 @@ object AutoMixAnalyzer {
                 .putString(
                     key,
                     "${a.bpm},${a.camelot},${if (a.major) 1 else 0}," +
-                        "${a.cueMs},${a.outroMs},${a.beatPhaseMs},${a.confidence}"
+                        "${a.cueMs},${a.outroMs},${a.beatPhaseMs},${a.confidence}," +
+                        "${a.fadeStartMs},${a.fadeEndMs}"
                 )
                 .apply()
         }
@@ -120,7 +129,8 @@ object AutoMixAnalyzer {
                 context,
                 "automix: $title = ${result.bpm.toInt()} BPM, " +
                     "${result.camelotLabel}, cue ${result.cueMs}ms, " +
-                    "outro ${result.outroMs}ms, conf " +
+                    "outro ${result.outroMs}ms, fade " +
+                    "${result.fadeStartMs}-${result.fadeEndMs}ms, conf " +
                     "${(result.confidence * 100).toInt()}% en " +
                     "${System.currentTimeMillis() - startedAt}ms"
             )
@@ -133,11 +143,11 @@ object AutoMixAnalyzer {
             ?: return null
         if (head.samples.size < TARGET_RATE * 8) return null
         val durationMs = head.durationMs
-        val tail = if (durationMs > 100_000L) {
+        val tail = if (durationMs > 110_000L) {
             decodeWindow(
                 context, uri,
-                startMs = durationMs - 35_000L,
-                lengthMs = 35_000L
+                startMs = durationMs - 45_000L,
+                lengthMs = 45_000L
             )
         } else {
             null
@@ -153,10 +163,17 @@ object AutoMixAnalyzer {
         val phaseMs = (phaseFrames * HOP * 1000L / TARGET_RATE) % max(1L, beatMs)
 
         val cueMs = cuePoint(headFrames, beatMs, phaseMs)
-        val outroMs = if (tail != null) {
-            outroPoint(frames(tail.samples), durationMs - 35_000L, durationMs)
+        val tailFrames = tail?.let { frames(it.samples) }
+        val (fadeStartMs, fadeEndMs) = if (tailFrames != null) {
+            fadePoint(tailFrames, durationMs - 45_000L, durationMs)
         } else {
-            0L
+            0L to 0L
+        }
+        val outroMs = when {
+            fadeEndMs > 0L -> fadeEndMs
+            tailFrames != null ->
+                outroPoint(tailFrames, durationMs - 45_000L, durationMs)
+            else -> 0L
         }
         return AutoMixAnalysis(
             bpm = bpm,
@@ -165,7 +182,9 @@ object AutoMixAnalyzer {
             cueMs = cueMs,
             outroMs = outroMs,
             beatPhaseMs = phaseMs,
-            confidence = confidence
+            confidence = confidence,
+            fadeStartMs = fadeStartMs,
+            fadeEndMs = fadeEndMs
         )
     }
 
@@ -491,6 +510,106 @@ object AutoMixAnalyzer {
             cueMs = phaseMs + beats * beatMs
         }
         return max(0L, cueMs)
+    }
+
+
+    /**
+     * Desvanecimiento real del outro: el primer casi silencio
+     * sostenido del que la rola ya no se recupera, o el patrón de
+     * fade (energía cayendo de forma sostenida hasta el final).
+     * Devuelve (inicio del fade, fin en silencio) en ms absolutos,
+     * o (0,0) si la rola termina fuerte. Un silencio de breakdown
+     * con regreso fuerte NO cuenta: después del punto la energía
+     * no puede volver a subir de verdad.
+     */
+    private fun fadePoint(
+        frames: Frames,
+        windowStartMs: Long,
+        durationMs: Long
+    ): Pair<Long, Long> {
+        val energy = frames.energy
+        if (energy.size < 100 || durationMs <= 0) return 0L to 0L
+        val p90 = percentile(energy, 0.90)
+        if (p90 <= 0.0) return 0L to 0L
+        val frameMs = HOP * 1000.0 / TARGET_RATE
+        // Suavizado ~0.5 s: el fade es una tendencia, no un bache
+        // entre golpes.
+        val smooth = DoubleArray(energy.size)
+        val half = 5
+        val prefix = DoubleArray(energy.size + 1)
+        for (i in energy.indices) prefix[i + 1] = prefix[i] + energy[i]
+        for (i in energy.indices) {
+            val from = max(0, i - half)
+            val to = min(energy.size - 1, i + half)
+            smooth[i] = (prefix[to + 1] - prefix[from]) / (to - from + 1)
+        }
+        fun msAt(frame: Int): Long =
+            windowStartMs + (frame * frameMs).toLong()
+        val silenceThresh = max(p90 * 0.10, 0.0035)
+        val sustain = max(1, (1_500 / frameMs).toInt())
+
+        // 1) Primer casi silencio sostenido sin recuperación.
+        var silenceFrame = -1
+        for (f in 0 until energy.size - sustain) {
+            var quiet = true
+            for (j in f until f + sustain) {
+                if (smooth[j] >= silenceThresh) {
+                    quiet = false
+                    break
+                }
+            }
+            if (!quiet) continue
+            // Sin regreso: nada fuerte después de este punto.
+            var recovers = false
+            for (j in f until energy.size) {
+                if (smooth[j] >= p90 * 0.35) {
+                    recovers = true
+                    break
+                }
+            }
+            if (!recovers) {
+                silenceFrame = f
+                break
+            }
+        }
+
+        // 2) Patrón de fade aunque no llegue a silencio total: el
+        // final suena bajo y la energía viene cayendo.
+        val tailAvg = smooth.takeLast(sustain).average()
+        val endsLow = tailAvg < p90 * 0.35
+        val endFrame = if (silenceFrame >= 0) silenceFrame else energy.size - 1
+        if (silenceFrame < 0 && !endsLow) return 0L to 0L
+
+        // Inicio del fade: caminar hacia atrás desde el silencio /
+        // final mientras la energía siga por debajo del nivel
+        // fuerte; el borde es donde la rola aún sonaba normal.
+        var startFrame = endFrame
+        while (startFrame > 0 && smooth[startFrame - 1] < p90 * 0.60) {
+            startFrame--
+        }
+        val fadeStartMs = msAt(startFrame)
+        val fadeEndMs = if (silenceFrame >= 0) {
+            msAt(silenceFrame)
+        } else {
+            durationMs
+        }
+        val fadeLengthMs = fadeEndMs - fadeStartMs
+        val silenceTailMs = durationMs - fadeEndMs
+        // Corte seco a silencio (padding): fade cortísimo pero
+        // cola muerta larga; vale como punto de silencio.
+        val abruptSilence = silenceFrame >= 0 && silenceTailMs >= 3_000L
+        if (fadeLengthMs < 2_500L && !abruptSilence) return 0L to 0L
+        // Tendencia real: el principio del fade suena más que el
+        // final (si no, era una parte suave, no un fade).
+        if (!abruptSilence) {
+            val third = max(1, (endFrame - startFrame) / 3)
+            val headAvg = smooth.slice(startFrame until startFrame + third)
+                .average()
+            val endAvg = smooth.slice(max(startFrame, endFrame - third) until endFrame + 1)
+                .average()
+            if (headAvg < endAvg * 1.6) return 0L to 0L
+        }
+        return fadeStartMs to min(durationMs, fadeEndMs)
     }
 
     private fun outroPoint(

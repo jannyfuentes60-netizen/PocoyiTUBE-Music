@@ -10,13 +10,13 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../core/theme/mornye_motion.dart';
 import '../../core/theme/mornye_tokens.dart';
-import '../../widgets/cover_image.dart';
 import '../../widgets/desktop_platform.dart';
 import '../../widgets/mornye_menu.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/song_actions.dart';
 import '../downloads/download_sheet.dart';
 import 'animated_artwork.dart';
+import 'mixing_cover.dart';
 import 'artwork_mesh.dart';
 import 'audio_info_sheet.dart';
 import 'audio_output_sheet.dart';
@@ -327,8 +327,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   child: RepaintBoundary(
                     child: ValueListenableBuilder<double>(
                       valueListenable: _pageProgress,
-                      builder: (context, progress, _) =>
-                          FullBleedArtworkBackground(
+                      builder: (context, progress, _) => Consumer(
+                        builder: (context, ref, _) {
+                          final mix = ref.watch(
+                            playerStateProvider.select(
+                              (s) => (
+                                s.isMixing,
+                                s.mixingNextThumbnailUrl,
+                                s.mixingNextVideoId,
+                                s.mixProgress,
+                              ),
+                            ),
+                          );
+                          return FullBleedArtworkBackground(
                             thumbnailUrl: player.thumbnailUrl,
                             videoId: player.videoId,
                             artist: player.channel ?? '',
@@ -344,7 +355,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                             sharpOpacity: isDesktopPlatform || isLandscape
                                 ? 0
                                 : 1 - progress.clamp(0.0, 1.0) * 0.9,
-                          ),
+                            nextThumbnailUrl: mix.$1 ? mix.$2 : null,
+                            nextVideoId: mix.$1 ? mix.$3 : null,
+                            mixProgress: mix.$1 ? mix.$4 : 0,
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -678,7 +694,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                 ),
                                 child: Container(
                                   color: PocoyiColors.darkSurfaceVariant,
-                                  child: CoverImage(
+                                  child: MixingCoverImage(
                                     url: player.thumbnailUrl,
                                     videoId: player.videoId,
                                     iconSize: 96,
@@ -814,7 +830,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                     height: coverSize * 1.2,
                                     child: Container(
                                       color: PocoyiColors.darkSurfaceVariant,
-                                      child: CoverImage(
+                                      child: MixingCoverImage(
                                         url: player.thumbnailUrl,
                                         videoId: player.videoId,
                                         iconSize: 96,
@@ -998,7 +1014,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           ),
                           child: Container(
                             color: PocoyiColors.darkSurfaceVariant,
-                            child: CoverImage(
+                            child: MixingCoverImage(
                               url: player.thumbnailUrl,
                               videoId: player.videoId,
                               iconSize: 96,
@@ -2184,17 +2200,19 @@ class _MixingBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const Icon(CupertinoIcons.waveform_path, size: 14, color: Colors.white),
+          const Icon(
+            CupertinoIcons.waveform_path,
+            size: 14,
+            color: Colors.white,
+          ),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
               text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
+              style: Theme.of(context).textTheme.labelMedium
+                  ?.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
             ),
           ),
         ],

@@ -81,7 +81,13 @@ data class PlayerState(
     val isLiked: Boolean = false,
     // AutoMix mezclando ahora mismo (pastilla "Mezclando…" en el reproductor).
     val isMixing: Boolean = false,
-    val mixingNextTitle: String? = null
+    val mixingNextTitle: String? = null,
+    // Portada entrante y avance 0..1 del fundido de audio: la UI
+    // desvanece la portada anterior y aparece la siguiente justo
+    // durante la transición, sincronizada con la mezcla.
+    val mixingNextThumbnailUrl: String? = null,
+    val mixingNextVideoId: String? = null,
+    val mixProgress: Float = 0f
 )
 
 class PlayerManager(private val context: Context) {
@@ -655,19 +661,24 @@ class PlayerManager(private val context: Context) {
     init {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _state.update { it.copy(isPlaying = isPlaying) }
+                // Durante la mezcla la entrante ya suena en el
+                // secundario: el seek de entrega del principal no
+                // debe pintar "pausa" ni encoger la portada.
+                val effective = isPlaying || autoMixActive
+                _state.update { it.copy(isPlaying = effective) }
                 // Fase 3.10: instante desde el que la rola suena de
                 // verdad (ver maybeUpgradeQuality: no subir de itag
                 // antes de llevar 20 s sonando).
                 playingSinceMs = if (isPlaying) System.currentTimeMillis() else 0L
-                if (isPlaying) startTicker() else stopTicker()
+                if (effective) startTicker() else stopTicker()
                 updatePosition()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 _state.update {
                     it.copy(
-                        isBuffering = playbackState == Player.STATE_BUFFERING,
+                        isBuffering = playbackState == Player.STATE_BUFFERING &&
+                            !autoMixActive,
                         // Al llegar a READY después de un adelanto, el
                         // seek ya terminó: el icono vuelve a ser el real.
                         isSeeking = if (playbackState == Player.STATE_READY) false else it.isSeeking
@@ -1610,7 +1621,7 @@ class PlayerManager(private val context: Context) {
         // Análisis anticipado: solo AutoMix encendido y con colchón
         // de buffer amplio (o archivo local) para no robarle red a
         // la rola que suena. En fundido manual no se analiza nada.
-        if (autoMixEnabled && autoMixHarmonic && remaining < 150_000L) {
+        if (autoMixEnabled && remaining < 150_000L) {
             scheduleAnalysis(current, next)
         }
 
@@ -1624,7 +1635,7 @@ class PlayerManager(private val context: Context) {
         } else {
             null
         }
-        val fadeMs = if (autoMixEnabled) {
+        var fadeMs = if (autoMixEnabled) {
             intelligentFadeMs(currentAnalysis, nextAnalysis)
         } else {
             autoMixSeconds * 1000L
@@ -1634,7 +1645,26 @@ class PlayerManager(private val context: Context) {
         } else {
             duration
         }
-        val mixStartMs = maxOf(position, minOf(outroMs, duration) - fadeMs)
+        var mixStartMs = minOf(outroMs, duration) - fadeMs
+        // Fade real detectado (primer casi silencio o patrón de
+        // desvanecimiento): la mezcla arranca un poco ANTES de que
+        // la rola se empiece a apagar y dura lo que dura ese
+        // apagado, no una duración fija. Cada rola mezcla distinto.
+        val fadeStart = currentAnalysis?.fadeStartMs ?: 0L
+        val fadeEnd = currentAnalysis?.fadeEndMs ?: 0L
+        if (autoMixEnabled && fadeStart > 0L && fadeEnd > fadeStart) {
+            val preLeadMs = (fadeMs / 3).coerceIn(2_000L, 4_500L)
+            mixStartMs = fadeStart - preLeadMs
+            fadeMs = (fadeEnd - mixStartMs).coerceIn(4_000L, 20_000L)
+            mixStartMs = fadeEnd - fadeMs
+        }
+        // Análisis tardío: si el punto ya pasó, la mezcla se
+        // comprime a lo que queda hasta el fin del fade/final.
+        if (position > mixStartMs) {
+            val mixEndMs = mixStartMs + fadeMs
+            fadeMs = (mixEndMs - position).coerceIn(1_500L, fadeMs)
+            mixStartMs = position
+        }
         // Armar el segundo reproductor ANTES (como BitChord): la
         // entrante se carga en su cue y bufferiza en silencio; si
         // se prepara al empezar el fundido, el primer byte tarda
@@ -1827,7 +1857,13 @@ class PlayerManager(private val context: Context) {
             return
         }
         _state.update {
-            it.copy(isMixing = true, mixingNextTitle = next.title)
+            it.copy(
+                isMixing = true,
+                mixingNextTitle = next.title,
+                mixingNextThumbnailUrl = next.thumbnailUrl,
+                mixingNextVideoId = next.videoId,
+                mixProgress = 0f
+            )
         }
         // Intercambio de bajos: la entrante entra sin graves y los
         // recupera; la saliente los pierde al final. Evita el
@@ -1860,6 +1896,8 @@ class PlayerManager(private val context: Context) {
                 player.volume = volume * outGain * trim
                 incoming.volume = volume * inGain * trim
                 applyBassSwap(t)
+                // Avance para el crossfade de portada en la UI.
+                _state.update { it.copy(mixProgress = t.toFloat()) }
                 step++
                 if (step <= steps) delay(50L)
             }
@@ -1907,25 +1945,57 @@ class PlayerManager(private val context: Context) {
         val position = runCatching { incoming?.currentPosition ?: 0L }
             .getOrDefault(0L)
         releaseBassEq()
+        _state.update { it.copy(mixProgress = 1f) }
         runCatching {
-            player.volume = _state.value.volume
+            // El principal entra en silencio: el secundario sigue
+            // sonando a volumen completo hasta que el principal
+            // confirme que ya suena EN la rola nueva. Antes se
+            // apagaba el secundario en cuanto el principal decía
+            // isPlaying (todavía en la rola vieja, antes del seek)
+            // y quedaba el hueco de buffer: se pausaba y reanudaba
+            // justo al cambiar portada y nombre.
+            player.volume = 0f
             player.playbackParameters = PlaybackParameters(matchedSpeed, 1f)
             player.seekTo(nextIndex, position)
             player.prepare()
             player.play()
         }
         autoMixJob = scope.launch {
-            // Esperar a que el principal suene de verdad antes de
-            // apagar el secundario: cero hueco entre rolas.
             var waited = 0L
-            while (waited < 4_000L) {
-                if (player.isPlaying &&
-                    player.playbackState == Player.STATE_READY
+            var handedOver = false
+            while (waited < 6_000L) {
+                if (player.currentMediaItemIndex == nextIndex &&
+                    player.playbackState == Player.STATE_READY &&
+                    player.isPlaying
                 ) {
+                    handedOver = true
                     break
                 }
                 delay(50L)
                 waited += 50L
+            }
+            if (handedOver) {
+                // Cruce corto de volumen entre los dos reproductores
+                // en la misma posición: ni hueco ni doble volumen.
+                val volume = _state.value.volume
+                val steps = 8
+                for (i in 1..steps) {
+                    val t = i.toDouble() / steps
+                    runCatching {
+                        player.volume = volume * AutoMixCurves.inGain(t)
+                        incoming?.volume = volume * AutoMixCurves.outGain(t)
+                    }
+                    delay(40L)
+                }
+                runCatching { player.volume = volume }
+            } else {
+                // El principal no confirmó: que suene él de todos
+                // modos (mejor que silencio) y se registra.
+                runCatching { player.volume = _state.value.volume }
+                AppLog.logAction(
+                    context,
+                    "automix: entrega sin confirmar en ${waited}ms (${next.title})"
+                )
             }
             runCatching {
                 incoming?.pause()
@@ -1935,7 +2005,17 @@ class PlayerManager(private val context: Context) {
             autoMixActive = false
             autoMixForKey = null
             armedKey = null
-            _state.update { it.copy(isMixing = false, mixingNextTitle = null) }
+            _state.update {
+                it.copy(
+                    isMixing = false,
+                    mixingNextTitle = null,
+                    mixingNextThumbnailUrl = null,
+                    mixingNextVideoId = null,
+                    mixProgress = 0f,
+                    isPlaying = player.isPlaying,
+                    isBuffering = player.playbackState == Player.STATE_BUFFERING
+                )
+            }
             // Regreso suave de tempo al original de la rola (10 s),
             // como soltar el pitch fader poco a poco.
             val target = _state.value.playbackSpeed
@@ -1956,7 +2036,8 @@ class PlayerManager(private val context: Context) {
             }
             AppLog.logAction(
                 context,
-                "automix: mezcla completa, suena ${next.title}"
+                "automix: mezcla completa, suena ${next.title} " +
+                    "(entrega en ${waited}ms)"
             )
         }
     }
@@ -1980,7 +2061,15 @@ class PlayerManager(private val context: Context) {
         autoMixActive = false
         autoMixForKey = null
         armedKey = null
-        _state.update { it.copy(isMixing = false, mixingNextTitle = null) }
+        _state.update {
+                it.copy(
+                    isMixing = false,
+                    mixingNextTitle = null,
+                    mixingNextThumbnailUrl = null,
+                    mixingNextVideoId = null,
+                    mixProgress = 0f
+                )
+            }
     }
 
     private fun startTicker() {

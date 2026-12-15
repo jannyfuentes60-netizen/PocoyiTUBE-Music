@@ -7,10 +7,10 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers/providers.dart';
 import '../../core/theme/mornye_theme.dart';
 import '../../core/theme/mornye_tokens.dart';
-import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/mornye_glass_press.dart';
 import '../../widgets/song_row.dart';
+import 'mixing_cover.dart';
 
 /// La pastilla del mini reproductor (Mornye `mini_player.dart`).
 ///
@@ -112,7 +112,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
             RepaintBoundary(
               child: Hero(
                 tag: 'now-playing-artwork',
-                child: CoverImage(
+                child: MixingCoverImage(
                   url: thumbnailUrl,
                   videoId: videoId,
                   width: MornyeBarSizes.miniCover,
