@@ -493,6 +493,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onVerticalDragStart: (_) => _startDrag(),
       onVerticalDragUpdate: (details) {
         _dragAnim.value = (_dragAnim.value + details.delta.dy).clamp(
           0.0,
@@ -500,6 +501,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         );
       },
       onVerticalDragEnd: (details) => _endDrag(details.primaryVelocity ?? 0),
+      onVerticalDragCancel: () => _endDrag(0),
       child: SizedBox(
         // Apaisado: el alto es escaso (~360 dp en el A07); un
         // tirador de 56 empujaba la fila letra/cola fuera de
@@ -523,15 +525,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
   }
 
+  void _startDrag() {
+    // Si el spring de regreso seguía corriendo, el dedo manda: sin
+    // esto el valor peleaba con la animación y el reproductor se
+    // quedaba suspendido donde se soltó.
+    _dragAnim.stop();
+  }
+
   void _endDrag(double velocity) {
-    // Mornye (`now_playing_route.dart:602`): se cierra si la velocidad
-    // hacia abajo supera 1 altura de pantalla por segundo, o si se
-    // soltó habiendo bajado más del 30% (value < 0.7).
+    // Con poquito deslizar hacia abajo ya baja (1.0.6 fixed): basta
+    // unos dp de arrastre o soltar bajando; solo un aventón claro
+    // hacia arriba lo regresa a su sitio, siempre con spring para
+    // que nunca quede trabado a media pantalla.
     final height = MediaQuery.sizeOf(context).height;
     final progress = _dragAnim.value / height;
-    final velocityHeights = velocity / height;
-    if (progress > MornyePlayer.dismissProgress ||
-        velocityHeights > MornyePlayer.dismissVelocity) {
+    final draggedDown =
+        _dragAnim.value > MornyePlayer.dismissDistance ||
+        progress > MornyePlayer.dismissProgress;
+    if (velocity > MornyePlayer.dismissCancelVelocity &&
+        (draggedDown || velocity > MornyePlayer.dismissVelocity)) {
       _minimize();
     } else {
       _dragAnim.animateWith(
@@ -685,12 +697,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         _goToPage(PlayerPanel.cover);
                       }
                     },
+                    onVerticalDragStart: (_) => _startDrag(),
                     onVerticalDragUpdate: (details) {
                       _dragAnim.value = (_dragAnim.value + details.delta.dy)
                           .clamp(0.0, 600.0);
                     },
                     onVerticalDragEnd: (details) =>
                         _endDrag(details.primaryVelocity ?? 0),
+                    onVerticalDragCancel: () => _endDrag(0),
                     child: Hero(
                       tag: 'now-playing-artwork',
                       child: TweenAnimationBuilder<double>(

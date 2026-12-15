@@ -356,11 +356,16 @@ abstract final class MornyePlayer {
   static const double lyricInactiveScale = 0.96;
   static const double lyricListInset = 36;
 
-  /// Cierre por arrastre (`now_playing_route.dart:602`): se cierra si
-  /// la velocidad hacia abajo supera 1 altura de pantalla por segundo,
-  /// o si se soltó habiendo bajado más del 30% (value < 0.7).
-  static const double dismissProgress = 0.3;
-  static const double dismissVelocity = 1.0;
+  /// Cierre por arrastre: con poquito deslizar hacia abajo ya baja
+  /// (pedido del usuario, 1.0.6 fixed). Antes pedía bajar 30% de la
+  /// pantalla o soltar a 1 altura/s, y un deslizamiento corto se
+  /// quedaba suspendido a media pantalla. Ahora basta bajar unos
+  /// 28 dp (o 3.5% del alto) o soltar con velocidad hacia abajo
+  /// moderada; solo un aventón claro hacia arriba lo regresa.
+  static const double dismissProgress = 0.035;
+  static const double dismissDistance = 28;
+  static const double dismissVelocity = 180; // dp/s hacia abajo
+  static const double dismissCancelVelocity = -350; // dp/s hacia arriba
 
   /// Auto-ocultado de controles en letra (`PlayerControlsIdleHide`):
   /// 5 s.
