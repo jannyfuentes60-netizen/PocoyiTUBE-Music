@@ -2117,6 +2117,14 @@ class PlayerManager(private val context: Context) {
                 waited += 50L
             }
             val effectiveFadeMs = maxOf(1_500L, fadeMs - waited)
+            if (custom?.preset == "alternado") {
+                runAlternado(
+                    incoming, next, nextIndex, cueMs,
+                    effectiveFadeMs, custom
+                )
+                promoteAutoMix(next, nextIndex, matchedSpeed)
+                return@launch
+            }
             val steps = maxOf(1L, effectiveFadeMs / 50L)
             var step = 0L
             // Repetir outro: la saliente repite sus últimos
@@ -2152,6 +2160,107 @@ class PlayerManager(private val context: Context) {
             }
             promoteAutoMix(next, nextIndex, matchedSpeed)
         }
+    }
+
+
+    /**
+     * Preset Alternado manual (call & response), como lo pidió el
+     * usuario: frase de la saliente, el MISMO segundo instrumental
+     * de la entrante, frase, el mismo segundo… hasta que la
+     * entrante entra completa. La entrante queda pausada en su cue
+     * durante cada frase (ahí bufferiza el corte) y solo suena el
+     * corte entre frases, con la saliente agachada; al final suena
+     * una última frase y la entrante entra desde su cue sin seek
+     * de entrega, así que no hay retroceso.
+     */
+    private suspend fun runAlternado(
+        incoming: ExoPlayer,
+        next: PlayerTrack,
+        nextIndex: Int,
+        cueMs: Long,
+        fadeMs: Long,
+        custom: CustomTransition
+    ) {
+        val sliceMs = (if (custom.loopMs >= 400L) custom.loopMs else 1_000L)
+            .coerceIn(400L, 2_000L)
+        val phraseMs = sliceMs * 3 / 2
+        val cycleMs = phraseMs + sliceMs
+        var cycles = ((fadeMs - 1_800L) / cycleMs).toInt().coerceAtLeast(1)
+        if (custom.loopCount > 0) cycles = minOf(cycles, custom.loopCount)
+        val finalMs = (fadeMs - cycles * cycleMs).coerceAtLeast(900L)
+        val finalPhraseMs = if (finalMs > 1_800L) finalMs / 2 else 0L
+        val entryMs = finalMs - finalPhraseMs
+        AppLog.logAction(
+            context,
+            "transiciones: alternado ${next.title} frase ${phraseMs}ms / " +
+                "instrumental ${sliceMs}ms x$cycles, cue ${cueMs}ms"
+        )
+        var elapsedMs = 0L
+        var outGain = 1f
+        var inGain = 0f
+        suspend fun ramp(toOut: Float, toIn: Float, ms: Long) {
+            val fromOut = outGain
+            val fromIn = inGain
+            val steps = maxOf(1L, ms / 25L)
+            for (i in 1..steps) {
+                val f = i.toFloat() / steps.toFloat()
+                outGain = fromOut + (toOut - fromOut) * f
+                inGain = fromIn + (toIn - fromIn) * f
+                val volume = _state.value.volume * duckFactor
+                player.volume = volume * outGain
+                incoming.volume = volume * inGain
+                elapsedMs += 25L
+                val t = (elapsedMs.toDouble() / fadeMs).coerceIn(0.0, 1.0)
+                applyBassSwap(t, custom)
+                _state.update { it.copy(mixProgress = t.toFloat()) }
+                delay(25L)
+            }
+        }
+        suspend fun hold(ms: Long) {
+            if (ms <= 0L) return
+            elapsedMs += ms
+            val t = (elapsedMs.toDouble() / fadeMs).coerceIn(0.0, 1.0)
+            applyBassSwap(t, custom)
+            _state.update { it.copy(mixProgress = t.toFloat()) }
+            delay(ms)
+        }
+        // Entrante pausada en su cue: el corte bufferiza en silencio
+        // mientras la saliente dice su frase.
+        runCatching {
+            incoming.pause()
+            incoming.seekTo(nextIndex, cueMs)
+            incoming.volume = 0f
+        }
+        repeat(cycles) {
+            // Frase de la saliente a volumen completo.
+            ramp(1f, 0f, 120L)
+            hold(phraseMs - 120L)
+            // El mismo segundo instrumental de la entrante.
+            var waitedReady = 0L
+            while (incoming.playbackState == Player.STATE_BUFFERING &&
+                waitedReady < 800L
+            ) {
+                delay(50L)
+                waitedReady += 50L
+                elapsedMs += 50L
+            }
+            runCatching { incoming.play() }
+            ramp(0.12f, 1f, 80L)
+            hold(sliceMs - 160L)
+            ramp(0.12f, 0f, 80L)
+            // De vuelta al mismo cue para repetir el mismo segundo.
+            runCatching {
+                incoming.pause()
+                incoming.seekTo(nextIndex, cueMs)
+            }
+        }
+        // Última frase y entrada completa desde el cue, continua.
+        if (finalPhraseMs > 0L) {
+            ramp(1f, 0f, 120L)
+            hold(finalPhraseMs - 120L)
+        }
+        runCatching { incoming.play() }
+        ramp(0f, 1f, entryMs)
     }
 
     private fun attachBassEq(sessionId: Int): Equalizer? = runCatching {

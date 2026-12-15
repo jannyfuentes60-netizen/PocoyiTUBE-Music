@@ -4,7 +4,12 @@ import 'package:pocoyitube_music/features/transitions/transition_editor.dart';
 void main() {
   test('curvas de transición: extremos y slam', () {
     for (final curve in <String>[
-      'smooth', 'linear', 'overlap', 'melt', 'early', 'late',
+      'smooth',
+      'linear',
+      'overlap',
+      'melt',
+      'early',
+      'late',
     ]) {
       final start = transitionGains(curve, 0);
       final end = transitionGains(curve, 1);
@@ -22,9 +27,7 @@ void main() {
   });
 
   test('presets tipo Spotify y loop outro', () {
-    const base = CustomTransition(
-      playlistId: 'p', fromId: 'a', toId: 'b',
-    );
+    const base = CustomTransition(playlistId: 'p', fromId: 'a', toId: 'b');
     expect(base.applyPreset('slam').bars, 2);
     expect(base.applyPreset('rise').bars, 8);
     expect(base.applyPreset('rise').filter, 'rise');
@@ -33,14 +36,27 @@ void main() {
     expect(loop.loopSeconds, greaterThan(0));
     expect(loop.loopCount, greaterThan(0));
     expect(loop.key, 'p|a>b');
+    // Alternado manual: mismo segundo instrumental entre frases.
+    final alternado = base.applyPreset('alternado');
+    expect(alternado.preset, 'alternado');
+    expect(alternado.loopSeconds, 1);
+    expect(transitionPresets, contains('alternado'));
   });
 
   test('ida y vuelta JSON', () {
     const original = CustomTransition(
-      playlistId: 'PLx', fromId: 'a', toId: 'b',
-      preset: 'wave', bars: 8, curve: 'overlap',
-      bassSwap: 0.8, bassPoint: 0.5, filter: 'wave',
-      tempoPercent: 2, loopSeconds: 4, loopCount: 2,
+      playlistId: 'PLx',
+      fromId: 'a',
+      toId: 'b',
+      preset: 'wave',
+      bars: 8,
+      curve: 'overlap',
+      bassSwap: 0.8,
+      bassPoint: 0.5,
+      filter: 'wave',
+      tempoPercent: 2,
+      loopSeconds: 4,
+      loopCount: 2,
     );
     final restored = CustomTransition.fromJson(original.toJson());
     expect(restored.key, original.key);

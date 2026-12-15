@@ -12,6 +12,7 @@ import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_chrome.dart';
+import '../../widgets/mornye_sheet.dart';
 
 /// Creador de transiciones tipo Spotify Mix (1.0.6): en una
 /// playlist, entre dos rolas seguidas se guarda UNA transición con
@@ -125,10 +126,8 @@ class CustomTransition {
         filter: json['filter'] as String? ?? 'none',
         beatmatch: json['beatmatch'] as bool? ?? true,
         tempoPercent: (json['tempoPercent'] as num?)?.toDouble() ?? 0,
-        cueOffsetSeconds:
-            (json['cueOffsetSeconds'] as num?)?.toDouble() ?? 0,
-        exitOffsetSeconds:
-            (json['exitOffsetSeconds'] as num?)?.toDouble() ?? 0,
+        cueOffsetSeconds: (json['cueOffsetSeconds'] as num?)?.toDouble() ?? 0,
+        exitOffsetSeconds: (json['exitOffsetSeconds'] as num?)?.toDouble() ?? 0,
         loopSeconds: (json['loopSeconds'] as num?)?.toDouble() ?? 0,
         loopCount: (json['loopCount'] as num?)?.toInt() ?? 0,
       );
@@ -193,6 +192,22 @@ class CustomTransition {
       bassPoint: 0.5,
       filter: 'none',
     ),
+    // Alternado manual (call & response): frase de la saliente,
+    // el mismo segundo instrumental de la entrante, frase, el
+    // mismo segundo… hasta que la entrante entra completa. El
+    // corte dura loopSeconds (1 s) y se repite en el motor.
+    'alternado' => copyWith(
+      preset: name,
+      bars: 4,
+      seconds: 8,
+      curve: 'smooth',
+      bassSwap: 0.8,
+      bassPoint: 0.5,
+      filter: 'none',
+      beatmatch: true,
+      loopSeconds: 1,
+      loopCount: 0,
+    ),
     'loop' => copyWith(
       preset: name,
       bars: 4,
@@ -219,14 +234,15 @@ class CustomTransition {
       x > 0.2 ? 1.0 : math.sin(x / 0.2 * math.pi / 2),
     ),
     'slam' => x < 0.5 ? (1.0, 0.0) : (0.0, 1.0),
-    'melt' => (
-      math.pow(1 - x, 1.6).toDouble(),
-      math.pow(x, 1.6).toDouble(),
+    'melt' => (math.pow(1 - x, 1.6).toDouble(), math.pow(x, 1.6).toDouble()),
+    'early' => (
+      math.cos(math.min(1, x * 1.6) * math.pi / 2),
+      math.sin(math.max(0, (x - 0.35) / 0.65) * math.pi / 2),
     ),
-    'early' => (math.cos(math.min(1, x * 1.6) * math.pi / 2),
-      math.sin(math.max(0, (x - 0.35) / 0.65) * math.pi / 2)),
-    'late' => (math.cos(math.max(0, (x - 0.35) / 0.65) * math.pi / 2),
-      math.sin(math.min(1, x * 1.6) * math.pi / 2)),
+    'late' => (
+      math.cos(math.max(0, (x - 0.35) / 0.65) * math.pi / 2),
+      math.sin(math.min(1, x * 1.6) * math.pi / 2),
+    ),
     _ => (math.cos(x * math.pi / 2), math.sin(x * math.pi / 2)),
   };
 }
@@ -256,9 +272,8 @@ class CustomTransitionsNotifier
         state = <String, CustomTransition>{
           for (final entry in list)
             if (entry is Map)
-              CustomTransition.fromJson(
-                Map<String, dynamic>.from(entry),
-              ).key: CustomTransition.fromJson(
+              CustomTransition.fromJson(Map<String, dynamic>.from(entry))
+                  .key: CustomTransition.fromJson(
                 Map<String, dynamic>.from(entry),
               ),
         };
@@ -273,9 +288,7 @@ class CustomTransitionsNotifier
     try {
       await ref
           .read(hostChannelProvider)
-          .setCustomTransitions(
-            state.values.map((t) => t.toJson()).toList(),
-          );
+          .setCustomTransitions(state.values.map((t) => t.toJson()).toList());
     } catch (_) {
       // Windows sin motor de decks: se guarda igual.
     }
@@ -303,26 +316,26 @@ class CustomTransitionsNotifier
   /// Vista previa sin guardar: empuja esta transición al motor.
   Future<void> pushPreview(CustomTransition transition) async {
     try {
-      await ref.read(hostChannelProvider).setCustomTransitions(<
-        Map<String, dynamic>
-      >[
-        ...state.values
-            .where((t) => t.key != transition.key)
-            .map((t) => t.toJson()),
-        transition.toJson(),
-      ]);
+      await ref.read(hostChannelProvider).setCustomTransitions(
+        <Map<String, dynamic>>[
+          ...state.values
+              .where((t) => t.key != transition.key)
+              .map((t) => t.toJson()),
+          transition.toJson(),
+        ],
+      );
     } catch (_) {}
   }
 }
 
 final customTransitionsProvider =
-    NotifierProvider<
-      CustomTransitionsNotifier,
-      Map<String, CustomTransition>
-    >(CustomTransitionsNotifier.new);
+    NotifierProvider<CustomTransitionsNotifier, Map<String, CustomTransition>>(
+      CustomTransitionsNotifier.new,
+    );
 
 const transitionPresets = <String>[
   'auto',
+  'alternado',
   'fade',
   'rise',
   'blend',
@@ -340,7 +353,20 @@ String presetLabel(BuildContext context, String preset) => switch (preset) {
   'melt' => context.s.transitionMelt,
   'slam' => context.s.transitionSlam,
   'loop' => context.s.transitionLoop,
+  'alternado' => context.s.transitionAlternado,
   _ => context.s.transitionAuto,
+};
+
+String presetHint(BuildContext context, String preset) => switch (preset) {
+  'fade' => context.s.transitionHintFade,
+  'rise' => context.s.transitionHintRise,
+  'blend' => context.s.transitionHintBlend,
+  'wave' => context.s.transitionHintWave,
+  'melt' => context.s.transitionHintMelt,
+  'slam' => context.s.transitionHintSlam,
+  'loop' => context.s.transitionHintLoop,
+  'alternado' => context.s.transitionHintAlternado,
+  _ => context.s.transitionHintAuto,
 };
 
 /// Fila entre dos rolas en modo Mix, como la de Spotify.
@@ -395,20 +421,20 @@ class TransitionRow extends StatelessWidget {
   }
 }
 
+/// Menú deslizante desde abajo, simple como Spotify Mix: preset,
+/// duración en compases, escuchar y guardar. Lo técnico (curva,
+/// bajos, filtro, cue…) queda colapsado en «Avanzado».
 Future<void> openTransitionEditor(
   BuildContext context, {
   required String playlistId,
   required MediaItem from,
   required MediaItem to,
 }) {
-  return Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
-      builder: (_) => TransitionEditorPage(
-        playlistId: playlistId,
-        from: from,
-        to: to,
-      ),
-    ),
+  return showMornyeSheet<void>(
+    context,
+    glassEnabled: ProviderScope.containerOf(context)
+        .read(glassActuallyEnabledProvider),
+    child: TransitionEditorPage(playlistId: playlistId, from: from, to: to),
   );
 }
 
@@ -434,6 +460,7 @@ class _TransitionEditorPageState extends ConsumerState<TransitionEditorPage> {
   Map<String, dynamic>? _fromAnalysis;
   Map<String, dynamic>? _toAnalysis;
   bool _previewing = false;
+  bool _advanced = false;
 
   @override
   void initState() {
@@ -461,11 +488,10 @@ class _TransitionEditorPageState extends ConsumerState<TransitionEditorPage> {
     });
   }
 
-  String _analysisLine(Map<String, dynamic>? analysis) {
-    if (analysis == null) return context.s.transitionBpmUnknown;
-    final bpm = (analysis['bpm'] as num?)?.round();
-    final camelot = analysis['camelot'] as String?;
-    if (bpm == null || bpm <= 0) return context.s.transitionBpmUnknown;
+  String? _bpmLine(Map<String, dynamic>? analysis) {
+    final bpm = (analysis?['bpm'] as num?)?.round();
+    if (bpm == null || bpm <= 0) return null;
+    final camelot = analysis?['camelot'] as String?;
     return '$bpm BPM${camelot == null ? '' : ' · $camelot'}';
   }
 
@@ -473,9 +499,7 @@ class _TransitionEditorPageState extends ConsumerState<TransitionEditorPage> {
     if (_previewing) return;
     setState(() => _previewing = true);
     try {
-      await ref
-          .read(customTransitionsProvider.notifier)
-          .pushPreview(_draft);
+      await ref.read(customTransitionsProvider.notifier).pushPreview(_draft);
       final host = ref.read(hostChannelProvider);
       await host.playStream(
         widget.from,
@@ -508,272 +532,397 @@ class _TransitionEditorPageState extends ConsumerState<TransitionEditorPage> {
     final saved = ref
         .watch(customTransitionsProvider.notifier)
         .forPair(widget.playlistId, widget.from, widget.to);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(context.s.transitionEditor),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () async {
-              await ref.read(customTransitionsProvider.notifier).put(_draft);
-              if (context.mounted) Navigator.of(context).pop();
-            },
-            child: Text(context.s.save),
-          ),
-        ],
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.86,
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(child: _trackCard(widget.from, _fromAnalysis)),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
-                child: Icon(CupertinoIcons.arrow_right),
-              ),
-              Expanded(child: _trackCard(widget.to, _toAnalysis)),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _CurveGraph(curve: _draft.curve),
-          const SizedBox(height: 8),
-          Text(
-            context.s.transitionCurveHint,
-            style: TextStyle(
-              fontSize: 13,
-              color: theme.colorScheme.onSurfaceVariant,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              context.s.transitionEditor,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
             ),
-          ),
-          const SizedBox(height: 20),
-          _label(context.s.transitionPresets),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final preset in transitionPresets)
-                ChoiceChip(
-                  label: Text(presetLabel(context, preset)),
-                  selected: _draft.preset == preset,
-                  onSelected: (_) =>
-                      setState(() => _draft = _draft.applyPreset(preset)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          _label(context.s.transitionLength),
-          SegmentedButton<int>(
-            segments: <ButtonSegment<int>>[
-              for (final bars in <int>[2, 4, 8])
-                ButtonSegment<int>(
-                  value: bars,
-                  label: Text('$bars ${context.s.transitionBars}'),
-                ),
-            ],
-            selected: <int>{_draft.bars},
-            onSelectionChanged: (value) =>
-                setState(() => _draft = _draft.copyWith(bars: value.first)),
-          ),
-          _slider(
-            context.s.transitionSeconds,
-            _draft.seconds,
-            1,
-            20,
-            (v) => _draft = _draft.copyWith(seconds: v),
-            suffix: 's',
-          ),
-          _label(context.s.transitionVolumeCurve),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final curve in <String>[
-                'smooth',
-                'linear',
-                'overlap',
-                'melt',
-                'early',
-                'late',
-                'slam',
-              ])
-                ChoiceChip(
-                  label: Text(switch (curve) {
-                    'linear' => context.s.transitionCurveLinear,
-                    'overlap' => context.s.transitionCurveOverlap,
-                    'melt' => context.s.transitionMelt,
-                    'early' => context.s.transitionCurveEarly,
-                    'late' => context.s.transitionCurveLate,
-                    'slam' => context.s.transitionSlam,
-                    _ => context.s.transitionCurveSmooth,
-                  }),
-                  selected: _draft.curve == curve,
-                  onSelected: (_) =>
-                      setState(() => _draft = _draft.copyWith(curve: curve)),
-                ),
-            ],
-          ),
-          _slider(
-            context.s.transitionBassSwap,
-            _draft.bassSwap * 100,
-            0,
-            100,
-            (v) => _draft = _draft.copyWith(bassSwap: v / 100),
-            suffix: '%',
-          ),
-          _slider(
-            context.s.transitionBassPoint,
-            _draft.bassPoint * 100,
-            10,
-            95,
-            (v) => _draft = _draft.copyWith(bassPoint: v / 100),
-            suffix: '%',
-          ),
-          _label(context.s.transitionFilter),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final filter in <String>[
-                'none',
-                'rise',
-                'wave',
-                'melt',
-                'blend',
-              ])
-                ChoiceChip(
-                  label: Text(switch (filter) {
-                    'rise' => context.s.transitionFilterRise,
-                    'wave' => context.s.transitionFilterWave,
-                    'melt' => context.s.transitionFilterMelt,
-                    'blend' => context.s.transitionFilterBlend,
-                    _ => context.s.transitionFilterNone,
-                  }),
-                  selected: _draft.filter == filter,
-                  onSelected: (_) => setState(
-                    () => _draft = _draft.copyWith(filter: filter),
+            const SizedBox(height: 14),
+            Row(
+              children: <Widget>[
+                Expanded(child: _trackMini(widget.from, _fromAnalysis)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Icon(
+                    CupertinoIcons.arrow_right,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              Expanded(child: Text(context.s.transitionBeatmatch)),
-              Ios27Switch(
-                value: _draft.beatmatch,
-                onChanged: (v) =>
-                    setState(() => _draft = _draft.copyWith(beatmatch: v)),
-              ),
-            ],
-          ),
-          _slider(
-            context.s.transitionTempo,
-            _draft.tempoPercent,
-            -8,
-            8,
-            (v) => _draft = _draft.copyWith(tempoPercent: v),
-            suffix: '%',
-            signed: true,
-          ),
-          _slider(
-            context.s.transitionCue,
-            _draft.cueOffsetSeconds,
-            -8,
-            16,
-            (v) => _draft = _draft.copyWith(cueOffsetSeconds: v),
-            suffix: 's',
-            signed: true,
-          ),
-          _slider(
-            context.s.transitionExit,
-            _draft.exitOffsetSeconds,
-            -12,
-            12,
-            (v) => _draft = _draft.copyWith(exitOffsetSeconds: v),
-            suffix: 's',
-            signed: true,
-          ),
-          _slider(
-            context.s.transitionLoopSeconds,
-            _draft.loopSeconds,
-            0,
-            8,
-            (v) => _draft = _draft.copyWith(loopSeconds: v),
-            suffix: 's',
-          ),
-          _slider(
-            context.s.transitionLoopCount,
-            _draft.loopCount.toDouble(),
-            0,
-            4,
-            (v) => _draft = _draft.copyWith(loopCount: v.round()),
-            suffix: '×',
-          ),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _previewing ? null : _preview,
-            icon: Icon(
-              _previewing
-                  ? CupertinoIcons.hourglass
-                  : CupertinoIcons.play_fill,
+                Expanded(child: _trackMini(widget.to, _toAnalysis)),
+              ],
             ),
-            label: Text(context.s.transitionPreview),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(54),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(27),
+            const SizedBox(height: 14),
+            _CurveGraph(curve: _draft.curve, preset: _draft.preset),
+            const SizedBox(height: 16),
+            _label(context.s.transitionPresets),
+            SizedBox(
+              height: 42,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: transitionPresets.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, i) {
+                  final preset = transitionPresets[i];
+                  final selected = _draft.preset == preset;
+                  return _Pill(
+                    label: presetLabel(context, preset),
+                    selected: selected,
+                    onTap: () =>
+                        setState(() => _draft = _draft.applyPreset(preset)),
+                  );
+                },
               ),
             ),
-          ),
-          if (saved != null) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              presetHint(context, _draft.preset),
+              style: TextStyle(
+                fontSize: 13,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            _label(context.s.transitionLength),
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.45,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: <Widget>[
+                  for (final bars in <int>[2, 4, 8])
+                    Expanded(
+                      child: _Segment(
+                        label: '$bars ${context.s.transitionBars}',
+                        selected: _draft.bars == bars,
+                        onTap: () => setState(
+                          () => _draft = _draft.copyWith(bars: bars),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () async {
-                await ref
-                    .read(customTransitionsProvider.notifier)
-                    .remove(saved);
-                if (context.mounted) Navigator.of(context).pop();
-              },
-              icon: const Icon(CupertinoIcons.trash),
-              label: Text(context.s.transitionDelete),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(25),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.35,
+                ),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          context.s.transitionBeatmatch,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          context.s.transitionBeatmatchHint,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Ios27Switch(
+                    value: _draft.beatmatch,
+                    onChanged: (v) =>
+                        setState(() => _draft = _draft.copyWith(beatmatch: v)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _previewing ? null : _preview,
+                    icon: Icon(
+                      _previewing
+                          ? CupertinoIcons.hourglass
+                          : CupertinoIcons.play_fill,
+                      size: 18,
+                    ),
+                    label: Text(context.s.transitionPreview),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(27),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () async {
+                      await ref
+                          .read(customTransitionsProvider.notifier)
+                          .put(_draft);
+                      if (context.mounted) Navigator.of(context).pop();
+                    },
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(27),
+                      ),
+                    ),
+                    child: Text(
+                      context.s.save,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            InkWell(
+              onTap: () => setState(() => _advanced = !_advanced),
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      context.s.transitionAdvanced,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    AnimatedRotation(
+                      turns: _advanced ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(
+                        CupertinoIcons.chevron_down,
+                        size: 16,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
+            if (_advanced) ..._advancedControls(),
+            if (saved != null)
+              TextButton.icon(
+                onPressed: () async {
+                  await ref
+                      .read(customTransitionsProvider.notifier)
+                      .remove(saved);
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+                icon: const Icon(CupertinoIcons.trash, size: 17),
+                label: Text(context.s.transitionDelete),
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.error,
+                ),
+              ),
           ],
-        ],
+        ),
       ),
     );
   }
 
-  Widget _trackCard(MediaItem item, Map<String, dynamic>? analysis) {
-    return Column(
+  /// Lo técnico, escondido: solo quien lo busca lo abre.
+  List<Widget> _advancedControls() {
+    return <Widget>[
+      _slider(
+        context.s.transitionSeconds,
+        _draft.seconds,
+        1,
+        20,
+        (v) => _draft = _draft.copyWith(seconds: v),
+        suffix: 's',
+      ),
+      const SizedBox(height: 12),
+      _label(context.s.transitionVolumeCurve),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: <Widget>[
+          for (final curve in <String>[
+            'smooth',
+            'linear',
+            'overlap',
+            'melt',
+            'early',
+            'late',
+            'slam',
+          ])
+            _Pill(
+              label: switch (curve) {
+                'linear' => context.s.transitionCurveLinear,
+                'overlap' => context.s.transitionCurveOverlap,
+                'melt' => context.s.transitionMelt,
+                'early' => context.s.transitionCurveEarly,
+                'late' => context.s.transitionCurveLate,
+                'slam' => context.s.transitionSlam,
+                _ => context.s.transitionCurveSmooth,
+              },
+              selected: _draft.curve == curve,
+              onTap: () =>
+                  setState(() => _draft = _draft.copyWith(curve: curve)),
+            ),
+        ],
+      ),
+      _slider(
+        context.s.transitionBassSwap,
+        _draft.bassSwap * 100,
+        0,
+        100,
+        (v) => _draft = _draft.copyWith(bassSwap: v / 100),
+        suffix: '%',
+      ),
+      _slider(
+        context.s.transitionBassPoint,
+        _draft.bassPoint * 100,
+        10,
+        95,
+        (v) => _draft = _draft.copyWith(bassPoint: v / 100),
+        suffix: '%',
+      ),
+      const SizedBox(height: 12),
+      _label(context.s.transitionFilter),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: <Widget>[
+          for (final filter in <String>[
+            'none',
+            'rise',
+            'wave',
+            'melt',
+            'blend',
+          ])
+            _Pill(
+              label: switch (filter) {
+                'rise' => context.s.transitionFilterRise,
+                'wave' => context.s.transitionFilterWave,
+                'melt' => context.s.transitionFilterMelt,
+                'blend' => context.s.transitionFilterBlend,
+                _ => context.s.transitionFilterNone,
+              },
+              selected: _draft.filter == filter,
+              onTap: () =>
+                  setState(() => _draft = _draft.copyWith(filter: filter)),
+            ),
+        ],
+      ),
+      _slider(
+        context.s.transitionTempo,
+        _draft.tempoPercent,
+        -8,
+        8,
+        (v) => _draft = _draft.copyWith(tempoPercent: v),
+        suffix: '%',
+        signed: true,
+      ),
+      _slider(
+        context.s.transitionCue,
+        _draft.cueOffsetSeconds,
+        -8,
+        16,
+        (v) => _draft = _draft.copyWith(cueOffsetSeconds: v),
+        suffix: 's',
+        signed: true,
+      ),
+      _slider(
+        context.s.transitionExit,
+        _draft.exitOffsetSeconds,
+        -12,
+        12,
+        (v) => _draft = _draft.copyWith(exitOffsetSeconds: v),
+        suffix: 's',
+        signed: true,
+      ),
+      _slider(
+        context.s.transitionLoopSeconds,
+        _draft.loopSeconds,
+        0,
+        8,
+        (v) => _draft = _draft.copyWith(loopSeconds: v),
+        suffix: 's',
+      ),
+      _slider(
+        context.s.transitionLoopCount,
+        _draft.loopCount.toDouble(),
+        0,
+        4,
+        (v) => _draft = _draft.copyWith(loopCount: v.round()),
+        suffix: '×',
+      ),
+      const SizedBox(height: 8),
+    ];
+  }
+
+  Widget _trackMini(MediaItem item, Map<String, dynamic>? analysis) {
+    final bpm = _bpmLine(analysis);
+    return Row(
       children: <Widget>[
         CoverImage.forItem(
           item,
-          width: 96,
-          height: 96,
-          borderRadius: BorderRadius.circular(14),
+          width: 52,
+          height: 52,
+          borderRadius: BorderRadius.circular(10),
         ),
-        const SizedBox(height: 8),
-        Text(
-          item.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        Text(
-          item.channel,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-        ),
-        Text(
-          _analysisLine(analysis),
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                item.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                bpm == null ? item.channel : '${item.channel} · $bpm',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -822,16 +971,92 @@ class _TransitionEditorPageState extends ConsumerState<TransitionEditorPage> {
   }
 }
 
+class _Pill extends StatelessWidget {
+  const _Pill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected
+          ? scheme.primary
+          : scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+      borderRadius: BorderRadius.circular(21),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: selected ? scheme.onPrimary : scheme.onSurface,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Segment extends StatelessWidget {
+  const _Segment({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? scheme.primary : Colors.transparent,
+      borderRadius: BorderRadius.circular(13),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: selected ? scheme.onPrimary : scheme.onSurface,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CurveGraph extends StatelessWidget {
-  const _CurveGraph({required this.curve});
+  const _CurveGraph({required this.curve, this.preset = 'auto'});
 
   final String curve;
+  final String preset;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      height: 120,
+      height: 68,
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(18),
@@ -839,6 +1064,7 @@ class _CurveGraph extends StatelessWidget {
       child: CustomPaint(
         painter: _CurvePainter(
           curve: curve,
+          preset: preset,
           outColor: scheme.primary,
           inColor: scheme.tertiary,
         ),
@@ -851,11 +1077,13 @@ class _CurveGraph extends StatelessWidget {
 class _CurvePainter extends CustomPainter {
   const _CurvePainter({
     required this.curve,
+    this.preset = 'auto',
     required this.outColor,
     required this.inColor,
   });
 
   final String curve;
+  final String preset;
   final Color outColor;
   final Color inColor;
 
@@ -865,7 +1093,9 @@ class _CurvePainter extends CustomPainter {
       final path = Path();
       for (var i = 0; i <= 60; i++) {
         final t = i / 60;
-        final gains = transitionGains(curve, t);
+        final gains = preset == 'alternado'
+            ? _alternadoGains(t)
+            : transitionGains(curve, t);
         final gain = outgoing ? gains.$1 : gains.$2;
         final x = 14 + t * (size.width - 28);
         final y = size.height - 14 - gain * (size.height - 28);
@@ -889,9 +1119,21 @@ class _CurvePainter extends CustomPainter {
     line(false, inColor);
   }
 
+  /// Frase / instrumental / frase… y entrada completa al final:
+  /// el gráfico dibuja el patrón que suena.
+  (double, double) _alternadoGains(double t) {
+    if (t >= 0.75) {
+      final x = (t - 0.75) / 0.25;
+      return (1 - x, x);
+    }
+    final phase = (t / 0.75 * 3) % 1;
+    return phase > 2 / 3 ? (0.12, 1.0) : (1.0, 0.0);
+  }
+
   @override
   bool shouldRepaint(_CurvePainter oldDelegate) =>
       oldDelegate.curve != curve ||
+      oldDelegate.preset != preset ||
       oldDelegate.outColor != outColor ||
       oldDelegate.inColor != inColor;
 }
