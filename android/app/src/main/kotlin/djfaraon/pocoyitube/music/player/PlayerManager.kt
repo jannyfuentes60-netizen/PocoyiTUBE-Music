@@ -921,6 +921,10 @@ class PlayerManager(private val context: Context) {
                     if (queue[index].videoId != oldVideoId) {
                         streamRefreshAttempts = 0
                         streamRefreshInFlight = false
+                        // La mezcla de karaoke era de la rola
+                        // anterior: la nueva suena original y las
+                        // guardas de re-resolve vuelven a aplicar.
+                        karaokeSwapped = false
                     }
                     _state.update {
                         it.copy(
@@ -988,6 +992,20 @@ class PlayerManager(private val context: Context) {
                     "stream: error ${error.errorCodeName} ${error.message} " +
                         "(rola=${_state.value.current?.title}, pos=${position}ms)"
                 )
+                // Error tocando la mezcla de karaoke: volver a la
+                // rola original en vez de re-resolver/saltar, y
+                // avisar en la hoja. Sin esto el error caía en el
+                // re-resolve del stream y la mezcla se perdía.
+                if (karaokeSwapped) {
+                    karaokeSwapped = false
+                    val original = _state.value.current?.uri
+                    if (!original.isNullOrBlank()) swapKaraokeUri(original)
+                    onKaraokeProgress?.invoke(
+                        "error:La mezcla no se pudo tocar, volvió la original",
+                        0
+                    )
+                    return
+                }
                 if (maybeRefreshStream("error ${error.errorCodeName}")) return
                 skipOrStopAfterError()
             }
@@ -1274,6 +1292,10 @@ class PlayerManager(private val context: Context) {
     // trabón. La subida la ejecuta PlayerHost (re-resolve con el
     // 251) y aterriza en upgradeCurrentStream.
     private fun maybeUpgradeQuality() {
+        // Con la mezcla de karaoke sonando, el item ya no es el
+        // stream: subir de itag reemplazaría la mezcla separada
+        // por la rola original y dejaría de oírse separado.
+        if (karaokeSwapped) return
         if (currentBitrateTier <= 0 || qualityUpgradedThisTrack) return
         val current = _state.value.current ?: return
         if (current.videoId.isBlank() || !current.uri.startsWith("http")) return
@@ -1384,6 +1406,10 @@ class PlayerManager(private val context: Context) {
     // ..." es un error duro de ExoPlayer, "buffer trabado ..." es
     // solo un trabón (ver onStreamRefreshNeeded).
     private fun maybeRefreshStream(reason: String): Boolean {
+        // Con la mezcla de karaoke sonando no hay stream que
+        // re-resolver: el watchdog/error no debe reemplazar la
+        // mezcla separada por la rola original.
+        if (karaokeSwapped) return false
         val track = _state.value.current ?: return false
         if (track.videoId.isBlank() || !track.uri.startsWith("http")) return false
         val callback = onStreamRefreshNeeded ?: return false
@@ -1670,8 +1696,12 @@ class PlayerManager(private val context: Context) {
         if (karaokeLevel >= 0.999f) {
             karaokeJob?.cancel()
             karaokeMixJob?.cancel()
-            if (karaokeSwapped) swapKaraokeUri(current.uri)
-            karaokeSwapped = false
+            // Solo se marca "ya no hay mezcla" si el cambio a la
+            // original sí se hizo; si falló, picar Original otra
+            // vez reintenta en vez de quedarse en la mezcla.
+            if (karaokeSwapped && swapKaraokeUri(current.uri)) {
+                karaokeSwapped = false
+            }
             onKaraokeProgress?.invoke("original", 100)
             return
         }
@@ -1728,21 +1758,50 @@ class PlayerManager(private val context: Context) {
     }
 
     private suspend fun applyKaraokeMix(stems: KaraokeSeparator.Stems) {
-        val mix = karaokeSeparator.mix(stems, karaokeLevel)
-        kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
-            if (karaokeLevel >= 0.999f || autoMixActive) return@withContext
-            swapKaraokeUri("file://${mix.absolutePath}")
-            karaokeSwapped = true
-            onKaraokeProgress?.invoke("listo", 100)
+        // TODO el camino va en try: esta función también corre
+        // desde scheduleKaraokeMix (picar Instrumental otra vez o
+        // mover el control con las pistas listas) y una excepción
+        // sin capturar en el scope tumbaba la app entera.
+        try {
+            val level = karaokeLevel
+            val mix = karaokeSeparator.mix(stems, level)
+            kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                if (karaokeLevel >= 0.999f || autoMixActive) {
+                    return@withContext
+                }
+                if (swapKaraokeUri("file://${mix.absolutePath}")) {
+                    karaokeSwapped = true
+                    onKaraokeProgress?.invoke("listo", 100)
+                } else {
+                    onKaraokeProgress?.invoke(
+                        "error:No se pudo poner la mezcla separada", 0
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            AppLog.logAction(
+                context,
+                "karaoke: mezcla falló: ${t.message}"
+            )
+            onKaraokeProgress?.invoke(
+                "error:${t.message ?: "No se pudo mezclar"}", 0
+            )
         }
     }
 
-    private fun swapKaraokeUri(uri: String) {
-        runCatching {
-            val item = player.currentMediaItem ?: return
+    private fun swapKaraokeUri(uri: String): Boolean {
+        val result = runCatching {
+            val item = player.currentMediaItem
+                ?: error("sin rola en el reproductor")
             val index = player.currentMediaItemIndex
             val position = player.currentPosition.coerceAtLeast(0L)
             val wasPlaying = player.playWhenReady
+            AppLog.logAction(
+                context,
+                "karaoke: cambiando a ${uri.substringBeforeLast('/')}/" +
+                    "${uri.substringAfterLast('/')} en ${position}ms"
+            )
             player.replaceMediaItem(
                 index, item.buildUpon().setUri(uri).build()
             )
@@ -1750,6 +1809,13 @@ class PlayerManager(private val context: Context) {
             player.playWhenReady = wasPlaying
             player.prepare()
         }
+        result.exceptionOrNull()?.let {
+            AppLog.logAction(
+                context,
+                "karaoke: cambio de mezcla falló: ${it.message}"
+            )
+        }
+        return result.isSuccess
     }
 
     fun setVolume(volume: Float) {

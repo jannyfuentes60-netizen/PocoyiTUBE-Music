@@ -10,6 +10,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import djfaraon.pocoyitube.music.data.ytdlp.streamClientHeaders
+import djfaraon.pocoyitube.music.util.AppLog
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -118,11 +119,28 @@ class KaraokeSeparator(private val context: Context) {
         }
     }
 
-    /** Mezcla acompañamiento + nivel*voz en un WAV tocable. */
-    fun mix(stems: Stems, vocalLevel: Float): File {
-        val out = File(stems.vocals.parentFile, "mix.wav")
-        val tmp = File(stems.vocals.parentFile, "mix.tmp.wav")
+    // Una mezcla a la vez: el control puede disparar varias seguidas
+    // y cancelar el Job no para el trabajo bloqueante de archivos;
+    // sin este candado dos mezclas escribían el mismo temporal y el
+    // rename/borrado de una pisaba a la otra.
+    private val mixLock = Any()
+
+    /**
+     * Mezcla acompañamiento + nivel*voz en un WAV tocable.
+     *
+     * Nombre ÚNICO por mezcla (1.0.8+78): antes siempre era
+     * "mix.wav" y el CacheDataSource del reproductor cachea por
+     * URI, así que al cambiar el nivel (o picar Instrumental otra
+     * vez) ExoPlayer servía la mezcla ANTERIOR desde el caché de
+     * stream y no se oía separado aunque el archivo en disco ya
+     * fuera el nuevo. Con URI nueva no hay caché que valga.
+     */
+    fun mix(stems: Stems, vocalLevel: Float): File = synchronized(mixLock) {
         val level = vocalLevel.coerceIn(0f, 1f)
+        val stamp = System.currentTimeMillis()
+        val dir = stems.vocals.parentFile
+        val out = File(dir, "mix-${(level * 100).toInt()}-$stamp.wav")
+        val tmp = File(dir, "mix-$stamp.tmp.wav")
         FileInputStream(stems.vocals).buffered().use { vocalsIn ->
             FileInputStream(stems.accompaniment).buffered().use { accompIn ->
                 BufferedOutputStream(FileOutputStream(tmp)).use { output ->
@@ -159,9 +177,16 @@ class KaraokeSeparator(private val context: Context) {
                 }
             }
         }
-        if (out.exists()) out.delete()
-        tmp.renameTo(out)
-        return out
+        check(tmp.renameTo(out)) { "No se pudo guardar la mezcla de karaoke" }
+        // Limpieza: quedarse con las 2 mezclas más nuevas (la que
+        // suena y la que se va a tocar); las demás son ~30 MB cada
+        // una en un teléfono con poco espacio.
+        dir?.listFiles { file ->
+            file.name.startsWith("mix-") && file.name.endsWith(".wav")
+        }?.sortedByDescending { it.lastModified() }
+            ?.drop(2)
+            ?.forEach { runCatching { it.delete() } }
+        out
     }
 
     private fun readFully(
@@ -652,9 +677,20 @@ class KaraokeSeparator(private val context: Context) {
         val totalFrames = 1 + (totalSamples - FFT_SIZE) / HOP
         val totalChunks = (totalFrames + CHUNK_FRAMES - 1) / CHUNK_FRAMES
 
+        // Registro síncrono antes de la llamada nativa: si el
+        // proceso muere separando (memoria), la última línea del
+        // log dice en qué paso iba.
+        AppLog.logAction(
+            context,
+            "karaoke: separando con Spleeter ($totalChunks pedazos)"
+        )
         val env = OrtEnvironment.getEnvironment()
+        // 2 hilos por sesión, no 4: hay DOS sesiones vivas a la vez
+        // y en el A07 8 hilos de inferencia compiten con el
+        // reproductor y disparan la memoria; con 2 separa igual y
+        // la app no se sale al picarle otra vez.
         val options = OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(4)
+            setIntraOpNumThreads(2)
             setInterOpNumThreads(1)
         }
         val vocalsSession = env.createSession(
