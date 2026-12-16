@@ -118,6 +118,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   bool _seeking = false;
   double _seekValue = 0;
   bool _showVolume = true;
+
+  /// Karaoke (1.0.8): nivel de voz 1 = original, 0 = instrumental.
+  /// Estático para que sobreviva cerrar y abrir el reproductor.
+  static double _karaokeVocal = 1;
   Timer? _sleepTimer;
   int? _sleepMinutes;
 
@@ -1601,6 +1605,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       },
                     ),
                     IconButton(
+                      tooltip: context.s.karaoke,
+                      color: Colors.white,
+                      style: IconButton.styleFrom(
+                        backgroundColor: _karaokeVocal < 0.999
+                            ? Colors.white.withValues(alpha: 0.16)
+                            : Colors.transparent,
+                      ),
+                      icon: const Icon(CupertinoIcons.mic),
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        _showKaraokeSheet(context);
+                      },
+                    ),
+                    IconButton(
                       tooltip: context.s.upNext,
                       color: Colors.white,
                       style: IconButton.styleFrom(
@@ -1881,6 +1899,95 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         messenger.showSnackBar(SnackBar(content: Text(copiedLabel)));
       }
     });
+  }
+
+  /// Karaoke (1.0.8): hoja con el nivel de voz en tiempo real.
+  /// La letra sincronizada sigue igual; al bajar la voz se abre
+  /// la página de letra para cantar encima.
+  Future<void> _showKaraokeSheet(BuildContext context) async {
+    final host = ref.read(hostChannelProvider);
+    await showMornyeSheet<void>(
+      context,
+      glassEnabled: ref.read(glassActuallyEnabledProvider),
+      child: StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          void setLevel(double level) {
+            setSheetState(() {});
+            setState(() => _karaokeVocal = level.clamp(0.0, 1.0));
+            host.setKaraokeVocalLevel(_karaokeVocal);
+          }
+
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    const Icon(CupertinoIcons.mic, color: Colors.white),
+                    const SizedBox(width: 10),
+                    Text(
+                      sheetContext.s.karaoke,
+                      style: Theme.of(sheetContext).textTheme.titleLarge
+                          ?.copyWith(color: Colors.white),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${sheetContext.s.karaokeVoice} '
+                      '${(_karaokeVocal * 100).round()}%',
+                      style: Theme.of(sheetContext).textTheme.bodyMedium
+                          ?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.72),
+                          ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  sheetContext.s.karaokeHint,
+                  style: Theme.of(sheetContext).textTheme.bodySmall
+                      ?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.6),
+                      ),
+                ),
+                const SizedBox(height: 14),
+                MornyeVolumeSlider(
+                  value: _karaokeVocal,
+                  onChanged: setLevel,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: MornyeMenuRow(
+                        icon: CupertinoIcons.mic_slash,
+                        label: sheetContext.s.karaokeInstrumental,
+                        selected: _karaokeVocal <= 0.001,
+                        onTap: () {
+                          setLevel(0);
+                          Navigator.of(sheetContext).pop();
+                          _goToPage(PlayerPanel.lyrics);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: MornyeMenuRow(
+                        icon: CupertinoIcons.music_note,
+                        label: sheetContext.s.karaokeOriginal,
+                        selected: _karaokeVocal >= 0.999,
+                        onTap: () => setLevel(1),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _showTempoMenu(BuildContext context, PlayerState player) async {

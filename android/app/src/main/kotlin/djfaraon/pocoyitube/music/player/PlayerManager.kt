@@ -27,6 +27,10 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import djfaraon.pocoyitube.music.data.ytdlp.VISIONOS_USER_AGENT
@@ -214,7 +218,27 @@ class PlayerManager(private val context: Context) {
     // la sesión multimedia apunte al nuevo (MediaSession.setPlayer).
     var onActiveDeckChanged: ((ExoPlayer) -> Unit)? = null
 
-    private fun buildDeck(): ExoPlayer = ExoPlayer.Builder(context)
+    // Karaoke (1.0.8): cada deck lleva su KaraokeProcessor en la
+    // cadena; con la voz al 100% es bypass exacto y el audio normal
+    // no cambia. El nivel vive en KaraokeState, compartido.
+    @OptIn(UnstableApi::class)
+    private fun karaokeRenderersFactory(): DefaultRenderersFactory =
+        object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setAudioProcessors(arrayOf(KaraokeProcessor()))
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(
+                    enableAudioTrackPlaybackParams
+                )
+                .build()
+        }
+
+    private fun buildDeck(): ExoPlayer =
+        ExoPlayer.Builder(context, karaokeRenderersFactory())
         .setWakeMode(C.WAKE_MODE_LOCAL)
         // 1.0 oficial: controles externos (audífonos/bocinas/carro).
         // Al desconectar audífonos o bocina, pausa en vez de seguir
@@ -1616,6 +1640,15 @@ class PlayerManager(private val context: Context) {
         tempoReturnJob?.cancel()
         _state.update { it.copy(playbackSpeed = speed) }
         player.setPlaybackSpeed(speed)
+    }
+
+    /** Karaoke: nivel de voz 1 = original, 0 = instrumental. */
+    fun setKaraokeVocalLevel(level: Float) {
+        KaraokeState.vocalLevel = level.coerceIn(0f, 1f)
+        AppLog.logAction(
+            context,
+            "karaoke: voz ${(KaraokeState.vocalLevel * 100).toInt()}%"
+        )
     }
 
     fun setVolume(volume: Float) {

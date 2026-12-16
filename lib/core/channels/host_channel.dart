@@ -415,6 +415,13 @@ class HostChannel {
   Future<void> setVolume(double volume) =>
       _call<void>('setVolume', <String, dynamic>{'volume': volume});
 
+  /// Karaoke (1.0.8): nivel de voz en tiempo real.
+  /// 1 = original, 0 = instrumental.
+  Future<void> setKaraokeVocalLevel(double level) => _call<void>(
+    'setKaraokeVocalLevel',
+    <String, dynamic>{'level': level},
+  );
+
   /// AutoMix (1.0.6): mezcla tipo DJ entre rolas. Apagado, el
   /// motor ni analiza ni mezcla: reproducción normal de siempre.
   Future<void> setAutoMix({

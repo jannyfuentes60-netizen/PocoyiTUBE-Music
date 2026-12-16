@@ -711,6 +711,14 @@ class AppStrings {
   String get details => _t('Detalles', 'Details');
   String get shareLyrics => _t('Compartir letra', 'Share lyrics');
   String get tempo => _t('Tempo', 'Tempo');
+  String get karaoke => _t('Karaoke', 'Karaoke');
+  String get karaokeVoice => _t('Voz', 'Vocals');
+  String get karaokeInstrumental => _t('Instrumental', 'Instrumental');
+  String get karaokeOriginal => _t('Original', 'Original');
+  String get karaokeHint => _t(
+    'Baja la voz en tiempo real y canta con la letra sincronizada.',
+    'Lower the vocals in real time and sing with synced lyrics.',
+  );
   String get showVolume => _t('Mostrar volumen', 'Show volume');
   String get hideVolume => _t('Ocultar volumen', 'Hide volume');
   String get sleepTimer => _t('Temporizador', 'Sleep timer');
