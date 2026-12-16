@@ -1918,6 +1918,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           sub ??= host.karaokeProgressStream.listen((event) {
             phase = event.phase;
             percent = event.percent;
+            if ((phase == 'original' || phase == 'automix') &&
+                _karaokeVocal < 0.999) {
+              setState(() => _karaokeVocal = 1);
+            }
             if (sheetContext.mounted) setSheetState(() {});
             if (phase == 'listo' && goLyricsWhenReady) {
               goLyricsWhenReady = false;
@@ -1937,13 +1941,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               phase.isNotEmpty &&
               phase != 'listo' &&
               phase != 'original' &&
+              phase != 'automix' &&
               !phase.startsWith('error:');
           final phaseText = switch (phase) {
             'modelo' => 'Descargando el modelo de karaoke (una vez)…',
             'descargando' => 'Bajando la rola para separarla…',
             'decodificando' => 'Preparando el audio…',
-            'separando' => 'Separando voz y música con IA…',
-            'listo' => 'Pistas separadas. A cantar.',
+            'separando' => 'Separando por delante, ya casi suena…',
+            'retraso' =>
+              'La separación se atrasó, suena la original un momento…',
+            'automix' => 'Karaoke pausado por la mezcla AutoMix.',
+            'listo' => 'Ya suena separado. A cantar.',
             _ when phase.startsWith('error:') => phase.substring(6),
             _ => '',
           };

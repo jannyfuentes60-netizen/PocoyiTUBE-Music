@@ -38,16 +38,18 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
  * centro/lados de la +74/+75 no separaba de verdad (la voz seguía
  * ahí); esto sí estima las dos pistas como Spleeter.
  *
- * Camino: se baja/copia la rola actual, MediaExtractor/MediaCodec
- * de Android la decodifican a PCM 44.1 kHz estéreo (el ejecutable
- * libffmpeg.so de la app no enlaza en el A07: le falta
- * libavdevice.so.61) y el modelo la separa
- * por pedazos de 512 frames STFT (~11.9 s) con progreso visible,
- * sin cargar la rola entera en RAM. Quedan dos pistas crudas
- * (voz.accomp) en caché y el control de voz mezcla
- * acompañamiento + nivel * voz en un WAV que el reproductor toca
- * en el mismo lugar. Con la voz al 100% no se procesa nada y el
- * audio normal es exactamente el de la 1.0.7.
+ * Camino (1.0.8+79, chunks con colchón como djay Neural Mix): se
+ * baja/copia la rola actual, MediaExtractor/MediaCodec de Android
+ * la decodifican a PCM 44.1 kHz estéreo (el ejecutable libffmpeg.so
+ * de la app no enlaza en el A07: le falta libavdevice.so.61) y el
+ * modelo separa ventanas de 512 frames STFT (~11.9 s) POR DELANTE
+ * de la reproducción, avanzando ~8 s por ventana con crossfade en
+ * el solape. En cuanto hay colchón separado el procesador en vivo
+ * (KaraokeProcessor) mezcla acompañamiento + nivel * voz sin
+ * esperar a que termine la rola entera; el worker sigue separando
+ * por delante y al final rellena el principio. Con la voz al 100%
+ * no se procesa nada y el audio normal es exactamente el de la
+ * 1.0.7.
  *
  * Parámetros del modelo (sherpa-onnx, scripts/spleeter): STFT
  * n_fft 4096, hop 1024, ventana Hann, sin centrar, magnitud de los
@@ -80,42 +82,228 @@ class KaraokeSeparator(private val context: Context) {
 
     fun cachedStems(key: String): Stems? {
         val stems = stemsFor(key)
+        // Marcador de completa: en streaming los archivos se
+        // preasignan a tamaño completo antes de separar, así que el
+        // tamaño solo ya no dice que las pistas estén listas.
+        val complete = File(stems.vocals.parentFile, COMPLETE_MARKER)
         return stems.takeIf {
-            it.vocals.length() > 100_000 && it.accompaniment.length() > 100_000
+            complete.exists() &&
+                it.vocals.length() > 100_000 &&
+                it.accompaniment.length() > 100_000
+        }
+    }
+
+    /** Rola preparada para separar por ventanas (chunks con colchón). */
+    data class Prepared(
+        val stems: Stems,
+        val pcmFile: File?,
+        val totalSamples: Int,
+        val complete: Boolean
+    )
+
+    // Una ventana a la vez: al buscar (seek) el worker viejo puede
+    // seguir en una ventana bloqueante mientras arranca el nuevo;
+    // este candado serializa preparación, ventanas y cierre de
+    // sesiones para que no se pisen en los archivos ni en ONNX.
+    private val windowLock = Any()
+    private var vocalsSession: OrtSession? = null
+    private var accompanimentSession: OrtSession? = null
+
+    /**
+     * Baja y decodifica la rola (o devuelve las pistas ya completas
+     * en caché) y deja los archivos de stems preasignados para ir
+     * escribiendo ventanas por delante de la reproducción.
+     */
+    fun prepare(
+        uri: String,
+        key: String,
+        onProgress: (String, Int) -> Unit
+    ): Prepared = synchronized(windowLock) {
+        cachedStems(key)?.let {
+            onProgress("listo", 100)
+            return Prepared(it, null, (it.vocals.length() / 4).toInt(), true)
+        }
+        ensureModel(onProgress)
+        val stems = stemsFor(key)
+        stems.vocals.parentFile?.mkdirs()
+        File(stems.vocals.parentFile, COMPLETE_MARKER).delete()
+        val work = File(stemsDir, "$key-work").apply { mkdirs() }
+        onProgress("descargando", 32)
+        val source = fetchSource(uri, File(work, "source.bin"))
+        onProgress("decodificando", 42)
+        val pcm = decodeToPcm(source, File(work, "mix.f32"))
+        val totalSamples = (pcm.length() / 8).toInt()
+        check(totalSamples > SAMPLE_RATE) { "La rola es demasiado corta" }
+        // Preasignar: el procesador lee por posición absoluta y el
+        // rango listo dice qué pedazo ya está separado de verdad.
+        for (file in listOf(stems.vocals, stems.accompaniment)) {
+            java.io.RandomAccessFile(file, "rw").use {
+                it.setLength(totalSamples.toLong() * 4)
+            }
+        }
+        Prepared(stems, pcm, totalSamples, false)
+    }
+
+    /**
+     * Separa la ventana que empieza en [startSample] y la escribe en
+     * los stems con crossfade sobre el solape de la ventana anterior.
+     * Devuelve hasta dónde quedó listo con avance seguro
+     * (startSample + ~8 s, o el final de la rola).
+     */
+    fun separateWindow(prepared: Prepared, startSample: Long): Long =
+        synchronized(windowLock) {
+            if (prepared.complete) return prepared.totalSamples.toLong()
+            val pcm = prepared.pcmFile
+                ?: return prepared.totalSamples.toLong()
+            ensureSessions()
+            val start = startSample.coerceIn(
+                0L, prepared.totalSamples.toLong()
+            )
+            val (vocals, accompaniment) = separateWindowSamples(
+                pcm, prepared.totalSamples, start
+            )
+            writeWindow(prepared.stems.vocals, start, vocals, prepared.totalSamples)
+            writeWindow(
+                prepared.stems.accompaniment, start, accompaniment,
+                prepared.totalSamples
+            )
+            minOf(
+                start + ADVANCE_SAMPLES,
+                prepared.totalSamples.toLong()
+            )
+        }
+
+    /** Marca las pistas como completas para reusarlas sin separar. */
+    fun markComplete(prepared: Prepared) {
+        runCatching {
+            File(prepared.stems.vocals.parentFile, COMPLETE_MARKER)
+                .writeText("ok")
+        }
+    }
+
+    /** Cierra sesiones ONNX y borra el PCM temporal. Solo en IO. */
+    fun closeStreaming(prepared: Prepared?) = synchronized(windowLock) {
+        runCatching { vocalsSession?.close() }
+        runCatching { accompanimentSession?.close() }
+        vocalsSession = null
+        accompanimentSession = null
+        prepared?.pcmFile?.parentFile?.deleteRecursively()
+    }
+
+    private fun ensureSessions() {
+        if (vocalsSession != null && accompanimentSession != null) return
+        AppLog.logAction(
+            context,
+            "karaoke: separando por chunks con Spleeter"
+        )
+        val env = OrtEnvironment.getEnvironment()
+        // 2 hilos por sesión, no 4: hay DOS sesiones vivas a la vez
+        // y en el A07 8 hilos de inferencia compiten con el
+        // reproductor y disparan la memoria.
+        val options = OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(2)
+            setInterOpNumThreads(1)
+        }
+        vocalsSession = env.createSession(
+            File(modelDir, "vocals.int8.onnx").absolutePath, options
+        )
+        accompanimentSession = env.createSession(
+            File(modelDir, "accompaniment.int8.onnx").absolutePath, options
+        )
+    }
+
+    /**
+     * Escribe una ventana de stems (PCM16 estéreo) en su posición
+     * absoluta, con crossfade de ~0.5 s sobre lo que la ventana
+     * anterior ya había escrito en el solape: sin costura audible.
+     */
+    private fun writeWindow(
+        file: File,
+        startSample: Long,
+        samples: FloatArray,
+        totalSamples: Int
+    ) {
+        val frames = minOf(
+            samples.size / 2,
+            (totalSamples - startSample).coerceAtLeast(0L).toInt()
+        )
+        if (frames <= 0) return
+        java.io.RandomAccessFile(file, "rw").use { raf ->
+            val fadeFrames = if (startSample > 0) {
+                minOf(CROSSFADE_SAMPLES, frames)
+            } else {
+                0
+            }
+            val existing = ShortArray(fadeFrames * 2)
+            if (fadeFrames > 0) {
+                val bytes = ByteArray(fadeFrames * 4)
+                raf.seek(startSample * 4)
+                val read = raf.read(bytes)
+                val buffer = ByteBuffer.wrap(bytes)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                for (i in existing.indices) {
+                    existing[i] = if (i * 2 + 1 < read) {
+                        buffer.getShort(i * 2)
+                    } else {
+                        0
+                    }
+                }
+            }
+            val bytes = ByteArray(frames * 4)
+            val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            for (frame in 0 until frames) {
+                val blend = if (fadeFrames > 0 && frame < fadeFrames) {
+                    frame.toFloat() / fadeFrames
+                } else {
+                    1f
+                }
+                for (channel in 0..1) {
+                    val index = frame * 2 + channel
+                    val fresh = samples[index].coerceIn(-1f, 1f)
+                    val value = if (blend >= 1f) {
+                        fresh
+                    } else {
+                        val old = existing[index] / 32768f
+                        old * (1f - blend) + fresh * blend
+                    }
+                    buffer.putShort(
+                        index * 2,
+                        (value.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                    )
+                }
+            }
+            raf.seek(startSample * 4)
+            raf.write(bytes)
         }
     }
 
     /**
-     * Separa la rola de [uri] (o devuelve las pistas ya separadas).
-     * [onProgress] recibe (fase, porcentaje 0..100) para la hoja.
+     * Separa la rola completa (camino viejo, queda como respaldo):
+     * ventanas seguidas desde el principio hasta el final.
      */
     fun separate(
         uri: String,
         key: String,
         onProgress: (String, Int) -> Unit
     ): Stems {
-        cachedStems(key)?.let {
-            onProgress("listo", 100)
-            return it
-        }
-        ensureModel(onProgress)
-        val stems = stemsFor(key)
-        stems.vocals.parentFile?.mkdirs()
-        val work = File(stemsDir, "$key-work").apply { mkdirs() }
+        val prepared = prepare(uri, key, onProgress)
+        if (prepared.complete) return prepared.stems
         try {
-            onProgress("descargando", 32)
-            val source = fetchSource(uri, File(work, "source.bin"))
-            onProgress("decodificando", 42)
-            val pcm = decodeToPcm(source, File(work, "mix.f32"))
             onProgress("separando", 45)
-            runModel(pcm, stems) { done, total ->
-                val pct = 45 + (50f * done / total.coerceAtLeast(1)).toInt()
+            var start = 0L
+            while (start < prepared.totalSamples) {
+                val ready = separateWindow(prepared, start)
+                val pct = 45 + (50f * ready /
+                    prepared.totalSamples.coerceAtLeast(1)).toInt()
                 onProgress("separando", pct.coerceAtMost(95))
+                if (ready >= prepared.totalSamples) break
+                start = ready
             }
+            markComplete(prepared)
             onProgress("listo", 100)
-            return stems
+            return prepared.stems
         } finally {
-            work.deleteRecursively()
+            closeStreaming(prepared)
         }
     }
 
@@ -665,73 +853,31 @@ class KaraokeSeparator(private val context: Context) {
         }
     }
 
-    // ---- Inferencia por pedazos ----
+    // ---- Inferencia por ventanas (chunks con colchón) ----
 
-    private fun runModel(
-        pcmFile: File,
-        stems: Stems,
-        onChunk: (Int, Int) -> Unit
-    ) {
-        val totalSamples = (pcmFile.length() / 8).toInt() // f32 estéreo
-        check(totalSamples > SAMPLE_RATE) { "La rola es demasiado corta" }
-        val totalFrames = 1 + (totalSamples - FFT_SIZE) / HOP
-        val totalChunks = (totalFrames + CHUNK_FRAMES - 1) / CHUNK_FRAMES
-
-        // Registro síncrono antes de la llamada nativa: si el
-        // proceso muere separando (memoria), la última línea del
-        // log dice en qué paso iba.
-        AppLog.logAction(
-            context,
-            "karaoke: separando con Spleeter ($totalChunks pedazos)"
-        )
-        val env = OrtEnvironment.getEnvironment()
-        // 2 hilos por sesión, no 4: hay DOS sesiones vivas a la vez
-        // y en el A07 8 hilos de inferencia compiten con el
-        // reproductor y disparan la memoria; con 2 separa igual y
-        // la app no se sale al picarle otra vez.
-        val options = OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(2)
-            setInterOpNumThreads(1)
-        }
-        val vocalsSession = env.createSession(
-            File(modelDir, "vocals.int8.onnx").absolutePath, options
-        )
-        val accompanimentSession = env.createSession(
-            File(modelDir, "accompaniment.int8.onnx").absolutePath, options
-        )
-        try {
-            BufferedOutputStream(FileOutputStream(stems.vocals)).use { vOut ->
-                BufferedOutputStream(
-                    FileOutputStream(stems.accompaniment)
-                ).use { aOut ->
-                    separateChunks(
-                        pcmFile, totalSamples, totalFrames, totalChunks,
-                        vocalsSession, accompanimentSession, vOut, aOut,
-                        onChunk
-                    )
-                }
-            }
-        } finally {
-            vocalsSession.close()
-            accompanimentSession.close()
-        }
-    }
-
-    private fun separateChunks(
+    /**
+     * Separa una ventana de 512 frames STFT (~11.9 s) que empieza en
+     * [startSample] y devuelve (voz, acompañamiento) interleaved
+     * L/R ya normalizados, de largo CHUNK_FRAMES*HOP + cola.
+     */
+    private fun separateWindowSamples(
         pcmFile: File,
         totalSamples: Int,
-        totalFrames: Int,
-        totalChunks: Int,
-        vocalsSession: OrtSession,
-        accompanimentSession: OrtSession,
-        vocalsOut: BufferedOutputStream,
-        accompanimentOut: BufferedOutputStream,
-        onChunk: (Int, Int) -> Unit
-    ) {
+        startSample: Long
+    ): Pair<FloatArray, FloatArray> {
+        val vocalsSession = vocalsSession
+            ?: error("Sesión de karaoke no abierta")
+        val accompanimentSession = accompanimentSession
+            ?: error("Sesión de karaoke no abierta")
         val window = FloatArray(FFT_SIZE) { i ->
             (0.5 - 0.5 * cos(2.0 * PI * i / FFT_SIZE)).toFloat()
         }
-        // Espectro del pedazo: [canal][frame][bin] real/imag.
+        val remaining = (totalSamples - startSample).coerceAtLeast(0L)
+        val framesHere = minOf(
+            CHUNK_FRAMES.toLong(),
+            (remaining + HOP - 1) / HOP
+        ).toInt().coerceAtLeast(1)
+        // Espectro de la ventana: [canal][frame][bin] real/imag.
         val specReal = FloatArray(2 * CHUNK_FRAMES * BINS)
         val specImag = FloatArray(2 * CHUNK_FRAMES * BINS)
         val magnitude = FloatArray(2 * CHUNK_FRAMES * MODEL_BINS)
@@ -745,21 +891,14 @@ class KaraokeSeparator(private val context: Context) {
         val windowSum = FloatArray(chunkSamples + tail)
 
         val reader = PcmReader(pcmFile)
-        var flushed = 0
-        for (chunk in 0 until totalChunks) {
-            val framesHere = minOf(
-                CHUNK_FRAMES, totalFrames - chunk * CHUNK_FRAMES
-            )
-            // STFT del pedazo.
-            specReal.fill(0f)
-            specImag.fill(0f)
-            magnitude.fill(0f)
+        try {
             for (frame in 0 until framesHere) {
-                val start = (chunk * CHUNK_FRAMES + frame) * HOP
+                val start = startSample + frame.toLong() * HOP
                 for (channel in 0..1) {
                     for (i in 0 until FFT_SIZE) {
-                        fftReal[i] = reader.sample(start + i, channel) *
-                            window[i]
+                        fftReal[i] = reader.sample(
+                            (start + i).toInt(), channel
+                        ) * window[i]
                         fftImag[i] = 0f
                     }
                     fft(fftReal, fftImag, inverse = false)
@@ -818,56 +957,19 @@ class KaraokeSeparator(private val context: Context) {
                     }
                 }
             }
-            // Vaciar lo ya completo y correr la cola.
-            val isLast = chunk == totalChunks - 1
-            val flushCount = if (isLast) {
-                (totalSamples - flushed).coerceAtMost(chunkSamples + tail)
-            } else {
-                chunkSamples
-            }
-            writeStem(vocalsOut, vocalAcc, windowSum, flushCount)
-            writeStem(accompanimentOut, accompAcc, windowSum, flushCount)
-            flushed += flushCount
-            if (!isLast) {
-                for (channel in 0..1) {
-                    vocalAcc[channel].copyInto(
-                        vocalAcc[channel], 0, chunkSamples,
-                        chunkSamples + tail
-                    )
-                    vocalAcc[channel].fill(0f, tail)
-                    accompAcc[channel].copyInto(
-                        accompAcc[channel], 0, chunkSamples,
-                        chunkSamples + tail
-                    )
-                    accompAcc[channel].fill(0f, tail)
-                }
-                windowSum.copyInto(windowSum, 0, chunkSamples, chunkSamples + tail)
-                windowSum.fill(0f, tail)
-            }
-            onChunk(chunk + 1, totalChunks)
+        } finally {
+            reader.close()
         }
-        reader.close()
-    }
-
-    private fun writeStem(
-        out: BufferedOutputStream,
-        acc: Array<FloatArray>,
-        windowSum: FloatArray,
-        count: Int
-    ) {
-        val bytes = ByteArray(count * 4)
-        var pos = 0
-        for (i in 0 until count) {
-            val norm = if (windowSum[i] > 1e-8f) windowSum[i] else 1f
-            for (channel in 0..1) {
-                val sample = (acc[channel][i] / norm)
-                    .coerceIn(-1f, 1f)
-                val value = (sample * 32767f).toInt()
-                bytes[pos++] = (value and 0xFF).toByte()
-                bytes[pos++] = ((value shr 8) and 0xFF).toByte()
+        fun normalize(acc: Array<FloatArray>): FloatArray {
+            val out = FloatArray((chunkSamples + tail) * 2)
+            for (i in 0 until chunkSamples + tail) {
+                val norm = if (windowSum[i] > 1e-8f) windowSum[i] else 1f
+                out[i * 2] = (acc[0][i] / norm).coerceIn(-1f, 1f)
+                out[i * 2 + 1] = (acc[1][i] / norm).coerceIn(-1f, 1f)
             }
+            return out
         }
-        out.write(bytes)
+        return normalize(vocalAcc) to normalize(accompAcc)
     }
 
     private fun runSession(
@@ -926,6 +1028,14 @@ class KaraokeSeparator(private val context: Context) {
         private const val BINS = FFT_SIZE / 2 + 1
         private const val MODEL_BINS = 1024
         private const val CHUNK_FRAMES = 512
+
+        /** Avance por ventana: 344 frames ≈ 8 s de colchón nuevo. */
+        const val ADVANCE_SAMPLES = 344L * HOP
+
+        /** Crossfade en el solape entre ventanas: ~0.5 s. */
+        private const val CROSSFADE_SAMPLES = 22050
+
+        private const val COMPLETE_MARKER = "complete.txt"
         private const val MODEL_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/" +
                 "source-separation-models/" +

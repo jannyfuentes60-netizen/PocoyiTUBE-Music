@@ -211,6 +211,11 @@ class PlayerManager(private val context: Context) {
     // dos AudioTrack nunca se alinea de verdad midiendo posiciones.
     // Sin seek no hay nada que alinear: la rola entrante nunca deja
     // de sonar ni se repite un pedazo.
+    // Procesador de karaoke de cada deck: el dueño es el del deck
+    // activo; el standby nunca mezcla stems (AutoMix no se pelea).
+    private val deckProcessors =
+        java.util.IdentityHashMap<ExoPlayer, KaraokeProcessor>()
+
     var player: ExoPlayer = buildDeck()
         private set
 
@@ -218,19 +223,22 @@ class PlayerManager(private val context: Context) {
     // la sesión multimedia apunte al nuevo (MediaSession.setPlayer).
     var onActiveDeckChanged: ((ExoPlayer) -> Unit)? = null
 
-    // Karaoke (1.0.8): cada deck lleva su KaraokeProcessor en la
-    // cadena; con la voz al 100% se declara inactivo y no entra
-    // al pipeline, así el audio normal es el de la 1.0.7. El
-    // nivel vive en KaraokeState, compartido.
+    // Karaoke (1.0.8+79): cada deck lleva su KaraokeProcessor; con
+    // el karaoke apagado se declara inactivo y no entra al pipeline,
+    // así el audio normal es el de la 1.0.7. Al activarlo, el
+    // procesador del deck activo mezcla los stems que el worker va
+    // separando por delante (chunks con colchón, como djay).
     @OptIn(UnstableApi::class)
-    private fun karaokeRenderersFactory(): DefaultRenderersFactory =
+    private fun karaokeRenderersFactory(
+        processor: KaraokeProcessor
+    ): DefaultRenderersFactory =
         object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink = DefaultAudioSink.Builder(context)
-                .setAudioProcessors(arrayOf(KaraokeProcessor()))
+                .setAudioProcessors(arrayOf(processor))
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(
                     enableAudioTrackPlaybackParams
@@ -238,8 +246,11 @@ class PlayerManager(private val context: Context) {
                 .build()
         }
 
-    private fun buildDeck(): ExoPlayer =
-        ExoPlayer.Builder(context, karaokeRenderersFactory())
+    private fun buildDeck(): ExoPlayer {
+        val processor = KaraokeProcessor()
+        val deck = ExoPlayer.Builder(
+            context, karaokeRenderersFactory(processor)
+        )
         .setWakeMode(C.WAKE_MODE_LOCAL)
         // 1.0 oficial: controles externos (audífonos/bocinas/carro).
         // Al desconectar audífonos o bocina, pausa en vez de seguir
@@ -283,6 +294,12 @@ class PlayerManager(private val context: Context) {
                 .setDataSourceFactory(cachedDataSourceFactory)
         )
         .build()
+        deckProcessors[deck] = processor
+        return deck
+    }
+
+    private fun activeKaraokeProcessor(): KaraokeProcessor? =
+        deckProcessors[player]
 
     // ---------- Foco de audio manual (decks DJ) ----------
     // Un solo foco para la app, no por deck: se pide cuando el deck
@@ -921,10 +938,9 @@ class PlayerManager(private val context: Context) {
                     if (queue[index].videoId != oldVideoId) {
                         streamRefreshAttempts = 0
                         streamRefreshInFlight = false
-                        // La mezcla de karaoke era de la rola
-                        // anterior: la nueva suena original y las
-                        // guardas de re-resolve vuelven a aplicar.
-                        karaokeSwapped = false
+                        // Los stems eran de la rola anterior: la
+                        // nueva suena original, sin karaoke.
+                        deactivateKaraoke(notify = true, reconfigure = false)
                     }
                     _state.update {
                         it.copy(
@@ -967,6 +983,28 @@ class PlayerManager(private val context: Context) {
                 updatePosition()
             }
 
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                if (!KaraokeState.active) return
+                when (reason) {
+                    Player.DISCONTINUITY_REASON_SEEK ->
+                        onKaraokeSeek(newPosition.positionMs)
+                    Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> {
+                        // Repeat de la misma rola: stems desde cero.
+                        if (newPosition.mediaItemIndex ==
+                            oldPosition.mediaItemIndex
+                        ) {
+                            onKaraokeSeek(newPosition.positionMs)
+                        }
+                    }
+                    else -> activeKaraokeProcessor()
+                        ?.resyncAt(newPosition.positionMs)
+                }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 // Un error antes del primer READY no es un arranque: el
                 // "sonó en" pendiente no aplica a la siguiente rola.
@@ -992,20 +1030,6 @@ class PlayerManager(private val context: Context) {
                     "stream: error ${error.errorCodeName} ${error.message} " +
                         "(rola=${_state.value.current?.title}, pos=${position}ms)"
                 )
-                // Error tocando la mezcla de karaoke: volver a la
-                // rola original en vez de re-resolver/saltar, y
-                // avisar en la hoja. Sin esto el error caía en el
-                // re-resolve del stream y la mezcla se perdía.
-                if (karaokeSwapped) {
-                    karaokeSwapped = false
-                    val original = _state.value.current?.uri
-                    if (!original.isNullOrBlank()) swapKaraokeUri(original)
-                    onKaraokeProgress?.invoke(
-                        "error:La mezcla no se pudo tocar, volvió la original",
-                        0
-                    )
-                    return
-                }
                 if (maybeRefreshStream("error ${error.errorCodeName}")) return
                 skipOrStopAfterError()
             }
@@ -1292,10 +1316,6 @@ class PlayerManager(private val context: Context) {
     // trabón. La subida la ejecuta PlayerHost (re-resolve con el
     // 251) y aterriza en upgradeCurrentStream.
     private fun maybeUpgradeQuality() {
-        // Con la mezcla de karaoke sonando, el item ya no es el
-        // stream: subir de itag reemplazaría la mezcla separada
-        // por la rola original y dejaría de oírse separado.
-        if (karaokeSwapped) return
         if (currentBitrateTier <= 0 || qualityUpgradedThisTrack) return
         val current = _state.value.current ?: return
         if (current.videoId.isBlank() || !current.uri.startsWith("http")) return
@@ -1406,10 +1426,6 @@ class PlayerManager(private val context: Context) {
     // ..." es un error duro de ExoPlayer, "buffer trabado ..." es
     // solo un trabón (ver onStreamRefreshNeeded).
     private fun maybeRefreshStream(reason: String): Boolean {
-        // Con la mezcla de karaoke sonando no hay stream que
-        // re-resolver: el watchdog/error no debe reemplazar la
-        // mezcla separada por la rola original.
-        if (karaokeSwapped) return false
         val track = _state.value.current ?: return false
         if (track.videoId.isBlank() || !track.uri.startsWith("http")) return false
         val callback = onStreamRefreshNeeded ?: return false
@@ -1583,7 +1599,13 @@ class PlayerManager(private val context: Context) {
         if (player.isPlaying) {
             _state.update { it.copy(isSeeking = true) }
         }
-        player.seekTo(ms.coerceIn(0L, player.duration.coerceAtLeast(0L)))
+        val target = ms.coerceIn(0L, player.duration.coerceAtLeast(0L))
+        if (KaraokeState.active) {
+            karaokeSeekHandledMs = target
+            activeKaraokeProcessor()?.armAt(target)
+            refillKaraokeAt(target)
+        }
+        player.seekTo(target)
         updatePosition()
     }
 
@@ -1669,153 +1691,329 @@ class PlayerManager(private val context: Context) {
         player.setPlaybackSpeed(speed)
     }
 
-    // Karaoke IA (1.0.8+76): separación de pistas de verdad con
-    // Spleeter en el teléfono (ver KaraokeSeparator). Al bajar la
-    // voz se separa la rola actual con progreso visible y el
-    // reproductor cambia a la mezcla de pistas en la misma
-    // posición; el control remezcla las pistas ya separadas. Con
-    // la voz al 100% vuelve la rola original y no se procesa nada:
-    // el audio normal es exactamente el de la 1.0.7. El procesador
-    // DSP centro/lados ya no se activa (no separaba de verdad).
+    // Karaoke por chunks con colchón (1.0.8+79), como djay Neural
+    // Mix: al bajar la voz, el worker separa ventanas de ~12 s POR
+    // DELANTE de la reproducción con Spleeter en el teléfono y el
+    // KaraokeProcessor del deck activo mezcla acompañamiento +
+    // nivel * voz en vivo. En cuanto hay ~8 s de colchón separado
+    // entra lo separado con crossfade; mientras tanto suena la
+    // original. El slider responde al instante (solo cambia el
+    // nivel del procesador). Original apaga todo y el audio vuelve
+    // a ser exactamente el de la 1.0.7. AutoMix y el cambio de rola
+    // apagan el karaoke para no pelearse con los decks/stems.
     var onKaraokeProgress: ((String, Int) -> Unit)? = null
     private val karaokeSeparator by lazy { KaraokeSeparator(context) }
     private var karaokeJob: Job? = null
-    private var karaokeMixJob: Job? = null
-    private var karaokeLevel = 1f
-    private var karaokeStems: KaraokeSeparator.Stems? = null
+    private var karaokeGeneration = 0
     private var karaokeTrackKey: String? = null
-    private var karaokeSwapped = false
+    private var karaokePrepared: KaraokeSeparator.Prepared? = null
+    private var karaokeSeekHandledMs = -1L
 
     fun setKaraokeVocalLevel(level: Float) {
-        karaokeLevel = level.coerceIn(0f, 1f)
+        val clamped = level.coerceIn(0f, 1f)
+        KaraokeState.vocalLevel = clamped
         AppLog.logAction(
             context,
-            "karaoke: voz ${(karaokeLevel * 100).toInt()}%"
+            "karaoke: voz ${(clamped * 100).toInt()}%"
         )
-        val current = _state.value.current ?: return
-        if (karaokeLevel >= 0.999f) {
-            karaokeJob?.cancel()
-            karaokeMixJob?.cancel()
-            // Solo se marca "ya no hay mezcla" si el cambio a la
-            // original sí se hizo; si falló, picar Original otra
-            // vez reintenta en vez de quedarse en la mezcla.
-            if (karaokeSwapped && swapKaraokeUri(current.uri)) {
-                karaokeSwapped = false
-            }
-            onKaraokeProgress?.invoke("original", 100)
+        if (clamped >= 0.999f) {
+            deactivateKaraoke(notify = true, reconfigure = true)
             return
         }
         if (isCasting) {
             onKaraokeProgress?.invoke("error:En Cast no se puede separar", 0)
             return
         }
+        val current = _state.value.current ?: return
         val key = karaokeSeparator.trackKey(
             current.uri, current.videoId, current.title
         )
-        val stems = karaokeStems
-        if (stems != null && karaokeTrackKey == key) {
-            scheduleKaraokeMix(stems)
+        if (KaraokeState.active && karaokeTrackKey == key) {
+            // Slider en vivo: el procesador ya mezcla con el nivel
+            // nuevo; si el colchón ya está, avisar listo de una
+            // (picar Instrumental otra vez abre la letra).
+            if (KaraokeState.audible) {
+                onKaraokeProgress?.invoke("listo", 100)
+            }
             return
         }
-        if (karaokeJob?.isActive == true && karaokeTrackKey == key) return
+        if (autoMixActive) {
+            onKaraokeProgress?.invoke("automix", 0)
+            return
+        }
+        activateKaraoke(current, key)
+    }
+
+    private fun activateKaraoke(current: PlayerTrack, key: String) {
+        val processor = activeKaraokeProcessor() ?: return
         karaokeTrackKey = key
-        karaokeStems = null
-        karaokeSwapped = false
-        val uri = current.uri
+        KaraokeState.owner = processor
+        KaraokeState.active = true
+        KaraokeState.audible = false
+        val positionMs = player.currentPosition.coerceAtLeast(0L)
+        karaokeSeekHandledMs = positionMs
+        processor.armAt(positionMs)
+        // Reconfigurar la rola actual para que el procesador entre
+        // al pipeline; suena original hasta que haya colchón.
+        reconfigureCurrentItem(positionMs)
+        AppLog.logAction(
+            context,
+            "karaoke: activado en ${positionMs}ms (${current.title})"
+        )
+        startKaraokeWorker(current, key, positionMs)
+    }
+
+    /**
+     * Apaga el karaoke: worker cancelado, stems cerrados y, si se
+     * pide, la rola se reconfigura para sacar el procesador del
+     * pipeline (audio normal de la 1.0.7). En cambio de rola no se
+     * reconfigura: el procesador queda en bypass hasta el próximo
+     * configure del sink.
+     */
+    private fun deactivateKaraoke(notify: Boolean, reconfigure: Boolean) {
+        if (!KaraokeState.active && karaokeJob == null) {
+            if (notify) onKaraokeProgress?.invoke("original", 100)
+            return
+        }
+        karaokeGeneration++
         karaokeJob?.cancel()
+        karaokeJob = null
+        KaraokeState.active = false
+        KaraokeState.audible = false
+        KaraokeState.owner = null
+        KaraokeState.vocalLevel = 1f
+        karaokeTrackKey = null
+        val prepared = karaokePrepared
+        karaokePrepared = null
+        scope.launch(Dispatchers.IO) {
+            KaraokeState.stems.close()
+            karaokeSeparator.closeStreaming(prepared)
+        }
+        if (reconfigure && !autoMixActive) {
+            reconfigureCurrentItem(player.currentPosition.coerceAtLeast(0L))
+        }
+        if (notify) onKaraokeProgress?.invoke("original", 100)
+    }
+
+    /** Replace del item actual en la misma posición (mismo URI). */
+    private fun reconfigureCurrentItem(positionMs: Long) {
+        runCatching {
+            val item = player.currentMediaItem ?: return
+            val index = player.currentMediaItemIndex
+            val wasPlaying = player.playWhenReady
+            activeKaraokeProcessor()?.armAt(positionMs)
+            player.replaceMediaItem(index, item)
+            player.seekTo(index, positionMs)
+            player.playWhenReady = wasPlaying
+            player.prepare()
+        }.onFailure {
+            AppLog.logAction(
+                context,
+                "karaoke: reconfigurar falló: ${it.message}"
+            )
+        }
+    }
+
+    /**
+     * Seek con karaoke encendido: si el destino no está en lo ya
+     * separado, el worker rellena el colchón desde ahí (suena
+     * original mientras tanto). Los seeks del manager ya vienen
+     * armados; este camino cubre los externos (sesión multimedia).
+     */
+    private fun onKaraokeSeek(positionMs: Long) {
+        if (karaokeSeekHandledMs == positionMs) {
+            karaokeSeekHandledMs = -1L
+            return
+        }
+        activeKaraokeProcessor()?.resyncAt(positionMs)
+        refillKaraokeAt(positionMs)
+    }
+
+    private fun refillKaraokeAt(positionMs: Long) {
+        if (!KaraokeState.active) return
+        val current = _state.value.current ?: return
+        val key = karaokeTrackKey ?: return
+        val stems = KaraokeState.stems
+        val targetSample = (positionMs * 44.1).toLong()
+        val covered = stems.complete ||
+            (targetSample >= stems.readyFrom &&
+                targetSample + 2L * 44100L <= stems.readyUntil)
+        if (covered) return
+        AppLog.logAction(
+            context,
+            "karaoke: seek a ${positionMs}ms, rellenando colchón"
+        )
+        startKaraokeWorker(current, key, positionMs)
+    }
+
+    /**
+     * Worker de separación por delante: prepara la rola, separa
+     * ventanas desde la posición (con 1 s de margen hacia atrás),
+     * avisa "listo" en cuanto hay ~8 s de colchón y sigue por
+     * delante hasta llevar ~45 s de ventaja; al final rellena el
+     * principio y marca las pistas completas en caché.
+     */
+    private fun startKaraokeWorker(
+        current: PlayerTrack,
+        key: String,
+        fromPositionMs: Long
+    ) {
+        val generation = ++karaokeGeneration
+        karaokeJob?.cancel()
+        val uri = current.uri
         karaokeJob = scope.launch(Dispatchers.IO) {
+            var prepared: KaraokeSeparator.Prepared? = null
             try {
-                val separated = karaokeSeparator.separate(uri, key) { phase, pct ->
-                    onKaraokeProgress?.invoke(phase, pct)
+                val existing = karaokePrepared
+                prepared = if (existing != null &&
+                    existing.stems.key == key &&
+                    (existing.complete ||
+                        existing.pcmFile?.exists() == true)
+                ) {
+                    existing
+                } else {
+                    karaokeSeparator.prepare(uri, key) { phase, pct ->
+                        if (generation == karaokeGeneration) {
+                            onKaraokeProgress?.invoke(phase, pct)
+                        }
+                    }
                 }
-                // Si la rola cambió mientras separaba, no tocar nada.
-                val now = _state.value.current
-                val nowKey = now?.let {
-                    karaokeSeparator.trackKey(it.uri, it.videoId, it.title)
+                if (generation != karaokeGeneration) {
+                    karaokeSeparator.closeStreaming(prepared)
+                    return@launch
                 }
-                if (nowKey != key || karaokeLevel >= 0.999f) return@launch
-                karaokeStems = separated
-                applyKaraokeMix(separated)
+                karaokePrepared = prepared
+                val total = prepared.totalSamples.toLong()
+                if (prepared.complete) {
+                    KaraokeState.stems.open(
+                        prepared.stems.vocals,
+                        prepared.stems.accompaniment,
+                        0L, total, total, true
+                    )
+                    onKaraokeProgress?.invoke("listo", 100)
+                    return@launch
+                }
+                val cushionStart = ((fromPositionMs - 1000L)
+                    .coerceAtLeast(0L) * 44.1).toLong()
+                    .coerceAtMost(total)
+                KaraokeState.stems.open(
+                    prepared.stems.vocals,
+                    prepared.stems.accompaniment,
+                    cushionStart, cushionStart, total, false
+                )
+                var readyFrom = cushionStart
+                var readyUntil = cushionStart
+                var nextWindow = cushionStart
+                var wrapped = cushionStart == 0L
+                var announcedReady = false
+                var lagSeen = KaraokeState.lagEvents
+                while (generation == karaokeGeneration &&
+                    KaraokeState.active
+                ) {
+                    val playheadMs = kotlinx.coroutines.withContext(
+                        Dispatchers.Main.immediate
+                    ) { player.currentPosition.coerceAtLeast(0L) }
+                    val playhead = (playheadMs * 44.1).toLong()
+
+                    // Aviso honesto si la separación se atrasó y
+                    // volvió la original; al recuperar colchón, listo.
+                    if (KaraokeState.lagEvents != lagSeen) {
+                        lagSeen = KaraokeState.lagEvents
+                        announcedReady = false
+                        onKaraokeProgress?.invoke("retraso", 0)
+                    }
+                    if (!announcedReady && KaraokeState.audible) {
+                        announcedReady = true
+                        onKaraokeProgress?.invoke("listo", 100)
+                    }
+
+                    val done = wrapped && readyFrom == 0L &&
+                        readyUntil >= total
+                    if (done) {
+                        karaokeSeparator.markComplete(prepared)
+                        KaraokeState.stems.setReady(0L, total, true)
+                        if (!announcedReady) {
+                            onKaraokeProgress?.invoke("listo", 100)
+                        }
+                        AppLog.logAction(
+                            context,
+                            "karaoke: pistas completas en caché"
+                        )
+                        break
+                    }
+
+                    // No separarse más de ~45 s por delante: batería
+                    // y calor en el A07 mandan; se reanuda solo.
+                    val aheadLimit = playhead + 45L * 44100L
+                    val waitingAhead =
+                        readyUntil >= aheadLimit && readyUntil < total
+                    if (waitingAhead) {
+                        delay(1000L)
+                        continue
+                    }
+
+                    if (nextWindow >= total) {
+                        // Llegó al final: rellenar el principio.
+                        // readyFrom sigue en cushionStart hasta que
+                        // el prefijo se junte con el resto.
+                        wrapped = true
+                        nextWindow = 0L
+                        continue
+                    }
+                    val windowStart = nextWindow
+                    val ready = karaokeSeparator.separateWindow(
+                        prepared, windowStart
+                    )
+                    if (generation != karaokeGeneration) break
+                    if (!wrapped) {
+                        readyUntil = maxOf(readyUntil, ready)
+                        KaraokeState.stems.setReady(
+                            readyFrom, readyUntil, false
+                        )
+                    } else if (ready >= cushionStart) {
+                        // Principio y resto ya se juntaron: ahora sí
+                        // toda la rola está separada.
+                        readyFrom = 0L
+                        readyUntil = total
+                        KaraokeState.stems.setReady(0L, total, false)
+                    }
+                    // Mientras rellena el principio, el rango listo
+                    // sigue siendo el de antes (desde cushionStart):
+                    // buscar al prefijo suena original, no silencio.
+                    nextWindow = ready
+                    if (!announcedReady) {
+                        val aheadMs = ((readyUntil - playhead) / 44.1)
+                            .toLong().coerceAtLeast(0L)
+                        val pct = (aheadMs * 100L / 8000L)
+                            .toInt().coerceIn(0, 99)
+                        onKaraokeProgress?.invoke("separando", pct)
+                    }
+                }
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
+                if (generation != karaokeGeneration) return@launch
                 AppLog.logAction(
                     context,
                     "karaoke: separación falló: ${t.message}"
                 )
+                // Vuelve la original de verdad: procesador fuera.
+                kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                    deactivateKaraoke(notify = false, reconfigure = true)
+                }
                 onKaraokeProgress?.invoke(
                     "error:${t.message ?: "No se pudo separar"}", 0
                 )
-            }
-        }
-    }
-
-    private fun scheduleKaraokeMix(stems: KaraokeSeparator.Stems) {
-        karaokeMixJob?.cancel()
-        karaokeMixJob = scope.launch(Dispatchers.IO) {
-            delay(500)
-            if (karaokeLevel < 0.999f) applyKaraokeMix(stems)
-        }
-    }
-
-    private suspend fun applyKaraokeMix(stems: KaraokeSeparator.Stems) {
-        // TODO el camino va en try: esta función también corre
-        // desde scheduleKaraokeMix (picar Instrumental otra vez o
-        // mover el control con las pistas listas) y una excepción
-        // sin capturar en el scope tumbaba la app entera.
-        try {
-            val level = karaokeLevel
-            val mix = karaokeSeparator.mix(stems, level)
-            kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
-                if (karaokeLevel >= 0.999f || autoMixActive) {
-                    return@withContext
-                }
-                if (swapKaraokeUri("file://${mix.absolutePath}")) {
-                    karaokeSwapped = true
-                    onKaraokeProgress?.invoke("listo", 100)
-                } else {
-                    onKaraokeProgress?.invoke(
-                        "error:No se pudo poner la mezcla separada", 0
-                    )
+            } finally {
+                if (generation == karaokeGeneration) {
+                    // Sesiones cerradas al terminar; los stems quedan
+                    // abiertos en el buffer para seguir sonando.
+                    karaokeSeparator.closeStreaming(prepared)
+                    if (karaokePrepared === prepared) {
+                        karaokePrepared = null
+                    }
                 }
             }
-        } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            AppLog.logAction(
-                context,
-                "karaoke: mezcla falló: ${t.message}"
-            )
-            onKaraokeProgress?.invoke(
-                "error:${t.message ?: "No se pudo mezclar"}", 0
-            )
         }
-    }
-
-    private fun swapKaraokeUri(uri: String): Boolean {
-        val result = runCatching {
-            val item = player.currentMediaItem
-                ?: error("sin rola en el reproductor")
-            val index = player.currentMediaItemIndex
-            val position = player.currentPosition.coerceAtLeast(0L)
-            val wasPlaying = player.playWhenReady
-            AppLog.logAction(
-                context,
-                "karaoke: cambiando a ${uri.substringBeforeLast('/')}/" +
-                    "${uri.substringAfterLast('/')} en ${position}ms"
-            )
-            player.replaceMediaItem(
-                index, item.buildUpon().setUri(uri).build()
-            )
-            player.seekTo(index, position)
-            player.playWhenReady = wasPlaying
-            player.prepare()
-        }
-        result.exceptionOrNull()?.let {
-            AppLog.logAction(
-                context,
-                "karaoke: cambio de mezcla falló: ${it.message}"
-            )
-        }
-        return result.isSuccess
     }
 
     fun setVolume(volume: Float) {
@@ -2237,6 +2435,12 @@ class PlayerManager(private val context: Context) {
         val current = state.current ?: return
         autoMixForKey = analysisKey(current) + ">" + analysisKey(next)
         autoMixActive = true
+        // Karaoke y AutoMix no se pelean por los decks: la mezcla
+        // suena original y el karaoke se apaga.
+        if (KaraokeState.active) {
+            deactivateKaraoke(notify = false, reconfigure = false)
+            onKaraokeProgress?.invoke("automix", 0)
+        }
         val userVolume = state.volume
         val userSpeed = state.playbackSpeed
         // Beatmatch: la entrante suena al BPM de la saliente, con
