@@ -534,6 +534,29 @@ class _DiscordLoginPage extends ConsumerStatefulWidget {
 
 class _DiscordLoginPageState extends ConsumerState<_DiscordLoginPage> {
   bool _checking = false;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    // El login se detecta solo: en cuanto Discord deja sesión en
+    // el navegador interno, el host la guarda cifrada y esta
+    // pantalla se cierra sin tocar Listo.
+    _poll = Timer.periodic(const Duration(milliseconds: 1500), (_) async {
+      if (_checking || !mounted) return;
+      final ok = await ref.read(hostChannelProvider).discordCaptureSession();
+      if (ok && mounted) {
+        _poll?.cancel();
+        Navigator.of(context).pop(true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
 
   Future<void> _done() async {
     if (_checking) return;
@@ -547,7 +570,7 @@ class _DiscordLoginPageState extends ConsumerState<_DiscordLoginPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Todavía no hay sesión de Discord. Inicia sesión y toca Listo.',
+            'Todavía no hay sesión de Discord. Inicia sesión y se conecta solo.',
           ),
         ),
       );
@@ -596,7 +619,7 @@ class _DiscordLoginPageState extends ConsumerState<_DiscordLoginPage> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Pon tu correo o usuario y contraseña de Discord. '
-                  'Cuando ya estés dentro de tu cuenta, toca Listo.',
+                  'En cuanto entres, se conecta solo.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
