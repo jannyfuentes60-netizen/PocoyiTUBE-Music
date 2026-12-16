@@ -1906,17 +1906,47 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// la página de letra para cantar encima.
   Future<void> _showKaraokeSheet(BuildContext context) async {
     final host = ref.read(hostChannelProvider);
+    String phase = '';
+    var percent = 0;
+    var goLyricsWhenReady = false;
+    StreamSubscription<({String phase, int percent})>? sub;
     await showMornyeSheet<void>(
       context,
       glassEnabled: ref.read(glassActuallyEnabledProvider),
       child: StatefulBuilder(
         builder: (sheetContext, setSheetState) {
+          sub ??= host.karaokeProgressStream.listen((event) {
+            phase = event.phase;
+            percent = event.percent;
+            if (sheetContext.mounted) setSheetState(() {});
+            if (phase == 'listo' && goLyricsWhenReady) {
+              goLyricsWhenReady = false;
+              if (sheetContext.mounted) {
+                Navigator.of(sheetContext).pop();
+              }
+              _goToPage(PlayerPanel.lyrics);
+            }
+          });
           void setLevel(double level) {
             setSheetState(() {});
             setState(() => _karaokeVocal = level.clamp(0.0, 1.0));
             host.setKaraokeVocalLevel(_karaokeVocal);
           }
 
+          final separating =
+              phase.isNotEmpty &&
+              phase != 'listo' &&
+              phase != 'original' &&
+              !phase.startsWith('error:');
+          final phaseText = switch (phase) {
+            'modelo' => 'Descargando el modelo de karaoke (una vez)…',
+            'descargando' => 'Bajando la rola para separarla…',
+            'decodificando' => 'Preparando el audio…',
+            'separando' => 'Separando voz y música con IA…',
+            'listo' => 'Pistas separadas. A cantar.',
+            _ when phase.startsWith('error:') => phase.substring(6),
+            _ => '',
+          };
           return Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
             child: Column(
@@ -1947,15 +1977,42 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 Text(
                   sheetContext.s.karaokeHint,
                   style: Theme.of(sheetContext).textTheme.bodySmall
-                      ?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.6),
+                      ?.copyWith(color: Colors.white.withValues(alpha: 0.6)),
+                ),
+                if (phaseText.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: <Widget>[
+                      if (separating) ...<Widget>[
+                        const CupertinoActivityIndicator(color: Colors.white),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: Text(
+                          separating ? '$phaseText $percent%' : phaseText,
+                          style: Theme.of(sheetContext).textTheme.bodySmall
+                              ?.copyWith(color: Colors.white),
+                        ),
                       ),
-                ),
+                    ],
+                  ),
+                  if (separating) ...<Widget>[
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: percent / 100,
+                        minHeight: 5,
+                        backgroundColor: Colors.white.withValues(alpha: 0.18),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 14),
-                MornyeVolumeSlider(
-                  value: _karaokeVocal,
-                  onChanged: setLevel,
-                ),
+                MornyeVolumeSlider(value: _karaokeVocal, onChanged: setLevel),
                 const SizedBox(height: 10),
                 Row(
                   children: <Widget>[
@@ -1965,9 +2022,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         label: sheetContext.s.karaokeInstrumental,
                         selected: _karaokeVocal <= 0.001,
                         onTap: () {
+                          goLyricsWhenReady = true;
                           setLevel(0);
-                          Navigator.of(sheetContext).pop();
-                          _goToPage(PlayerPanel.lyrics);
                         },
                       ),
                     ),
@@ -1988,6 +2044,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         },
       ),
     );
+    await sub?.cancel();
   }
 
   Future<void> _showTempoMenu(BuildContext context, PlayerState player) async {

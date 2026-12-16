@@ -1643,34 +1643,109 @@ class PlayerManager(private val context: Context) {
         player.setPlaybackSpeed(speed)
     }
 
-    /**
-     * Karaoke: nivel de voz 1 = original, 0 = instrumental.
-     *
-     * Con la voz al 100% el KaraokeProcessor se declara inactivo
-     * y no entra al pipeline (audio normal idéntico a la 1.0.7;
-     * en la +74, siempre activo en bypass, dejó silencio total
-     * en el A07). Por eso, al cruzar el umbral en cualquier
-     * sentido hay que reconfigurar la rola actual para que el
-     * procesador entre o salga del pipeline: se reemplaza el
-     * item por sí mismo en la misma posición. Solo pasa al
-     * activar/desactivar, no en cada movimiento del control.
-     */
+    // Karaoke IA (1.0.8+76): separación de pistas de verdad con
+    // Spleeter en el teléfono (ver KaraokeSeparator). Al bajar la
+    // voz se separa la rola actual con progreso visible y el
+    // reproductor cambia a la mezcla de pistas en la misma
+    // posición; el control remezcla las pistas ya separadas. Con
+    // la voz al 100% vuelve la rola original y no se procesa nada:
+    // el audio normal es exactamente el de la 1.0.7. El procesador
+    // DSP centro/lados ya no se activa (no separaba de verdad).
+    var onKaraokeProgress: ((String, Int) -> Unit)? = null
+    private val karaokeSeparator by lazy { KaraokeSeparator(context) }
+    private var karaokeJob: Job? = null
+    private var karaokeMixJob: Job? = null
+    private var karaokeLevel = 1f
+    private var karaokeStems: KaraokeSeparator.Stems? = null
+    private var karaokeTrackKey: String? = null
+    private var karaokeSwapped = false
+
     fun setKaraokeVocalLevel(level: Float) {
-        val previous = KaraokeState.vocalLevel
-        KaraokeState.vocalLevel = level.coerceIn(0f, 1f)
+        karaokeLevel = level.coerceIn(0f, 1f)
         AppLog.logAction(
             context,
-            "karaoke: voz ${(KaraokeState.vocalLevel * 100).toInt()}%"
+            "karaoke: voz ${(karaokeLevel * 100).toInt()}%"
         )
-        val wasActive = previous < 0.999f
-        val isActive = KaraokeState.vocalLevel < 0.999f
-        if (wasActive == isActive || autoMixActive || isCasting) return
+        val current = _state.value.current ?: return
+        if (karaokeLevel >= 0.999f) {
+            karaokeJob?.cancel()
+            karaokeMixJob?.cancel()
+            if (karaokeSwapped) swapKaraokeUri(current.uri)
+            karaokeSwapped = false
+            onKaraokeProgress?.invoke("original", 100)
+            return
+        }
+        if (isCasting) {
+            onKaraokeProgress?.invoke("error:En Cast no se puede separar", 0)
+            return
+        }
+        val key = karaokeSeparator.trackKey(
+            current.uri, current.videoId, current.title
+        )
+        val stems = karaokeStems
+        if (stems != null && karaokeTrackKey == key) {
+            scheduleKaraokeMix(stems)
+            return
+        }
+        if (karaokeJob?.isActive == true && karaokeTrackKey == key) return
+        karaokeTrackKey = key
+        karaokeStems = null
+        karaokeSwapped = false
+        val uri = current.uri
+        karaokeJob?.cancel()
+        karaokeJob = scope.launch(Dispatchers.IO) {
+            try {
+                val separated = karaokeSeparator.separate(uri, key) { phase, pct ->
+                    onKaraokeProgress?.invoke(phase, pct)
+                }
+                // Si la rola cambió mientras separaba, no tocar nada.
+                val now = _state.value.current
+                val nowKey = now?.let {
+                    karaokeSeparator.trackKey(it.uri, it.videoId, it.title)
+                }
+                if (nowKey != key || karaokeLevel >= 0.999f) return@launch
+                karaokeStems = separated
+                applyKaraokeMix(separated)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                AppLog.logAction(
+                    context,
+                    "karaoke: separación falló: ${t.message}"
+                )
+                onKaraokeProgress?.invoke(
+                    "error:${t.message ?: "No se pudo separar"}", 0
+                )
+            }
+        }
+    }
+
+    private fun scheduleKaraokeMix(stems: KaraokeSeparator.Stems) {
+        karaokeMixJob?.cancel()
+        karaokeMixJob = scope.launch(Dispatchers.IO) {
+            delay(500)
+            if (karaokeLevel < 0.999f) applyKaraokeMix(stems)
+        }
+    }
+
+    private suspend fun applyKaraokeMix(stems: KaraokeSeparator.Stems) {
+        val mix = karaokeSeparator.mix(stems, karaokeLevel)
+        kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+            if (karaokeLevel >= 0.999f || autoMixActive) return@withContext
+            swapKaraokeUri("file://${mix.absolutePath}")
+            karaokeSwapped = true
+            onKaraokeProgress?.invoke("listo", 100)
+        }
+    }
+
+    private fun swapKaraokeUri(uri: String) {
         runCatching {
             val item = player.currentMediaItem ?: return
             val index = player.currentMediaItemIndex
             val position = player.currentPosition.coerceAtLeast(0L)
             val wasPlaying = player.playWhenReady
-            player.replaceMediaItem(index, item)
+            player.replaceMediaItem(
+                index, item.buildUpon().setUri(uri).build()
+            )
             player.seekTo(index, position)
             player.playWhenReady = wasPlaying
             player.prepare()

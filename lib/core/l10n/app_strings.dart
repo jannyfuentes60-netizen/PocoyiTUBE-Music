@@ -716,8 +716,8 @@ class AppStrings {
   String get karaokeInstrumental => _t('Instrumental', 'Instrumental');
   String get karaokeOriginal => _t('Original', 'Original');
   String get karaokeHint => _t(
-    'Baja la voz en tiempo real y canta con la letra sincronizada.',
-    'Lower the vocals in real time and sing with synced lyrics.',
+    'Separa la voz de la música con IA en tu teléfono y canta con la letra.',
+    'AI separates vocals from music on your phone; sing with the lyrics.',
   );
   String get showVolume => _t('Mostrar volumen', 'Show volume');
   String get hideVolume => _t('Ocultar volumen', 'Hide volume');

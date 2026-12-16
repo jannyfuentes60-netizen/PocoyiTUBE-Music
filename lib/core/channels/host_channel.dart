@@ -111,6 +111,15 @@ class HostChannel {
         final url = call.arguments as String?;
         if (url != null && url.isNotEmpty) _shareUrlController.add(url);
       }
+      if (call.method == 'onKaraokeProgress') {
+        final args = call.arguments as Map<Object?, Object?>?;
+        if (args != null) {
+          _karaokeProgressController.add((
+            phase: args['phase'] as String? ?? '',
+            percent: (args['percent'] as num?)?.toInt() ?? 0,
+          ));
+        }
+      }
       return null;
     });
   }
@@ -121,6 +130,14 @@ class HostChannel {
   final StreamController<String> _shareUrlController =
       StreamController<String>.broadcast();
   Stream<String> get shareUrlStream => _shareUrlController.stream;
+
+  /// Karaoke IA: progreso de separación (fase + porcentaje) que
+  /// empuja el host mientras baja el modelo y separa la rola.
+  final StreamController<({String phase, int percent})>
+  _karaokeProgressController =
+      StreamController<({String phase, int percent})>.broadcast();
+  Stream<({String phase, int percent})> get karaokeProgressStream =>
+      _karaokeProgressController.stream;
 
   static const String hostChannelName = 'djfaraon.pocoyitube.music/host';
   static const String playerStateChannelName =

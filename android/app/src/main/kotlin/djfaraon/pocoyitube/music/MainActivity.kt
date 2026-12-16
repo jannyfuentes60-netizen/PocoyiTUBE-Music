@@ -529,6 +529,17 @@ class MainActivity : FlutterFragmentActivity() {
             DiscordLoginView.VIEW_TYPE,
             DiscordLoginViewFactory()
         )
+        // Karaoke IA: progreso de separación hacia la hoja en Dart.
+        container().playerManager.onKaraokeProgress = { phase, pct ->
+            runOnUiThread {
+                runCatching {
+                    hostChannel?.invokeMethod(
+                        "onKaraokeProgress",
+                        mapOf("phase" to phase, "percent" to pct)
+                    )
+                }
+            }
+        }
         registerPlayerStateEventChannel(flutterEngine)
         registerDownloadsEventChannel(flutterEngine)
         registerAudioRouteEventChannel(flutterEngine)

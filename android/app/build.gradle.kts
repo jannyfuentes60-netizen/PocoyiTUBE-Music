@@ -175,4 +175,10 @@ dependencies {
     implementation("androidx.media3:media3-datasource:1.5.1")
     implementation("androidx.media3:media3-database:1.5.1")
     ksp("androidx.room:room-compiler:2.7.0")
+    // Karaoke IA (1.0.8+76): Spleeter 2-stems int8 en el teléfono
+    // con ONNX Runtime; el modelo se descarga una vez al activar
+    // el karaoke (tar.bz2 de sherpa-onnx, se extrae con
+    // commons-compress). Nada de esto corre en el arranque.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.3")
+    implementation("org.apache.commons:commons-compress:1.28.0")
 }
