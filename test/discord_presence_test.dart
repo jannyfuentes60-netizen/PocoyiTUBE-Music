@@ -26,8 +26,8 @@ void main() {
     expect(assets['small_image'], 'pocoyitube');
     expect(assets['small_text'], 'PocoyiTUBE Music');
     final timestamps = activity['timestamps'] as Map<String, dynamic>;
-    expect(timestamps['start'], 970);
-    expect(timestamps['end'], 1150);
+    expect(timestamps['start'], 970000);
+    expect(timestamps['end'], 1150000);
   });
 
   test('pausado: sin temporizador', () {

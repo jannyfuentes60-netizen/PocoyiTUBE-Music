@@ -16,7 +16,10 @@ registrada, porque su nombre y logo son los que salen en el perfil:
    https://discord.com/developers/applications.
 2. En **Rich Presence → Art Assets**: logo de la app (1024×1024,
    está en `android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`)
-   con el nombre de asset **`pocoyitube`**.
+   con el nombre de asset **`pocoyitube`**. Mientras ese asset no
+   exista (verificado 2026-12-15: la app registrada no tiene
+   ninguno), el logo chiquito se resuelve como asset externo desde
+   el repo público; si se sube el asset, la app lo usa solo.
 3. El **Application ID** ya va fijo en el código
    (`kDiscordApplicationId`, `lib/core/discord/discord_presence.dart`):
    nadie lo pega en la app.

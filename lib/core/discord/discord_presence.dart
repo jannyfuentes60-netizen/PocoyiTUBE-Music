@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,7 +26,24 @@ import '../providers/providers.dart';
 const String kDiscordApplicationId = '1582563521475121296';
 
 /// Asset key del logo en Rich Presence → Art Assets del portal.
+/// OJO: verificado el 2026-12-15 contra la API pública, la app
+/// registrada todavía NO tiene ningún asset subido
+/// (`/oauth2/applications/<id>/assets` → `[]`) ni icono. Mandar
+/// `small_image: pocoyitube` así es mandar una clave que no existe:
+/// el logo chiquito se resuelve como asset externo desde el repo
+/// público y, si eso también falla, se omite en vez de mandar una
+/// clave inválida.
 const String kDiscordLogoAssetKey = 'pocoyitube';
+
+/// Logo de la app en el repo público, para resolverlo como asset
+/// externo de Discord mientras no exista el asset del portal.
+const String kDiscordLogoUrl =
+    'https://raw.githubusercontent.com/jannyfuentes60-netizen/'
+    'PocoyiTUBE-Music/flutter-2.0/android/app/src/main/res/'
+    'mipmap-xxxhdpi/ic_launcher.png';
+
+String _cap128(String value) =>
+    value.length <= 128 ? value : value.substring(0, 128);
 
 /// Actividad FIJA: nombre de la app, rola, artista, portada grande,
 /// logo chiquito y tiempo de reproducción (start/end). Pausado: sin
@@ -35,6 +53,7 @@ Map<String, dynamic> buildDiscordActivity({
   required PlayerState player,
   required int nowMs,
   String? largeImage,
+  String? smallImage = kDiscordLogoAssetKey,
 }) {
   final title = (player.title ?? '').trim();
   final artist = (player.channel ?? '').trim();
@@ -43,25 +62,33 @@ Map<String, dynamic> buildDiscordActivity({
     'name': 'PocoyiTUBE Music',
     'type': 2, // Listening
     'application_id': applicationId,
-    'details': title.isEmpty ? 'PocoyiTUBE Music' : title,
-    'state': playing
-        ? (artist.isEmpty ? 'Escuchando' : artist)
-        : (artist.isEmpty ? 'Pausado' : 'Pausado · $artist'),
+    'details': _cap128(title.isEmpty ? 'PocoyiTUBE Music' : title),
+    'state': _cap128(
+      playing
+          ? (artist.isEmpty ? 'Escuchando' : artist)
+          : (artist.isEmpty ? 'Pausado' : 'Pausado · $artist'),
+    ),
     'assets': <String, dynamic>{
       if (largeImage != null && largeImage.isNotEmpty)
         'large_image': largeImage,
-      'large_text': (player.albumTitle?.trim().isNotEmpty ?? false)
-          ? player.albumTitle!.trim()
-          : title,
-      'small_image': kDiscordLogoAssetKey,
+      'large_text': _cap128(
+        (player.albumTitle?.trim().isNotEmpty ?? false)
+            ? player.albumTitle!.trim()
+            : title,
+      ),
+      if (smallImage != null && smallImage.isNotEmpty)
+        'small_image': smallImage,
       'small_text': 'PocoyiTUBE Music',
     },
   };
   if (playing && player.durationMs > 0) {
+    // Discord espera los timestamps de la actividad en
+    // MILISEGUNDOS unix. En segundos (como iban) el inicio quedaba
+    // en 1970 y el fin ya vencido: la rola «ya había terminado».
     final startMs = nowMs - player.positionMs;
     activity['timestamps'] = <String, dynamic>{
-      'start': startMs ~/ 1000,
-      'end': (startMs + player.durationMs) ~/ 1000,
+      'start': startMs,
+      'end': startMs + player.durationMs,
     };
   }
   return activity;
@@ -126,6 +153,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
   WebSocket? _socket;
   Timer? _heartbeat;
   Timer? _debounce;
+  Timer? _reconnectTimer;
   int? _seq;
   String? _sessionId;
   String? _resumeUrl;
@@ -136,6 +164,20 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
   String? _lastSentKey;
   final Map<String, String> _externalAssets = <String, String>{};
   bool _started = false;
+
+  /// Solo tras READY/RESUMED se puede mandar op 3. Antes, Discord
+  /// cierra el socket con 4003 (Not authenticated): eso era lo que
+  /// pasaba, porque _publish mandaba el op 3 apenas abría el
+  /// socket, antes de Hello/Identify, y cada intento moría igual
+  /// sin que el estado lo dijera (decía «Jalando» sin publicar).
+  bool _gatewayReady = false;
+  bool _connecting = false;
+  bool _disposed = false;
+  Map<String, dynamic>? _pendingActivity;
+  bool _hasPending = false;
+  int _reconnectAttempt = 0;
+  DateTime? _lastPresenceSentAt;
+  bool? _logoAssetExists;
 
   @override
   DiscordPresenceState build() {
@@ -155,8 +197,10 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
       }
     });
     ref.onDispose(() {
+      _disposed = true;
       _debounce?.cancel();
       _heartbeat?.cancel();
+      _reconnectTimer?.cancel();
       unawaited(_socket?.close());
     });
     unawaited(_restore());
@@ -200,7 +244,6 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
       _schedulePublish();
     }
   }
-
 
   Future<void> setEnabled(bool value) async {
     final prefs = await SharedPreferences.getInstance();
@@ -309,6 +352,17 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
             ? 'https://cdn.discordapp.com/avatars/$id/$avatar.png?size=128'
             : null,
       );
+    } else if (response.statusCode == 401) {
+      // Sesión capturada pero Discord ya no la acepta: decirlo en
+      // vez de fingir «Conectado» sin publicar nada.
+      state = state.copyWith(
+        connected: false,
+        status: 'Sesión de Discord no válida. Vuelve a conectar.',
+      );
+    } else {
+      state = state.copyWith(
+        status: 'Discord no respondió el perfil (${response.statusCode})',
+      );
     }
   }
 
@@ -325,7 +379,11 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
   }
 
   Future<void> disconnect() async {
+    _reconnectTimer?.cancel();
     await _publish(clear: true);
+    _gatewayReady = false;
+    _hasPending = false;
+    _pendingActivity = null;
     await _socket?.close();
     _socket = null;
     _accessToken = null;
@@ -357,35 +415,84 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
     Map<String, dynamic>? activity;
     if (!clear && player.hasTrack) {
       final cover = await _externalAsset(player.thumbnailUrl);
+      final logo = await _smallLogo();
       activity = buildDiscordActivity(
         applicationId: state.applicationId.trim(),
         player: player,
         nowMs: DateTime.now().millisecondsSinceEpoch,
         largeImage: cover,
+        smallImage: logo,
       );
     }
+    _pendingActivity = activity;
+    _hasPending = true;
+    if (!_gatewayReady) {
+      // Todavía no hay sesión del gateway: se conecta y el op 3
+      // sale en cuanto llegue READY/RESUMED. Mandarlo antes era
+      // el bug: Discord cerraba con 4003 y nunca se publicaba.
+      state = state.copyWith(status: 'Conectando con Discord…');
+      await _ensureGateway();
+      return;
+    }
+    _sendPending();
+  }
+
+  /// Manda la actividad pendiente (op 3), solo con el gateway ya
+  /// identificado. Discord limita a 5 presencias por 20 s: si el
+  /// último envío fue hace menos de 4 s, se coalesce el cambio.
+  void _sendPending() {
+    if (!_gatewayReady || !_hasPending || _socket == null) return;
+    final last = _lastPresenceSentAt;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(seconds: 4)) {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(seconds: 4), _sendPending);
+      return;
+    }
+    final activity = _pendingActivity;
     final key = jsonEncode(activity);
-    // Sin cambios reales (el ticker emite cada 250 ms) no se manda:
-    // el tiempo ya corre solo con los timestamps.
-    if (key == _lastSentKey && _socket != null) return;
-    _lastSentKey = key;
-    try {
-      await _ensureGateway(activity);
-      _send({
-        'op': 3,
-        'd': {
-          'since': null,
-          'activities': activity == null ? [] : [activity],
-          'status': 'online',
-          'afk': false,
-        },
-      });
+    if (key == _lastSentKey) {
       state = state.copyWith(
         status: activity == null ? 'Conectado' : 'Jalando',
       );
-    } catch (e) {
-      state = state.copyWith(status: 'Discord no responde: $e');
+      return;
     }
+    _lastSentKey = key;
+    _lastPresenceSentAt = DateTime.now();
+    _send({
+      'op': 3,
+      'd': {
+        'since': null,
+        'activities': activity == null ? [] : [activity],
+        'status': 'online',
+        'afk': false,
+      },
+    });
+    state = state.copyWith(status: activity == null ? 'Conectado' : 'Jalando');
+  }
+
+  /// Logo chiquito: el asset del portal si ya existe; si no, el
+  /// logo del repo como asset externo; si tampoco, se omite (una
+  /// clave inexistente no se manda).
+  Future<String?> _smallLogo() async {
+    if (_logoAssetExists == null) {
+      try {
+        final response = await _dio.get<dynamic>(
+          'https://discord.com/api/v10/oauth2/applications/'
+          '${state.applicationId.trim()}/assets',
+        );
+        final data = response.data;
+        _logoAssetExists =
+            data is List &&
+            data.any(
+              (a) => a is Map && a['name']?.toString() == kDiscordLogoAssetKey,
+            );
+      } catch (_) {
+        _logoAssetExists = false;
+      }
+    }
+    if (_logoAssetExists == true) return kDiscordLogoAssetKey;
+    return _externalAsset(kDiscordLogoUrl);
   }
 
   /// Portada de la rola como asset externo de Discord (mp:external/…).
@@ -420,33 +527,86 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
     return null;
   }
 
-  Future<void> _ensureGateway(Map<String, dynamic>? activity) async {
-    if (_socket != null) return;
-    final url = _resumeUrl ?? 'wss://gateway.discord.gg/?v=10&encoding=json';
-    final socket = await WebSocket.connect(url);
-    _socket = socket;
-    socket.listen(
-      (raw) => _onGatewayMessage(raw, activity),
-      onDone: () {
-        if (identical(_socket, socket)) _socket = null;
-        _heartbeat?.cancel();
-      },
-      onError: (_) {
-        if (identical(_socket, socket)) _socket = null;
-        _heartbeat?.cancel();
-      },
-    );
+  Future<void> _ensureGateway() async {
+    if (_socket != null || _connecting || _disposed) return;
+    _connecting = true;
+    try {
+      final url = _resumeUrl ?? 'wss://gateway.discord.gg/?v=10&encoding=json';
+      final socket = await WebSocket.connect(url);
+      if (_disposed) {
+        await socket.close();
+        return;
+      }
+      _socket = socket;
+      socket.listen(
+        _onGatewayMessage,
+        onDone: () => _onGatewayClosed(socket),
+        onError: (Object e) => _onGatewayClosed(socket, error: e),
+      );
+    } catch (e) {
+      state = state.copyWith(status: 'Discord no responde: $e');
+      _scheduleReconnect();
+    } finally {
+      _connecting = false;
+    }
   }
 
-  void _onGatewayMessage(dynamic raw, Map<String, dynamic>? activity) {
+  void _onGatewayClosed(WebSocket socket, {Object? error}) {
+    if (!identical(_socket, socket)) return;
+    _socket = null;
+    _gatewayReady = false;
+    _heartbeat?.cancel();
+    _lastSentKey = null;
+    if (_disposed || _accessToken == null || !state.enabled) return;
+    final code = socket.closeCode;
+    final reason = socket.closeReason;
+    if (code == 4004) {
+      // Authentication failed: la sesión capturada ya no vale.
+      state = state.copyWith(
+        connected: false,
+        status: 'Sesión de Discord no válida. Vuelve a conectar.',
+      );
+      return;
+    }
+    if (code == 4010 ||
+        code == 4011 ||
+        code == 4012 ||
+        code == 4013 ||
+        code == 4014) {
+      state = state.copyWith(
+        status:
+            'Discord cerró la conexión ($code)'
+            '${reason != null && reason.isNotEmpty ? ': $reason' : ''}',
+      );
+      return;
+    }
+    state = state.copyWith(
+      status:
+          'Discord cerró la conexión'
+          '${code != null ? ' ($code)' : ''}. Reconectando…',
+    );
+    _scheduleReconnect();
+  }
+
+  void _scheduleReconnect() {
+    if (_disposed || _accessToken == null || !state.enabled) return;
+    _reconnectTimer?.cancel();
+    _reconnectAttempt++;
+    final seconds = _reconnectAttempt > 5 ? 30 : _reconnectAttempt * 2;
+    _reconnectTimer = Timer(Duration(seconds: seconds), () {
+      unawaited(_publish());
+    });
+  }
+
+  void _onGatewayMessage(dynamic raw) {
     try {
       final json = jsonDecode(raw as String) as Map<String, dynamic>;
       final op = json['op'] as int?;
       if (json['s'] is int) _seq = json['s'] as int;
       switch (op) {
         case 10: // Hello: heartbeat + identify/resume
-          final interval =
-              ((json['d'] as Map)['heartbeat_interval'] as num).toInt();
+          final interval = ((json['d'] as Map)['heartbeat_interval'] as num)
+              .toInt();
           _heartbeat?.cancel();
           _heartbeat = Timer.periodic(
             Duration(milliseconds: interval),
@@ -462,22 +622,20 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
               },
             });
           } else {
+            // Identify como cliente Android (igual que BitChord vía
+            // KizzyRPC), sin presencia adentro: la actividad sale
+            // con op 3 en cuanto llega READY.
             _send({
               'op': 2,
               'd': {
                 'token': _accessToken,
                 'properties': {
                   'os': 'Android',
-                  'browser': 'PocoyiTUBE Music',
+                  'browser': 'Discord Android',
                   'device': 'Android',
                 },
-                'presence': {
-                  'since': null,
-                  'activities': activity == null ? [] : [activity],
-                  'status': 'online',
-                  'afk': false,
-                },
-                'intents': 0,
+                'compress': false,
+                'large_threshold': 250,
               },
             });
           }
@@ -485,20 +643,40 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
           if (json['t'] == 'READY') {
             final d = json['d'] as Map;
             _sessionId = d['session_id']?.toString();
-            _resumeUrl = d['resume_gateway_url']?.toString();
-            state = state.copyWith(status: 'Jalando');
+            final resume = d['resume_gateway_url']?.toString();
+            _resumeUrl = resume == null ? null : '$resume/?v=10&encoding=json';
+            _gatewayReady = true;
+            _reconnectAttempt = 0;
+            _lastSentKey = null;
+            if (_hasPending) {
+              _sendPending();
+            } else {
+              state = state.copyWith(status: 'Conectado');
+              _schedulePublish();
+            }
+          } else if (json['t'] == 'RESUMED') {
+            _gatewayReady = true;
+            _reconnectAttempt = 0;
+            _lastSentKey = null;
+            if (_hasPending) _sendPending();
           }
+        case 1: // Discord pide heartbeat ya
+          _send({'op': 1, 'd': _seq});
         case 7: // Reconnect
-          unawaited(_socket?.close());
+          _gatewayReady = false;
+          unawaited(_socket?.close(4000));
           _socket = null;
-          _schedulePublish();
-        case 9: // Invalid session: identify de nuevo
+          _lastSentKey = null;
+          _scheduleReconnect();
+        case 9: // Invalid session: identify de nuevo desde cero
+          _gatewayReady = false;
           _sessionId = null;
           _seq = null;
+          _resumeUrl = null;
           unawaited(_socket?.close());
           _socket = null;
           _lastSentKey = null;
-          _schedulePublish();
+          _scheduleReconnect();
       }
     } catch (_) {
       // Frame no-JSON o parcial: se ignora, el heartbeat sigue.
@@ -508,5 +686,4 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
   void _send(Map<String, dynamic> payload) {
     _socket?.add(jsonEncode(payload));
   }
-
 }
