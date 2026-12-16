@@ -219,8 +219,9 @@ class PlayerManager(private val context: Context) {
     var onActiveDeckChanged: ((ExoPlayer) -> Unit)? = null
 
     // Karaoke (1.0.8): cada deck lleva su KaraokeProcessor en la
-    // cadena; con la voz al 100% es bypass exacto y el audio normal
-    // no cambia. El nivel vive en KaraokeState, compartido.
+    // cadena; con la voz al 100% se declara inactivo y no entra
+    // al pipeline, así el audio normal es el de la 1.0.7. El
+    // nivel vive en KaraokeState, compartido.
     @OptIn(UnstableApi::class)
     private fun karaokeRenderersFactory(): DefaultRenderersFactory =
         object : DefaultRenderersFactory(context) {
@@ -1642,13 +1643,38 @@ class PlayerManager(private val context: Context) {
         player.setPlaybackSpeed(speed)
     }
 
-    /** Karaoke: nivel de voz 1 = original, 0 = instrumental. */
+    /**
+     * Karaoke: nivel de voz 1 = original, 0 = instrumental.
+     *
+     * Con la voz al 100% el KaraokeProcessor se declara inactivo
+     * y no entra al pipeline (audio normal idéntico a la 1.0.7;
+     * en la +74, siempre activo en bypass, dejó silencio total
+     * en el A07). Por eso, al cruzar el umbral en cualquier
+     * sentido hay que reconfigurar la rola actual para que el
+     * procesador entre o salga del pipeline: se reemplaza el
+     * item por sí mismo en la misma posición. Solo pasa al
+     * activar/desactivar, no en cada movimiento del control.
+     */
     fun setKaraokeVocalLevel(level: Float) {
+        val previous = KaraokeState.vocalLevel
         KaraokeState.vocalLevel = level.coerceIn(0f, 1f)
         AppLog.logAction(
             context,
             "karaoke: voz ${(KaraokeState.vocalLevel * 100).toInt()}%"
         )
+        val wasActive = previous < 0.999f
+        val isActive = KaraokeState.vocalLevel < 0.999f
+        if (wasActive == isActive || autoMixActive || isCasting) return
+        runCatching {
+            val item = player.currentMediaItem ?: return
+            val index = player.currentMediaItemIndex
+            val position = player.currentPosition.coerceAtLeast(0L)
+            val wasPlaying = player.playWhenReady
+            player.replaceMediaItem(index, item)
+            player.seekTo(index, position)
+            player.playWhenReady = wasPlaying
+            player.prepare()
+        }
     }
 
     fun setVolume(volume: Float) {

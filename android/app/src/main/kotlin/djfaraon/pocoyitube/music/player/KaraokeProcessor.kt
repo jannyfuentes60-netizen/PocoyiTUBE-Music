@@ -26,8 +26,13 @@ import kotlin.math.tanh
  *   baja con el control) y agudos (bajan menos: aire y reverb).
  * - side se refuerza un poco al quitar la voz para que el
  *   instrumental no suene flaco.
- * - Con la voz al 100% es bypass exacto: el camino de audio
- *   normal (congelado) no se toca ni un sample.
+ * - Con la voz al 100% el procesador se declara INACTIVO en
+ *   onConfigure (NOT_SET): no entra al pipeline y el camino de
+ *   audio normal (congelado) es exactamente el de la 1.0.7.
+ *   En la +74 estaba siempre activo copiando en bypass y en el
+ *   A07 eso dejó todas las rolas en silencio sin activar nada.
+ *   Al bajar la voz, PlayerManager reconfigura la rola actual
+ *   para que el procesador entre al pipeline.
  *
  * El nivel es compartido entre los dos decks (AutoMix): cada deck
  * tiene su procesador con su estado, pero leen el mismo nivel.
@@ -61,6 +66,14 @@ class KaraokeProcessor : BaseAudioProcessor() {
         sampleRate = inputAudioFormat.sampleRate
         channelCount = inputAudioFormat.channelCount
         encoding = inputAudioFormat.encoding
+        // Voz al 100% (o formato que no procesamos): inactivo.
+        // El pipeline queda como en la 1.0.7 y el audio normal
+        // no pasa por aquí ni un sample.
+        val supported = encoding == C.ENCODING_PCM_16BIT &&
+            (channelCount == 1 || channelCount == 2)
+        if (!supported || KaraokeState.vocalLevel >= 0.999f) {
+            return AudioProcessor.AudioFormat.NOT_SET
+        }
         alphaLow = onePoleAlpha(180f, sampleRate)
         alphaBand = onePoleAlpha(3400f, sampleRate)
         levelCoeff = 1f - exp(-1f / (sampleRate * 0.05f))
