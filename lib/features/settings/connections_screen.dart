@@ -252,7 +252,7 @@ class _DiscordSection extends ConsumerWidget {
               title: discord.connected
                   ? 'Desconectar Discord'
                   : 'Conectar Discord',
-              subtitle: discord.busy ? 'Esperando a Discord…' : null,
+              subtitle: discord.busy ? 'Conectando con Discord…' : null,
               onTap: discord.busy
                   ? null
                   : () => unawaited(
@@ -290,9 +290,16 @@ class _DiscordSection extends ConsumerWidget {
   }
 
   Future<void> _connect(BuildContext context, WidgetRef ref) async {
+    final ok = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => const _DiscordLoginPage(),
+        fullscreenDialog: true,
+      ),
+    );
+    if (ok != true || !context.mounted) return;
     final error = await ref
         .read(discordPresenceProvider.notifier)
-        .connect();
+        .finishConnect();
     if (!context.mounted || error == null) return;
     ScaffoldMessenger.of(
       context,
@@ -606,6 +613,103 @@ class _YouTubeLoginPageState extends ConsumerState<_YouTubeLoginPage> {
               child: Platform.isAndroid
                   ? const AndroidView(
                       viewType: 'djfaraon.pocoyitube.music/youtube-login',
+                    )
+                  : Center(child: Text(s.unavailable)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Navegador interno de Discord, igual que el de YouTube: el
+/// usuario pone su correo/usuario y contraseña en la página
+/// oficial de Discord sin salir de la app. Al tocar Listo, el host
+/// captura la sesión que Discord dejó en el WebView; si aún no hay
+/// sesión, se avisa y el navegador sigue abierto.
+class _DiscordLoginPage extends ConsumerStatefulWidget {
+  const _DiscordLoginPage();
+
+  @override
+  ConsumerState<_DiscordLoginPage> createState() => _DiscordLoginPageState();
+}
+
+class _DiscordLoginPageState extends ConsumerState<_DiscordLoginPage> {
+  bool _checking = false;
+
+  Future<void> _done() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    final ok = await ref.read(hostChannelProvider).discordCaptureSession();
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (ok) {
+      Navigator.of(context).pop(true);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Todavía no hay sesión de Discord. Inicia sesión y toca Listo.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+              child: Row(
+                children: <Widget>[
+                  IconButton(
+                    icon: const Icon(CupertinoIcons.xmark),
+                    tooltip: s.close,
+                    onPressed: () => Navigator.of(context).pop(false),
+                  ),
+                  Expanded(
+                    child: Text(
+                      'Conectar Discord',
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _checking ? null : _done,
+                    child: _checking
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(s.done),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Pon tu correo o usuario y contraseña de Discord. '
+                  'Cuando ya estés dentro de tu cuenta, toca Listo.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Platform.isAndroid
+                  ? const AndroidView(
+                      viewType: 'djfaraon.pocoyitube.music/discord-login',
                     )
                   : Center(child: Text(s.unavailable)),
             ),

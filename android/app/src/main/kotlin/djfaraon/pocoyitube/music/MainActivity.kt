@@ -47,6 +47,8 @@ import djfaraon.pocoyitube.music.host.parseHomeLayout
 import djfaraon.pocoyitube.music.host.parseRecentlyPlayed
 import djfaraon.pocoyitube.music.host.playerStateToMap
 import djfaraon.pocoyitube.music.host.PlayerHost
+import djfaraon.pocoyitube.music.host.DiscordLoginView
+import djfaraon.pocoyitube.music.host.DiscordLoginViewFactory
 import djfaraon.pocoyitube.music.host.YouTubeLoginView
 import djfaraon.pocoyitube.music.host.YouTubeLoginViewFactory
 import djfaraon.pocoyitube.music.host.ytmSearchResultToMap
@@ -480,19 +482,14 @@ class MainActivity : FlutterFragmentActivity() {
                     lastGoodHomeSections = emptyList()
                     result.success(YouTubeSession.cachedAccount(this).toMap())
                 }
-                // Discord Rich Presence (1.0.7): abrir el login OAuth2
-                // en la app de Discord/navegador y guardar su token
-                // cifrado con Keystore.
-                "openExternalUrl" -> {
-                    val url = call.argument<String>("url").orEmpty()
-                    val opened = runCatching {
-                        startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                        )
-                        true
-                    }.getOrDefault(false)
-                    result.success(opened)
-                }
+                // Discord Rich Presence (1.0.7): login dentro de la
+                // app con WebView propio, como YouTube. Al tocar
+                // «Listo» el host captura la sesión que Discord dejó
+                // en el WebView y la cifra con Keystore.
+                "discordCaptureSession" ->
+                    DiscordLoginView.captureSession(this) { ok ->
+                        result.success(ok)
+                    }
                 "discordSaveToken" -> {
                     DiscordTokenStore.save(
                         this, call.argument<String>("token").orEmpty()
@@ -503,6 +500,7 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(DiscordTokenStore.load(this))
                 "discordClearToken" -> {
                     DiscordTokenStore.clear(this)
+                    DiscordLoginView.clearWebSession()
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -519,6 +517,10 @@ class MainActivity : FlutterFragmentActivity() {
         flutterEngine.platformViewsController.registry.registerViewFactory(
             YouTubeLoginView.VIEW_TYPE,
             YouTubeLoginViewFactory()
+        )
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            DiscordLoginView.VIEW_TYPE,
+            DiscordLoginViewFactory()
         )
         registerPlayerStateEventChannel(flutterEngine)
         registerDownloadsEventChannel(flutterEngine)

@@ -856,18 +856,18 @@ class HostChannel {
     return YouTubeAccount.fromJson(_deepCast(result) as Map<String, dynamic>);
   }
 
-  /// Abre una URL en la app que corresponda (login OAuth2 de
-  /// Discord: su app si está instalada, si no el navegador).
-  Future<bool> openExternalUrl(String url) async {
-    final result = await _call<bool>('openExternalUrl', <String, dynamic>{
-      'url': url,
-    });
+  /// Tras iniciar sesión en el navegador interno de Discord: el
+  /// host captura la sesión que Discord dejó en el WebView, la
+  /// cifra en el teléfono y devuelve true si quedó completa. La
+  /// contraseña nunca pasa por la app.
+  Future<bool> discordCaptureSession() async {
+    final result = await _call<bool>('discordCaptureSession');
     return result ?? false;
   }
 
-  /// Token OAuth2 de Discord cifrado en el teléfono (AES-GCM +
-  /// Keystore en el host); Dart solo lo pide para hablar con
-  /// Discord y nunca se imprime en registros.
+  /// Sesión de Discord cifrada en el teléfono (AES-GCM + Keystore
+  /// en el host); Dart solo la pide para hablar con Discord y
+  /// nunca se imprime en registros.
   Future<void> discordSaveToken(String tokenJson) async {
     await _call<Object?>('discordSaveToken', <String, dynamic>{
       'token': tokenJson,

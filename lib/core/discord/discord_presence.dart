@@ -1,9 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
-
-import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,33 +11,21 @@ import '../providers/providers.dart';
 
 /// Discord Rich Presence fijo de PocoyiTUBE Music (1.0.7 prueba).
 ///
-/// Vía real y gratuita en Android, sin servidor propio ni Supabase:
-/// OAuth2 authorization-code + PKCE como cliente público de Discord
-/// (scope oficial `sdk.social_layer_presence`, el del Social SDK) y
-/// presencia por el gateway de Discord (op 3). No se usa el AAR
-/// propietario del Social SDK (su descarga está detrás del portal y
-/// sus términos no permiten redistribuirlo en el repo público), ni
-/// token de usuario pegado a mano.
-///
-/// Lo único que Discord exige registrar es la APLICACIÓN: el
-/// Application ID de PocoyiTUBE Music en el Developer Portal, con
-/// Public Client encendido, el redirect de abajo y el asset de Rich
-/// Presence `pocoyitube` (el logo) subido. Va FIJO en el código:
-/// nadie lo pega en Conexiones, el usuario solo inicia sesión con
-/// su cuenta de Discord, como en BitChord. El usuario final no
-/// puede cambiar el contenido de la presencia: siempre es el de
+/// Login dentro de la app, como el de YouTube: Conectar abre un
+/// WebView propio con la página oficial de Discord para poner
+/// correo/usuario y contraseña sin salir de PocoyiTUBE Music.
+/// Nada de Chrome externo ni de redirect OAuth2 que registrar en
+/// el portal. La contraseña nunca pasa por la app: el host captura
+/// la sesión que Discord deja en el WebView, la cifra con Keystore
+/// y la presencia sale por el gateway de Discord (op 3) con el
+/// Application ID fijo de abajo, que es el que pone el nombre
+/// «PocoyiTUBE Music» y el logo. El usuario final no puede cambiar
+/// el contenido de la presencia: siempre es el de
 /// [buildDiscordActivity].
 const String kDiscordApplicationId = '1582563521475121296';
 
-/// Redirect OAuth2 loopback: se registra tal cual en el portal
-/// (OAuth2 → Redirects). La app escucha solo en 127.0.0.1 mientras
-/// dura el login y se apaga al recibir el código.
-const String kDiscordRedirectUri = 'http://127.0.0.1:9384/callback';
-
 /// Asset key del logo en Rich Presence → Art Assets del portal.
 const String kDiscordLogoAssetKey = 'pocoyitube';
-
-const String _scope = 'identify sdk.social_layer_presence';
 
 /// Actividad FIJA: nombre de la app, rola, artista, portada grande,
 /// logo chiquito y tiempo de reproducción (start/end). Pausado: sin
@@ -145,6 +130,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
   String? _sessionId;
   String? _resumeUrl;
   String? _accessToken;
+  String _kind = 'user';
   String? _refreshToken;
   DateTime? _expiresAt;
   String? _lastSentKey;
@@ -188,6 +174,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
       try {
         final json = jsonDecode(raw) as Map<String, dynamic>;
         _accessToken = json['access'] as String?;
+        _kind = (json['kind'] as String?) ?? 'oauth';
         _refreshToken = json['refresh'] as String?;
         final exp = json['expiresAt'] as int?;
         _expiresAt = exp == null
@@ -226,85 +213,44 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
     }
   }
 
-  /// Login: abre Discord (app o navegador) con PKCE y recibe el
-  /// código en loopback. La contraseña nunca pasa por la app.
-  Future<String?> connect() async {
-    final appId = state.applicationId.trim();
-    if (appId.isEmpty) return 'Discord no está configurado en esta versión.';
+  /// Termina el login tras el navegador interno: el host ya
+  /// capturó y cifró la sesión del WebView; aquí se carga, se
+  /// trae el perfil y se publica la presencia.
+  Future<String?> finishConnect() async {
     if (state.busy) return null;
-    state = state.copyWith(busy: true, status: 'Esperando a Discord…');
-    HttpServer? server;
+    state = state.copyWith(busy: true, status: 'Conectando con Discord…');
     try {
-      final verifier = _randomUrlSafe(64);
-      final challenge = base64Url
-          .encode(sha256.convert(ascii.encode(verifier)).bytes)
-          .replaceAll('=', '');
-      final authState = _randomUrlSafe(24);
-      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 9384);
-      final codeFuture = _waitForCode(server, authState);
-      final authorize = Uri.https('discord.com', '/oauth2/authorize', {
-        'client_id': appId,
-        'response_type': 'code',
-        'redirect_uri': kDiscordRedirectUri,
-        'scope': _scope,
-        'code_challenge': challenge,
-        'code_challenge_method': 'S256',
-        'state': authState,
-      });
-      final opened = await _host.openExternalUrl(authorize.toString());
-      if (!opened) return 'No se pudo abrir Discord para iniciar sesión.';
-      final code = await codeFuture.timeout(const Duration(minutes: 3));
-      if (code == null) return 'Discord no devolvió el código de acceso.';
-      final ok = await _exchangeCode(code, verifier);
-      if (!ok) return state.status;
+      final raw = await _host.discordLoadToken();
+      if (raw == null || raw.isEmpty) {
+        return 'Discord no dejó sesión. Inicia sesión y toca Listo.';
+      }
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      _accessToken = json['access'] as String?;
+      _kind = (json['kind'] as String?) ?? 'user';
+      _refreshToken = json['refresh'] as String?;
+      final exp = json['expiresAt'] as int?;
+      _expiresAt = exp == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(exp);
+      if (_accessToken == null) {
+        return 'Discord no dejó sesión. Inicia sesión y toca Listo.';
+      }
+      _lastSentKey = null;
+      state = state.copyWith(connected: true, status: 'Conectado');
       await _fetchMe();
       _schedulePublish();
       return null;
-    } on TimeoutException {
-      return 'Se acabó el tiempo de espera del login de Discord.';
     } catch (e) {
       return 'Login de Discord falló: $e';
     } finally {
-      await server?.close(force: true);
       state = state.copyWith(busy: false);
     }
   }
 
-  Future<String?> _waitForCode(HttpServer server, String authState) async {
-    await for (final request in server) {
-      final params = request.uri.queryParameters;
-      final ok = params['state'] == authState && params['code'] != null;
-      request.response
-        ..statusCode = 200
-        ..headers.contentType = ContentType.html
-        ..write(
-          '<html><body style="font-family:sans-serif;background:#111;'
-          'color:#fff;text-align:center;padding-top:20%">'
-          '<h2>${ok ? 'Discord conectado a PocoyiTUBE Music' : 'No se pudo conectar'}</h2>'
-          '<p>Ya puedes volver a la app.</p></body></html>',
-        );
-      await request.response.close();
-      return ok ? params['code'] : null;
-    }
-    return null;
-  }
-
-  Future<bool> _exchangeCode(String code, String verifier) async {
-    final response = await _dio.post<dynamic>(
-      'https://discord.com/api/oauth2/token',
-      data: {
-        'client_id': state.applicationId.trim(),
-        'grant_type': 'authorization_code',
-        'code': code,
-        'redirect_uri': kDiscordRedirectUri,
-        'code_verifier': verifier,
-      },
-      options: Options(
-        contentType: Headers.formUrlEncodedContentType,
-      ),
-    );
-    return _saveTokenResponse(response);
-  }
+  /// Encabezado de autorización según el tipo de sesión: la del
+  /// navegador interno va pelona, la OAuth2 vieja con Bearer.
+  String get _authHeader =>
+      _kind == 'user' ? '$_accessToken' : 'Bearer $_accessToken';
 
   Future<bool> _refresh() async {
     if (_refreshToken == null) return false;
@@ -338,6 +284,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
     await _host.discordSaveToken(
       jsonEncode({
         'access': _accessToken,
+        'kind': _kind,
         'refresh': _refreshToken,
         'expiresAt': _expiresAt!.millisecondsSinceEpoch,
       }),
@@ -350,7 +297,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
     if (!await _ensureToken()) return;
     final response = await _dio.get<dynamic>(
       'https://discord.com/api/users/@me',
-      options: Options(headers: {'Authorization': 'Bearer $_accessToken'}),
+      options: Options(headers: {'Authorization': _authHeader}),
     );
     final data = response.data;
     if (response.statusCode == 200 && data is Map) {
@@ -367,6 +314,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
 
   Future<bool> _ensureToken() async {
     if (_accessToken == null) return false;
+    if (_kind == 'user') return true;
     if (_expiresAt != null &&
         DateTime.now().isAfter(
           _expiresAt!.subtract(const Duration(minutes: 5)),
@@ -381,6 +329,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
     await _socket?.close();
     _socket = null;
     _accessToken = null;
+    _kind = 'user';
     _refreshToken = null;
     _sessionId = null;
     await _host.discordClearToken();
@@ -452,7 +401,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
           'urls': [url],
         },
         options: Options(
-          headers: {'Authorization': 'Bearer $_accessToken'},
+          headers: {'Authorization': _authHeader},
           contentType: Headers.jsonContentType,
         ),
       );
@@ -560,9 +509,4 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
     _socket?.add(jsonEncode(payload));
   }
 
-  String _randomUrlSafe(int length) {
-    final random = Random.secure();
-    final bytes = List<int>.generate(length, (_) => random.nextInt(256));
-    return base64Url.encode(bytes).replaceAll('=', '');
-  }
 }

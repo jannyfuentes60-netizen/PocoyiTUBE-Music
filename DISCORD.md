@@ -1,25 +1,25 @@
 # Discord Rich Presence — PocoyiTUBE Music
 
 La presencia es fija (rola, artista, portada grande, logo chiquito y
-tiempo de reproducción). Solo falta registrar la aplicación una vez
-en Discord, gratis:
+tiempo de reproducción). El login es dentro de la app, como el de
+YouTube: Ajustes → Conexiones → Discord → Conectar abre un navegador
+interno con la página oficial de Discord para poner correo/usuario y
+contraseña sin salir de PocoyiTUBE Music. Nada de Chrome externo ni
+de redirect OAuth2 que registrar. La contraseña nunca pasa por la
+app: el host captura la sesión que Discord deja en el WebView y la
+cifra en el teléfono (Keystore); no hay servidor propio ni Supabase.
 
-1. Entra a https://discord.com/developers/applications y crea una
-   aplicación nueva llamada **PocoyiTUBE Music**.
-2. En **OAuth2**: enciende **Public Client** y agrega el redirect
-   exacto `http://127.0.0.1:9384/callback`.
-3. En **Discord Social SDK → Getting Started**: activa el Social SDK
-   para la aplicación (el scope `sdk.social_layer_presence` es de
-   ahí; sin esto Discord rechaza el login).
-4. En **Rich Presence → Art Assets**: sube el logo de la app
-   (1024×1024, está en
-   `android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`) con el
-   nombre de asset **`pocoyitube`**.
-5. El **Application ID** ya va fijo en el código
+Lo único del portal de Discord (una vez, gratis) es la aplicación
+registrada, porque su nombre y logo son los que salen en el perfil:
+
+1. Aplicación llamada **PocoyiTUBE Music** en
+   https://discord.com/developers/applications.
+2. En **Rich Presence → Art Assets**: logo de la app (1024×1024,
+   está en `android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`)
+   con el nombre de asset **`pocoyitube`**.
+3. El **Application ID** ya va fijo en el código
    (`kDiscordApplicationId`, `lib/core/discord/discord_presence.dart`):
-   nadie lo pega en la app, el usuario solo inicia sesión con su
-   cuenta de Discord en Ajustes → Conexiones → Discord.
+   nadie lo pega en la app.
 
-Después: Conectar Discord → autorizar → la rola que suene sale en tu
-perfil. El token queda cifrado en el teléfono (Keystore); no hay
-servidor propio ni Supabase.
+Después: Conectar Discord → iniciar sesión → Listo → la rola que
+suene sale en tu perfil.
