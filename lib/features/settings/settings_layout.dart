@@ -275,7 +275,11 @@ class SettingsRow extends StatelessWidget {
             const SizedBox(width: SettingsLayout.rowIconGap),
           ] else if (icon != null) ...<Widget>[
             // Cuadrito sólido de color con icono blanco, como los
-            // Ajustes de iOS (32 dp, radio 9, degradado sutil).
+            // Ajustes de iOS (32 dp, radio 9, degradado sutil). El
+            // color del cuadrito nunca puede ser casi blanco: el
+            // primario del tema oscuro ES blanco y onSurfaceVariant
+            // es gris clarito, y con eso el icono blanco se perdía
+            // (cuadritos blancos sin nada dentro de cada sección).
             Container(
               width: SettingsLayout.rowIconSize,
               height: SettingsLayout.rowIconSize,
@@ -284,12 +288,8 @@ class SettingsRow extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: <Color>[
-                    Color.lerp(
-                      iconColor ?? scheme.primary,
-                      Colors.white,
-                      0.18,
-                    )!,
-                    iconColor ?? scheme.primary,
+                    Color.lerp(_tileColor(iconColor), Colors.white, 0.18)!,
+                    _tileColor(iconColor),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(9),
@@ -363,4 +363,14 @@ class SettingsRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Color seguro para el cuadrito del icono: el pedido si contrasta
+/// con el icono blanco; si es casi blanco (primario oscuro,
+/// onSurfaceVariant), gris iOS oscuro para que el icono se vea.
+Color _tileColor(Color? requested) {
+  if (requested == null || requested.computeLuminance() > 0.45) {
+    return const Color(0xFF636366);
+  }
+  return requested;
 }

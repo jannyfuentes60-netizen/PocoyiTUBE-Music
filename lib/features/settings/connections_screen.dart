@@ -6,23 +6,20 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/addons/lossless_addon.dart';
 import '../../core/discord/discord_presence.dart';
-import '../../core/addons/lossless_addons_provider.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/mornye_chrome.dart';
 import 'settings_layout.dart';
 
-/// Ajustes → Conexiones: cuenta de YouTube.
-///
-/// Conectar abre el navegador dentro de la app (WebView nativo de
-/// Android) para iniciar sesión de verdad en Google/YouTube. La
-/// contraseña nunca pasa por la app: el host captura las cookies de
-/// sesión, las cifra en el teléfono y Dart solo ve nombre/foto.
-class ConnectionsScreen extends ConsumerWidget {
-  const ConnectionsScreen({super.key});
+/// Cuenta y integraciones: reemplaza al botón Perfil de hasta
+/// arriba en Ajustes. Aquí va la información del perfil y conectar
+/// YouTube y Discord, cada uno con su navegador dentro de la app
+/// (WebView nativo): la contraseña nunca pasa por la app, el host
+/// captura la sesión y la cifra en el teléfono.
+class AccountIntegrationsScreen extends ConsumerWidget {
+  const AccountIntegrationsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -32,11 +29,13 @@ class ConnectionsScreen extends ConsumerWidget {
     return Scaffold(
       body: CustomScrollView(
         slivers: <Widget>[
-          MornyeSheetPageHeaderSliver(title: s.connections),
+          const MornyeSheetPageHeaderSliver(title: 'Cuenta y integraciones'),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(0, 8, 0, 96),
             sliver: SliverList.list(
               children: <Widget>[
+                const _ProfileInfoSection(),
+                const SettingsSectionHeader(title: 'YouTube'),
                 SettingsGroupCard(
                   children: <Widget>[
                     Padding(
@@ -110,7 +109,6 @@ class ConnectionsScreen extends ConsumerWidget {
                 ],
                 SettingsNote(text: s.youtubeLoginHint),
                 const _DiscordSection(),
-                const _LosslessSourcesSection(),
               ],
             ),
           ),
@@ -186,6 +184,85 @@ class ConnectionsScreen extends ConsumerWidget {
   Future<void> _disconnect(BuildContext context, WidgetRef ref) async {
     final account = await ref.read(hostChannelProvider).disconnectYouTube();
     ref.read(youTubeAccountProvider.notifier).setAccount(account);
+  }
+}
+
+
+/// Información del perfil: foto, nombre y colección real, lo que
+/// antes vivía en la pantalla Perfil.
+class _ProfileInfoSection extends ConsumerWidget {
+  const _ProfileInfoSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = context.s;
+    final theme = Theme.of(context);
+    final account = ref.watch(youTubeAccountProvider);
+    final localName = ref.watch(profileNameProvider);
+    final downloads = ref.watch(downloadsProvider).value ?? const [];
+    final completed = downloads.where((d) => d.status == 'COMPLETED').length;
+    final artists = downloads
+        .where((d) => d.status == 'COMPLETED')
+        .map((d) => d.channel)
+        .toSet()
+        .length;
+    final name = account.connected && (account.name?.trim().isNotEmpty ?? false)
+        ? account.name!.trim()
+        : localName;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SettingsSectionHeader(title: 'Perfil'),
+        SettingsGroupCard(
+          children: <Widget>[
+            Padding(
+              padding: SettingsLayout.rowPadding,
+              child: Row(
+                children: <Widget>[
+                  _AccountAvatar(photoUrl: account.photoUrl, size: 64),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          name.isEmpty ? s.noName : name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          account.connected &&
+                                  (account.handle?.trim().isNotEmpty ?? false)
+                              ? account.handle!.trim()
+                              : completed > 0
+                              ? s.downloadedCount(completed)
+                              : s.noDownloadsProfile,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          '$completed ${s.downloaded} · $artists ${s.artists}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }
 
@@ -306,186 +383,6 @@ class _DiscordSection extends ConsumerWidget {
     ).showSnackBar(SnackBar(content: Text(error)));
   }
 
-}
-
-/// Fuentes lossless: la integrada de PocoyiTUBE precargada, más
-/// addons del usuario por URL. Si una fuente resuelve la
-/// rola en FLAC real verificado suena eso; si no, YouTube normal.
-class _LosslessSourcesSection extends ConsumerWidget {
-  const _LosslessSourcesSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = context.s;
-    final addons = ref.watch(losslessAddonsProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        SettingsSectionHeader(title: s.losslessSources),
-        SettingsGroupCard(
-          children: <Widget>[
-            for (final addon in addons) _AddonRow(addon: addon),
-            SettingsRow(
-              icon: CupertinoIcons.plus_circle,
-              title: s.addAddon,
-              onTap: () => unawaited(_add(context, ref)),
-            ),
-          ],
-        ),
-        SettingsNote(text: s.losslessSourcesHint),
-      ],
-    );
-  }
-
-  Future<void> _add(BuildContext context, WidgetRef ref) async {
-    final s = context.s;
-    final controller = TextEditingController();
-    final url = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(s.addAddon),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.url,
-          autocorrect: false,
-          decoration: InputDecoration(
-            hintText: s.addonUrlHint,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(s.close),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: Text(s.done),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (url == null || url.isEmpty || !context.mounted) return;
-    try {
-      final addon = await ref.read(losslessAddonsProvider.notifier).add(url);
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('${addon.name}: ${s.addonOk}')));
-    } on AddonException catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.message)));
-    }
-  }
-}
-
-class _AddonRow extends ConsumerWidget {
-  const _AddonRow({required this.addon});
-
-  final LosslessAddon addon;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = context.s;
-    final theme = Theme.of(context);
-    final status = !addon.enabled
-        ? s.addonOff
-        : addon.bitchordAuth
-        ? s.addonBitchordOnly
-        : addon.lastHealth == 'ok'
-        ? s.addonOk
-        : addon.lastHealth == 'error'
-        ? '${s.addonDown}${addon.lastError == null ? '' : ': ${addon.lastError}'}'
-        : s.addonUntested;
-    final subtitle = <String>[
-      Uri.parse(addon.baseUrl).host,
-      status,
-      if (!addon.allowDownloads) s.addonStreamingOnly,
-    ].join(' · ');
-    return Column(
-      children: <Widget>[
-        SettingsRow(
-          icon: CupertinoIcons.waveform,
-          title: addon.name,
-          subtitle: subtitle,
-          subtitleMaxLines: 2,
-          trailing: Ios27Switch(
-            value: addon.enabled,
-            onChanged: (value) => unawaited(
-              ref
-                  .read(losslessAddonsProvider.notifier)
-                  .setEnabled(addon, value),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-          child: Row(
-            children: <Widget>[
-              if (addon.qualityOptions.length > 1) ...<Widget>[
-                Text(
-                  s.addonQuality,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: DropdownButton<String>(
-                    isExpanded: true,
-                    value: addon.quality,
-                    items: addon.qualityOptions
-                        .map(
-                          (option) => DropdownMenuItem<String>(
-                            value: option.value,
-                            child: Text(
-                              option.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) {
-                      if (value == null) return;
-                      unawaited(
-                        ref
-                            .read(losslessAddonsProvider.notifier)
-                            .setQuality(addon, value),
-                      );
-                    },
-                  ),
-                ),
-              ] else
-                const Spacer(),
-              TextButton(
-                onPressed: () => unawaited(_check(context, ref)),
-                child: Text(s.addonCheck),
-              ),
-              TextButton(
-                onPressed: () => unawaited(
-                  ref.read(losslessAddonsProvider.notifier).remove(addon),
-                ),
-                child: Text(s.addonRemove),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _check(BuildContext context, WidgetRef ref) async {
-    final error = await ref
-        .read(losslessAddonsProvider.notifier)
-        .checkHealth(addon);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error ?? '${addon.name}: ${context.s.addonOk}')),
-    );
-  }
 }
 
 /// Foto de la cuenta o la personita de siempre si no hay sesión/foto.

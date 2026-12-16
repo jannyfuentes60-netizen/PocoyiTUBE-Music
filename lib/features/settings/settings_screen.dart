@@ -18,7 +18,7 @@ import '../player/audio_output_sheet.dart';
 import '../update/update_controller.dart';
 import 'appearance_screen.dart';
 import 'connections_screen.dart';
-import 'profile_screen.dart';
+import 'lossless_screen.dart';
 import 'settings_controls.dart';
 import 'settings_layout.dart';
 
@@ -352,15 +352,6 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
         title: context.s.connections,
         categories: <_Category>[
           _Category(
-            icon: CupertinoIcons.play_rectangle_fill,
-            color: Colors.red,
-            title: 'YouTube',
-            subtitle: youTubeAccount.connected
-                ? (youTubeAccount.name ?? context.s.youtubeConnected)
-                : context.s.youtubeNotConnected,
-            page: const ConnectionsScreen(),
-          ),
-          _Category(
             icon: CupertinoIcons.waveform,
             color: Colors.teal,
             title: 'PocoyiTUBE Lossless',
@@ -372,7 +363,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                 : losslessBuiltIn.lastHealth == 'error'
                 ? const Color(0xFFFF453A)
                 : const Color(0xFFFF9F0A),
-            page: const ConnectionsScreen(),
+            page: const LosslessScreen(),
           ),
         ],
       ),
@@ -477,6 +468,8 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
         .toList();
     final showProfile =
         _query.isEmpty ||
+        'cuenta y integraciones'.contains(_query.toLowerCase()) ||
+        'youtube discord perfil'.contains(_query.toLowerCase()) ||
         context.s.profile.toLowerCase().contains(_query.toLowerCase()) ||
         profileName.toLowerCase().contains(_query.toLowerCase());
     return ListView(
@@ -577,7 +570,8 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
               borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => _openSettingsPage(context, const ProfileScreen()),
+                onTap: () =>
+                      _openSettingsPage(context, const AccountIntegrationsScreen()),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -598,12 +592,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              youTubeAccount.connected &&
-                                      (youTubeAccount.name?.isNotEmpty ?? false)
-                                  ? youTubeAccount.name!
-                                  : profileName.isEmpty
-                                  ? context.s.setUpProfile
-                                  : profileName,
+                              'Cuenta y integraciones',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleLarge?.copyWith(
@@ -613,9 +602,14 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                               ),
                             ),
                             Text(
-                              completedCount > 0
+                              youTubeAccount.connected &&
+                                      (youTubeAccount.name?.isNotEmpty ?? false)
+                                  ? youTubeAccount.name!
+                                  : profileName.isNotEmpty
+                                  ? profileName
+                                  : completedCount > 0
                                   ? context.s.downloadedCount(completedCount)
-                                  : context.s.editNameAndPhoto,
+                                  : 'Perfil, YouTube y Discord',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
