@@ -25,11 +25,12 @@ import '../providers/providers.dart';
 /// Lo único que Discord exige registrar es la APLICACIÓN: el
 /// Application ID de PocoyiTUBE Music en el Developer Portal, con
 /// Public Client encendido, el redirect de abajo y el asset de Rich
-/// Presence `pocoyitube` (el logo) subido. El ID se pega una vez en
-/// Ajustes → Conexiones → Discord (o se fija aquí abajo en código
-/// para la oficial); el usuario final no puede cambiar el contenido
-/// de la presencia: siempre es el de [buildDiscordActivity].
-const String kDiscordApplicationId = '';
+/// Presence `pocoyitube` (el logo) subido. Va FIJO en el código:
+/// nadie lo pega en Conexiones, el usuario solo inicia sesión con
+/// su cuenta de Discord, como en BitChord. El usuario final no
+/// puede cambiar el contenido de la presencia: siempre es el de
+/// [buildDiscordActivity].
+const String kDiscordApplicationId = '1582563521475121296';
 
 /// Redirect OAuth2 loopback: se registra tal cual en el portal
 /// (OAuth2 → Redirects). La app escucha solo en 127.0.0.1 mientras
@@ -180,8 +181,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
 
   Future<void> _restore() async {
     final prefs = await SharedPreferences.getInstance();
-    final appId = prefs.getString('discord_application_id') ??
-        kDiscordApplicationId;
+    const appId = kDiscordApplicationId;
     final enabled = prefs.getBool('discord_presence_enabled') ?? true;
     final raw = await _host.discordLoadToken();
     if (raw != null && raw.isNotEmpty) {
@@ -214,19 +214,6 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
     }
   }
 
-  Future<void> setApplicationId(String value) async {
-    final id = value.trim();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('discord_application_id', id);
-    state = state.copyWith(
-      applicationId: id,
-      status: id.isEmpty
-          ? 'Falta el Application ID de Discord'
-          : state.connected
-          ? state.status
-          : 'Sin conectar',
-    );
-  }
 
   Future<void> setEnabled(bool value) async {
     final prefs = await SharedPreferences.getInstance();
@@ -243,7 +230,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
   /// código en loopback. La contraseña nunca pasa por la app.
   Future<String?> connect() async {
     final appId = state.applicationId.trim();
-    if (appId.isEmpty) return 'Primero pega el Application ID de Discord.';
+    if (appId.isEmpty) return 'Discord no está configurado en esta versión.';
     if (state.busy) return null;
     state = state.copyWith(busy: true, status: 'Esperando a Discord…');
     HttpServer? server;

@@ -15,10 +15,10 @@ en Discord, gratis:
    (1024×1024, está en
    `android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`) con el
    nombre de asset **`pocoyitube`**.
-5. Copia el **Application ID** (General Information) y pégalo en la
-   app: Ajustes → Conexiones → Discord → Pegar Application ID.
-   Para la oficial se fija en `kDiscordApplicationId`
-   (`lib/core/discord/discord_presence.dart`) y ya no se pide.
+5. El **Application ID** ya va fijo en el código
+   (`kDiscordApplicationId`, `lib/core/discord/discord_presence.dart`):
+   nadie lo pega en la app, el usuario solo inicia sesión con su
+   cuenta de Discord en Ajustes → Conexiones → Discord.
 
 Después: Conectar Discord → autorizar → la rola que suene sale en tu
 perfil. El token queda cifrado en el teléfono (Keystore); no hay

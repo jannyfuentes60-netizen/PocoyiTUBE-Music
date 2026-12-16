@@ -245,13 +245,6 @@ class _DiscordSection extends ConsumerWidget {
                 ],
               ),
             ),
-            if (!discord.configured)
-              SettingsRow(
-                icon: CupertinoIcons.number_circle,
-                title: 'Pegar Application ID de Discord',
-                subtitle: 'De tu app PocoyiTUBE Music en el portal',
-                onTap: () => unawaited(_pasteAppId(context, ref)),
-              ),
             SettingsRow(
               icon: discord.connected
                   ? CupertinoIcons.xmark_circle
@@ -306,38 +299,6 @@ class _DiscordSection extends ConsumerWidget {
     ).showSnackBar(SnackBar(content: Text(error)));
   }
 
-  Future<void> _pasteAppId(BuildContext context, WidgetRef ref) async {
-    final controller = TextEditingController();
-    final id = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Application ID de Discord'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          autocorrect: false,
-          decoration: const InputDecoration(
-            hintText: '123456789012345678',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (id == null || id.isEmpty) return;
-    await ref.read(discordPresenceProvider.notifier).setApplicationId(id);
-  }
 }
 
 /// Fuentes lossless: la integrada de PocoyiTUBE precargada, más
