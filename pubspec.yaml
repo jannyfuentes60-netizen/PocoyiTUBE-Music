@@ -1,4 +1,6 @@
 name: pocoyitube_music
+# 1.0.8+80 de prueba: karaoke Open-Unmix en tiempo real (recompila:
+# el primer CI tronó a los 35 s resolviendo dependencias, no en código).
 description: "PocoyiTUBE Music — reproductor y descargador de YouTube Music con liquid glass estilo Mornye (Flutter + motor nativo Kotlin)."
 # NO publicar en pub.dev: app privada del usuario (GPL-3.0, repo público en GitHub).
 publish_to: 'none'
