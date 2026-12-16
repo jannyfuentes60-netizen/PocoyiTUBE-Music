@@ -4,6 +4,10 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
+import android.media.AudioFormat
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import djfaraon.pocoyitube.music.data.ytdlp.streamClientHeaders
 import java.io.BufferedInputStream
@@ -33,8 +37,10 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
  * centro/lados de la +74/+75 no separaba de verdad (la voz seguía
  * ahí); esto sí estima las dos pistas como Spleeter.
  *
- * Camino: se baja/copia la rola actual, ffmpeg (el que ya trae la
- * app) la decodifica a PCM 44.1 kHz estéreo y el modelo la separa
+ * Camino: se baja/copia la rola actual, MediaExtractor/MediaCodec
+ * de Android la decodifican a PCM 44.1 kHz estéreo (el ejecutable
+ * libffmpeg.so de la app no enlaza en el A07: le falta
+ * libavdevice.so.61) y el modelo la separa
  * por pedazos de 512 frames STFT (~11.9 s) con progreso visible,
  * sin cargar la rola entera en RAM. Quedan dos pistas crudas
  * (voz.accomp) en caché y el control de voz mezcla
@@ -343,36 +349,294 @@ class KaraokeSeparator(private val context: Context) {
         }
     }
 
+    /**
+     * Decodifica con MediaExtractor/MediaCodec de Android a f32le
+     * estéreo 44.1 kHz. NO usar el libffmpeg.so de la app: en el
+     * A07 no enlaza (library "libavdevice.so.61" not found).
+     */
     private fun decodeToPcm(source: File, target: File): File {
-        val ffmpeg = findFfmpeg() ?: error("ffmpeg no localizado")
-        val command = listOf(
-            ffmpeg.absolutePath, "-y", "-v", "error",
-            "-i", source.absolutePath,
-            "-vn", "-ac", "2", "-ar", SAMPLE_RATE.toString(),
-            "-f", "f32le", target.absolutePath
-        )
-        val process = ProcessBuilder(command)
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().readText()
-        val exit = process.waitFor()
-        check(exit == 0 && target.length() > 100_000) {
-            "ffmpeg no decodificó la rola: ${output.takeLast(300)}"
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            extractor.setDataSource(source.absolutePath)
+            var trackIndex = -1
+            var format: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val f = extractor.getTrackFormat(i)
+                val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("audio/")) {
+                    trackIndex = i
+                    format = f
+                    break
+                }
+            }
+            check(trackIndex >= 0 && format != null) {
+                "La rola no trae pista de audio que Android pueda leer"
+            }
+            extractor.selectTrack(trackIndex)
+            val trackFormat = format
+                ?: error("La rola no trae pista de audio")
+            val mime = trackFormat.getString(MediaFormat.KEY_MIME)
+                ?: error("La rola no trae formato de audio")
+            var sampleRate = if (trackFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                trackFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            } else {
+                SAMPLE_RATE
+            }
+            var channels = if (trackFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                trackFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            } else {
+                2
+            }
+            var pcmEncoding = if (trackFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                trackFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
+            } else {
+                AudioFormat.ENCODING_PCM_16BIT
+            }
+
+            BufferedOutputStream(FileOutputStream(target)).use { out ->
+                val resampler = StereoResampler(out)
+                fun emit(buffer: ByteBuffer, offset: Int, size: Int) {
+                    if (size <= 0) return
+                    val view = buffer.duplicate()
+                    view.position(offset)
+                    view.limit(offset + size)
+                    view.order(ByteOrder.nativeOrder())
+                    val frameBytes = bytesPerSample(pcmEncoding) *
+                        channels.coerceAtLeast(1)
+                    if (frameBytes <= 0) return
+                    val frames = size / frameBytes
+                    val stereo = FloatArray(frames * 2)
+                    for (frame in 0 until frames) {
+                        var left = 0f
+                        var right = 0f
+                        for (channel in 0 until channels) {
+                            val value = readSample(
+                                view,
+                                offset + frame * frameBytes +
+                                    channel * bytesPerSample(pcmEncoding),
+                                pcmEncoding
+                            )
+                            if (channel == 0) left = value
+                            if (channel == 1) right = value
+                        }
+                        if (channels == 1) right = left
+                        stereo[frame * 2] = left
+                        stereo[frame * 2 + 1] = right
+                    }
+                    resampler.push(stereo, sampleRate)
+                }
+
+                if (mime == MediaFormat.MIMETYPE_AUDIO_RAW) {
+                    val buffer = ByteBuffer.allocate(256 * 1024)
+                    while (true) {
+                        val size = extractor.readSampleData(buffer, 0)
+                        if (size < 0) break
+                        emit(buffer, 0, size)
+                        if (!extractor.advance()) break
+                    }
+                } else {
+                    val decoder = MediaCodec.createDecoderByType(mime)
+                    codec = decoder
+                    decoder.configure(trackFormat, null, null, 0)
+                    decoder.start()
+                    val info = MediaCodec.BufferInfo()
+                    var inputDone = false
+                    var outputDone = false
+                    val deadline = System.currentTimeMillis() + 300_000L
+                    while (!outputDone) {
+                        check(System.currentTimeMillis() < deadline) {
+                            "Android tardó demasiado decodificando la rola"
+                        }
+                        if (!inputDone) {
+                            val inIndex = decoder.dequeueInputBuffer(10_000L)
+                            if (inIndex >= 0) {
+                                val buffer = decoder.getInputBuffer(inIndex)
+                                val size = if (buffer != null) {
+                                    extractor.readSampleData(buffer, 0)
+                                } else {
+                                    -1
+                                }
+                                if (size < 0) {
+                                    decoder.queueInputBuffer(
+                                        inIndex, 0, 0, 0L,
+                                        MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                                    )
+                                    inputDone = true
+                                } else {
+                                    decoder.queueInputBuffer(
+                                        inIndex, 0, size,
+                                        extractor.sampleTime.coerceAtLeast(0L),
+                                        0
+                                    )
+                                    extractor.advance()
+                                }
+                            }
+                        }
+                        when (val outIndex =
+                            decoder.dequeueOutputBuffer(info, 10_000L)) {
+                            MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                                val outFormat = decoder.outputFormat
+                                if (outFormat.containsKey(
+                                        MediaFormat.KEY_SAMPLE_RATE
+                                    )
+                                ) {
+                                    sampleRate = outFormat.getInteger(
+                                        MediaFormat.KEY_SAMPLE_RATE
+                                    )
+                                }
+                                if (outFormat.containsKey(
+                                        MediaFormat.KEY_CHANNEL_COUNT
+                                    )
+                                ) {
+                                    channels = outFormat.getInteger(
+                                        MediaFormat.KEY_CHANNEL_COUNT
+                                    )
+                                }
+                                if (outFormat.containsKey(
+                                        MediaFormat.KEY_PCM_ENCODING
+                                    )
+                                ) {
+                                    pcmEncoding = outFormat.getInteger(
+                                        MediaFormat.KEY_PCM_ENCODING
+                                    )
+                                }
+                            }
+                            else -> if (outIndex >= 0) {
+                                val buffer = decoder.getOutputBuffer(outIndex)
+                                if (buffer != null && info.size > 0) {
+                                    emit(buffer, info.offset, info.size)
+                                }
+                                decoder.releaseOutputBuffer(outIndex, false)
+                                if (info.flags and
+                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                                ) {
+                                    outputDone = true
+                                }
+                            }
+                        }
+                    }
+                }
+                resampler.finish()
+            }
+        } catch (t: Throwable) {
+            if (t is IllegalStateException || t is IllegalArgumentException) {
+                throw IllegalStateException(
+                    t.message ?: "Android no pudo decodificar la rola", t
+                )
+            }
+            throw IllegalStateException(
+                "Android no pudo decodificar la rola: ${t.message}", t
+            )
+        } finally {
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            runCatching { extractor.release() }
+        }
+        check(target.length() > 100_000) {
+            "Android no decodificó la rola completa"
         }
         return target
     }
 
-    private fun findFfmpeg(): File? {
-        val candidates = mutableListOf<File>()
-        context.applicationInfo.nativeLibraryDir?.let {
-            candidates += File(it, "libffmpeg.so")
+    private fun bytesPerSample(encoding: Int): Int = when (encoding) {
+        AudioFormat.ENCODING_PCM_8BIT -> 1
+        AudioFormat.ENCODING_PCM_16BIT -> 2
+        AudioFormat.ENCODING_PCM_FLOAT -> 4
+        21 -> 3 // ENCODING_PCM_24BIT_PACKED (API 31)
+        22 -> 4 // ENCODING_PCM_32BIT (API 31)
+        else -> 2
+    }
+
+    private fun readSample(
+        buffer: ByteBuffer,
+        index: Int,
+        encoding: Int
+    ): Float = when (encoding) {
+        AudioFormat.ENCODING_PCM_8BIT ->
+            ((buffer.get(index).toInt() and 0xFF) - 128) / 128f
+        AudioFormat.ENCODING_PCM_FLOAT -> buffer.getFloat(index)
+        21 -> { // ENCODING_PCM_24BIT_PACKED
+            val value = (buffer.get(index).toInt() and 0xFF) or
+                ((buffer.get(index + 1).toInt() and 0xFF) shl 8) or
+                (buffer.get(index + 2).toInt() shl 16)
+            value / 8388608f
         }
-        listOf(context.filesDir, context.cacheDir).forEach { root ->
-            root.walkTopDown().maxDepth(4)
-                .filter { it.isFile && (it.name == "ffmpeg" || it.name == "libffmpeg.so") }
-                .forEach { candidates += it }
+        22 -> buffer.getInt(index) / 2147483648f
+        else -> buffer.getShort(index) / 32768f
+    }
+
+    /** Remuestreo lineal en flujo a 44.1 kHz estéreo f32le. */
+    private class StereoResampler(
+        private val out: BufferedOutputStream
+    ) {
+        private var inputIndex = -1L
+        private var outputIndex = 0L
+        private var prevLeft = 0f
+        private var prevRight = 0f
+        private var lastLeft = 0f
+        private var lastRight = 0f
+        private var inputRate = SAMPLE_RATE
+        private val bytes = ByteBuffer.allocate(64 * 1024)
+            .order(ByteOrder.LITTLE_ENDIAN)
+
+        fun push(stereo: FloatArray, sampleRate: Int) {
+            inputRate = sampleRate.coerceAtLeast(1)
+            var i = 0
+            while (i + 1 < stereo.size) {
+                prevLeft = lastLeft
+                prevRight = lastRight
+                lastLeft = stereo[i]
+                lastRight = stereo[i + 1]
+                inputIndex++
+                emitReady(final = false)
+                i += 2
+            }
         }
-        return candidates.firstOrNull { it.isFile && it.length() > 0 }
+
+        fun finish() {
+            emitReady(final = true)
+            flushBytes()
+        }
+
+        private fun emitReady(final: Boolean) {
+            if (inputIndex < 0) return
+            while (true) {
+                val position = outputIndex.toDouble() * inputRate /
+                    SAMPLE_RATE
+                if (position > inputIndex) break
+                if (!final && position > inputIndex - 1) break
+                val floor = position.toLong().coerceAtMost(inputIndex)
+                val fraction = (position - floor).toFloat()
+                val left: Float
+                val right: Float
+                when {
+                    floor >= inputIndex -> {
+                        left = lastLeft
+                        right = lastRight
+                    }
+                    floor == inputIndex - 1 -> {
+                        left = prevLeft + (lastLeft - prevLeft) * fraction
+                        right = prevRight + (lastRight - prevRight) * fraction
+                    }
+                    else -> {
+                        // No debería pasar: se emite en cuanto hay par.
+                        left = prevLeft
+                        right = prevRight
+                    }
+                }
+                if (bytes.remaining() < 8) flushBytes()
+                bytes.putFloat(left.coerceIn(-1f, 1f))
+                bytes.putFloat(right.coerceIn(-1f, 1f))
+                outputIndex++
+            }
+        }
+
+        private fun flushBytes() {
+            if (bytes.position() == 0) return
+            out.write(bytes.array(), 0, bytes.position())
+            bytes.clear()
+        }
     }
 
     // ---- Inferencia por pedazos ----
