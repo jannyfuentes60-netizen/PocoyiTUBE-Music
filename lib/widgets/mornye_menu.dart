@@ -189,7 +189,7 @@ class _QuickAction extends StatelessWidget {
                   action.onPressed!.call();
                 },
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: 4,
@@ -199,14 +199,14 @@ class _QuickAction extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   if (action.icon != null)
-                    Icon(action.icon, size: 24, color: color),
+                    Icon(action.icon, size: 25, color: color),
                   SizedBox(height: dense ? 4 : 7),
                   Text(
                     action.label,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: color,
-                      fontSize: 14,
+                      fontSize: 14.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -254,16 +254,16 @@ class _MenuRow extends StatelessWidget {
                   action.onPressed!.call();
                 },
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: 16,
-                vertical: dense ? 8 : 11,
+                vertical: dense ? 9 : 12,
               ),
               child: Row(
                 children: <Widget>[
                   if (action.icon != null) ...<Widget>[
-                    Icon(action.icon, size: 22, color: color),
+                    Icon(action.icon, size: 23, color: color),
                     SizedBox(width: dense ? 12 : 16),
                   ],
                   Expanded(
@@ -275,7 +275,7 @@ class _MenuRow extends StatelessWidget {
                           action.label,
                           style: theme.textTheme.bodyLarge?.copyWith(
                             color: color,
-                            fontSize: dense ? 16 : 17,
+                            fontSize: dense ? 16.5 : 17.5,
                             fontWeight: FontWeight.w400,
                           ),
                         ),
@@ -286,7 +286,7 @@ class _MenuRow extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 14,
+                              fontSize: 14.5,
                               color: theme.colorScheme.onSurface.withValues(
                                 alpha: 0.96,
                               ),
@@ -299,7 +299,7 @@ class _MenuRow extends StatelessWidget {
                   if (action.disclosure)
                     Icon(
                       CupertinoIcons.chevron_forward,
-                      size: 15,
+                      size: 16,
                       color: color,
                     ),
                 ],
@@ -373,7 +373,7 @@ Future<T?> showMornyeContextMenu<T>(
   List<MornyeMenuAction> quickActions = const <MornyeMenuAction>[],
   required List<List<MornyeMenuAction>> groups,
   bool dense = false,
-  double width = 250,
+  double width = 264,
 }) {
   HapticFeedback.lightImpact();
   final menuWidth = width.clamp(220.0, MediaQuery.sizeOf(context).width - 24);
@@ -382,7 +382,7 @@ Future<T?> showMornyeContextMenu<T>(
   final rowCount = groups.fold<int>(0, (sum, g) => sum + g.length);
   final estimatedHeight =
       20.0 +
-      rowCount * 44.0 +
+      rowCount * 48.0 +
       (groups.length - 1) * 17.0 +
       (quickActions.isEmpty ? 0.0 : 64.0 + 17.0);
   final media = MediaQuery.of(context);

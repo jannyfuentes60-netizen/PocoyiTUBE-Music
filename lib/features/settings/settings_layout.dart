@@ -33,10 +33,10 @@ import 'package:flutter/material.dart';
 /// secciones se dibujan dentro del mismo menú (Navigator anidado).
 abstract final class SettingsLayout {
   /// Margen horizontal de la página (16): nada pegado al borde.
-  static const double pageMargin = 16;
+  static const double pageMargin = 18;
 
   /// Radio de las tarjetas de grupo (Mornye `SettingsGroup`).
-  static const double groupRadius = 26;
+  static const double groupRadius = 28;
 
   /// Gap entre grupos de la lista principal.
   static const double groupGap = 24;
@@ -44,22 +44,22 @@ abstract final class SettingsLayout {
   /// Padding interno de cada fila (16h/12v): todas las filas miden
   /// lo mismo (título `bodyLarge` + subtítulo `bodySmall`).
   static const EdgeInsets rowPadding = EdgeInsets.symmetric(
-    horizontal: 16,
-    vertical: 11,
+    horizontal: 17,
+    vertical: 12.5,
   );
 
   /// Tamaño del icono de fila (24, Mornye `SettingsItem`).
-  static const double rowIconSize = 32;
+  static const double rowIconSize = 34;
 
   /// Gap entre el icono y el texto de la fila.
-  static const double rowIconGap = 12;
+  static const double rowIconGap = 13;
 
   /// Tamaño del chevron de fila (`CupertinoIcons.forward`).
-  static const double chevronSize = 16;
+  static const double chevronSize = 17;
 
   /// Indent del divisor entre filas (= padding 16 + icono 24 +
   /// gap 12): el divisor empieza donde empieza el texto.
-  static const double dividerIndent = 60;
+  static const double dividerIndent = 64;
 
   /// End indent del divisor entre filas.
   static const double dividerEndIndent = 16;
@@ -168,7 +168,7 @@ class SettingsSectionHeader extends StatelessWidget {
         child: Text(
           title.toUpperCase(),
           style: theme.textTheme.labelLarge?.copyWith(
-            fontSize: 13,
+            fontSize: 13.5,
             color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
             fontWeight: FontWeight.w600,
             letterSpacing: 0.6,
@@ -194,7 +194,7 @@ class SettingsNote extends StatelessWidget {
       child: Text(
         text,
         style: theme.textTheme.bodySmall?.copyWith(
-          fontSize: 13,
+          fontSize: 13.5,
           height: 1.3,
           letterSpacing: -0.2,
           color: theme.colorScheme.onSurfaceVariant,
@@ -292,10 +292,10 @@ class SettingsRow extends StatelessWidget {
                     _tileColor(iconColor),
                   ],
                 ),
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(10),
               ),
               alignment: Alignment.center,
-              child: Icon(icon, size: 19, color: Colors.white),
+              child: Icon(icon, size: 20, color: Colors.white),
             ),
             const SizedBox(width: SettingsLayout.rowIconGap),
           ],
@@ -314,7 +314,7 @@ class SettingsRow extends StatelessWidget {
                         style:
                             titleStyle ??
                             theme.textTheme.bodyLarge?.copyWith(
-                              fontSize: 17,
+                              fontSize: 17.5,
                               height: 1.2,
                               letterSpacing: -0.4,
                             ),
@@ -335,7 +335,7 @@ class SettingsRow extends StatelessWidget {
                         ? null
                         : TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 13,
+                      fontSize: 13.5,
                       height: 1.25,
                       letterSpacing: -0.2,
                       color: scheme.onSurfaceVariant,

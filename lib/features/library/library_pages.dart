@@ -173,7 +173,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
     padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
     child: Text(
       title,
-      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
     ),
   );
 
@@ -219,7 +219,8 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
             ),
           )
         else
-          SliverList.builder(
+          SliverFixedExtentList.builder(
+            itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
             itemCount: (_accountPlaylists ?? const <MediaItem>[]).length,
             itemBuilder: (context, index) {
@@ -227,20 +228,20 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 20,
-                  vertical: 6,
+                  vertical: 7,
                 ),
                 leading: CoverImage.forItem(
                   playlist,
-                  width: 52,
-                  height: 52,
-                  borderRadius: BorderRadius.circular(8),
+                  width: 56,
+                  height: 56,
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 title: Text(
                   playlist.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 16.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -289,7 +290,8 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
             ),
           )
         else
-          SliverList.builder(
+          SliverFixedExtentList.builder(
+            itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
             itemCount: library.playlists.length,
             itemBuilder: (context, index) {
@@ -304,30 +306,30 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 20,
-                  vertical: 6,
+                  vertical: 7,
                 ),
                 leading: playlist.coverTrack == null
                     ? Container(
-                        width: 52,
-                        height: 52,
+                        width: 56,
+                        height: 56,
                         decoration: BoxDecoration(
                           color: Theme.of(context)
                               .colorScheme
                               .surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: const Icon(CupertinoIcons.music_note_list),
                       )
                     : CoverHero(
                         tag: coverHeroTag('library-playlists:$index', item),
-                        radius: 8,
-                        otherRadius: 16,
+                        radius: 10,
+                        otherRadius: 18,
                         imageUrl: playlist.coverTrack!.thumbnailUrl,
                         child: CoverImage.forItem(
                           playlist.coverTrack!,
-                          width: 52,
-                          height: 52,
-                          borderRadius: BorderRadius.circular(8),
+                          width: 56,
+                          height: 56,
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
                 title: Text(
@@ -335,7 +337,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 16.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -435,7 +437,7 @@ class _RecommendedPickerState extends State<_RecommendedPicker> {
                 child: Text(
                   context.s.fillWithRecommended,
                   style: const TextStyle(
-                    fontSize: 19,
+                    fontSize: 20,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -540,7 +542,8 @@ class SavedItemsPage extends ConsumerWidget {
             ),
           )
         else
-          SliverList.builder(
+          SliverFixedExtentList.builder(
+            itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
             itemCount: items.length,
             itemBuilder: (context, index) {
@@ -622,7 +625,8 @@ class LibraryArtistsPage extends ConsumerWidget {
             ),
           )
         else
-          SliverList.builder(
+          SliverFixedExtentList.builder(
+            itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
             itemCount: artists.length,
             itemBuilder: (context, index) {
@@ -709,7 +713,8 @@ class LibraryAlbumsPage extends ConsumerWidget {
             ),
           )
         else
-          SliverList.builder(
+          SliverFixedExtentList.builder(
+            itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
             itemCount: albums.length,
             itemBuilder: (context, index) {
@@ -763,7 +768,8 @@ class LibrarySongsPage extends ConsumerWidget {
             ),
           )
         else
-          SliverList.builder(
+          SliverFixedExtentList.builder(
+            itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
             itemCount: downloads.length,
             itemBuilder: (context, index) {

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_strings.dart';
@@ -129,13 +128,12 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
       body: Stack(
         children: <Widget>[
           CustomScrollView(
-            scrollCacheExtent: const ScrollCacheExtent.pixels(600),
             slivers: <Widget>[
               SliverToBoxAdapter(
                 child: Stack(
                   children: <Widget>[
                     SizedBox(
-                      height: 372,
+                      height: 384,
                       width: double.infinity,
                       // La foto vuela desde la fila/tarjeta y se acomoda
                       // como cabecera ancha (radio -> 0). Si el browse
@@ -206,7 +204,7 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.headlineMedium?.copyWith(
-                              fontSize: 34,
+                              fontSize: 35,
                               fontWeight: FontWeight.w800,
                               letterSpacing: -0.6,
                             ),
@@ -353,8 +351,8 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                                   imageUrl: latest.thumbnailUrl,
                                   child: CoverImage.forItem(
                                     latest,
-                                    width: 76,
-                                    height: 76,
+                                    width: 82,
+                                    height: 82,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                 ),
@@ -414,7 +412,8 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                 ],
                 if (topSongs.isNotEmpty) ...<Widget>[
                   SliverToBoxAdapter(child: _SectionTitle(context.s.popular)),
-                  SliverList.builder(
+                  SliverFixedExtentList.builder(
+                    itemExtent: SongRow.height,
                     addAutomaticKeepAlives: false,
                     itemCount: topSongs.length,
                     itemBuilder: (context, index) {
@@ -598,7 +597,7 @@ class _SectionTitle extends StatelessWidget {
       child: Text(
         title,
         style: const TextStyle(
-          fontSize: 20,
+          fontSize: 21,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.3,
         ),

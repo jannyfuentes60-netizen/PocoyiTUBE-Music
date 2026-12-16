@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_strings.dart';
@@ -152,7 +151,6 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
       body: CoverTintBackground(
         imageUrl: coverUrl,
         child: CustomScrollView(
-          scrollCacheExtent: const ScrollCacheExtent.pixels(600),
           slivers: <Widget>[
             CollectionTopBarSliver(
               onShare: () => unawaited(shareMediaItem(context, ref, item)),
@@ -224,8 +222,8 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                           ),
                           child: CoverImage(
                             url: coverUrl,
-                            width: 238,
-                            height: 238,
+                            width: 250,
+                            height: 250,
                             borderRadius: BorderRadius.circular(
                               PocoyiDesign.detailCoverRadius,
                             ),
@@ -240,7 +238,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                       explicit: item.explicit,
                       maxLines: 2,
                       style: theme.textTheme.titleLarge?.copyWith(
-                        fontSize: 26,
+                        fontSize: 27,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.4,
                       ),
@@ -335,13 +333,13 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                             icon: const Icon(CupertinoIcons.play_fill),
                             label: Text(context.s.listen),
                             style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(54),
+                              minimumSize: const Size.fromHeight(56),
                               textStyle: const TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w700,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(27),
+                                borderRadius: BorderRadius.circular(28),
                               ),
                             ),
                           ),
@@ -356,13 +354,13 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                             icon: const Icon(CupertinoIcons.arrow_down_circle),
                             label: Text(context.s.download),
                             style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(54),
+                              minimumSize: const Size.fromHeight(56),
                               textStyle: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(27),
+                                borderRadius: BorderRadius.circular(28),
                               ),
                             ),
                           ),

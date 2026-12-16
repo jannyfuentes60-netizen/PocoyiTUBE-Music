@@ -163,7 +163,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   );
   late double _target = widget.collapsed ? 1 : 0;
   late final _tabOpacity = _controller.drive(const _TabOpacity());
-  static const double _compactSize = 52;
+  static const double _compactSize = MornyeBarSizes.compactCircle;
   // Las cápsulas laterales se mueven entre lotes de fondo; sus lentes
   // se mantienen montadas con estas claves.
   final _leadingSurfaceKey = GlobalKey();
@@ -294,7 +294,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
       child: MornyeGlass.navigation(
         blurEnabled: blurEnabled,
         tintOpacity: MornyeTheme.navigationOpacity(context),
-        radius: 26,
+        radius: 27,
         child: const SizedBox.expand(),
       ),
     );
@@ -391,8 +391,11 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Opacity(
-                        opacity: hidden.contains(index) ? 0 : 1,
+                      Visibility(
+                        visible: !hidden.contains(index),
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: <Widget>[
@@ -450,8 +453,11 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             height: _compactSize,
           ),
           color: index == selectedIndex ? accent : inactiveIconColor,
-          icon: Opacity(
-            opacity: shown ? 1 : 0,
+          icon: Visibility(
+            visible: shown,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
@@ -504,7 +510,8 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
         // Centro del icono de pestaña medido desde abajo de la barra:
         // mitad de la píldora (64) + mitad de etiqueta y hueco.
         final fullIconBottom =
-            math.max(64, 37 + labelHeight) / 2 + (labelHeight + 2) / 2;
+            math.max(MornyeBarSizes.tabBarHeight, 39 + labelHeight) / 2 +
+            (labelHeight + 2) / 2;
         const tabInset = 6.0;
         double fullIconStart(int index) =>
             tabInset +
@@ -544,14 +551,14 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
               final index = leading ? leadingIndex : destinations.length - 1;
               final origin = fullIconStart(index);
               final offset =
-                  ((leading ? origin : constraints.maxWidth - origin) - 26) *
+                  ((leading ? origin : constraints.maxWidth - origin) - 27) *
                   (1 - amount);
               const size = _compactSize;
               final shown = amount != 0;
               return PositionedDirectional(
                 start: leading ? offset : null,
                 end: leading ? null : offset,
-                bottom: fullIconBottom * (1 - amount) + 26 * amount - 26,
+                bottom: fullIconBottom * (1 - amount) + 27 * amount - 27,
                 width: size,
                 height: size,
                 child: IgnorePointer(
@@ -619,7 +626,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                     child: MornyeGlass.navigation(
                       blurEnabled: blurEnabled,
                       tintOpacity: MornyeTheme.navigationOpacity(context),
-                      radius: lerpDouble(32, 26, amount)!,
+                      radius: lerpDouble(33, 27, amount)!,
                       child: const SizedBox.expand(),
                     ),
                   ),
@@ -681,13 +688,19 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                               child: Row(
                                 children: [
                                   SizedBox(
-                                    width: 60 * amount,
-                                    height: hasPlayer ? 48 + 4 * amount : 52,
+                                    width: 62 * amount,
+                                    height: hasPlayer
+                                        ? MornyeBarSizes.playerRowHeight +
+                                              2 * amount
+                                        : MornyeBarSizes.compactCircle,
                                   ),
                                   Expanded(child: player),
                                   SizedBox(
-                                    width: 60 * amount,
-                                    height: hasPlayer ? 48 + 4 * amount : 52,
+                                    width: 62 * amount,
+                                    height: hasPlayer
+                                        ? MornyeBarSizes.playerRowHeight +
+                                              2 * amount
+                                        : MornyeBarSizes.compactCircle,
                                   ),
                                 ],
                               ),

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -473,7 +472,6 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
         context.s.profile.toLowerCase().contains(_query.toLowerCase()) ||
         profileName.toLowerCase().contains(_query.toLowerCase());
     return ListView(
-      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       // Fase 3.11: margen de página 16 en todos los lados (nada
       // pegado al borde: la 3.6 lo dejó a 0 y el usuario pidió aire).
       // El buscador, la tarjeta de perfil y los grupos heredan este
@@ -570,8 +568,10 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
               borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () =>
-                      _openSettingsPage(context, const AccountIntegrationsScreen()),
+                onTap: () => _openSettingsPage(
+                  context,
+                  const AccountIntegrationsScreen(),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,

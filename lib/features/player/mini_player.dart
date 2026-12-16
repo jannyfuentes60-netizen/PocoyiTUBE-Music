@@ -105,7 +105,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
         _dragDx = 0;
       },
       child: SizedBox(
-        height: 48,
+        height: MornyeBarSizes.playerRowHeight,
         child: Row(
           children: <Widget>[
             SizedBox(width: widget.compact ? 8 : 12),
@@ -117,7 +117,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                   videoId: videoId,
                   width: MornyeBarSizes.miniCover,
                   height: MornyeBarSizes.miniCover,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(8),
                 ),
               ),
             ),
@@ -173,7 +173,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
     );
     if (widget.bare) {
       return MornyeGlassPress(
-        radius: 32,
+        radius: 34,
         child: Material(color: Colors.transparent, child: content),
       );
     }
@@ -181,7 +181,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
     // real no tiene ctor `.chrome`; es `.navigation` con el tinte chrome.
     // Press de vidrio (glassPress 300 ms / 0.25) como en Mornye.
     return MornyeGlassPress(
-      radius: 32,
+      radius: 34,
       child: MornyeGlass.navigation(
         blurEnabled: ref.watch(glassActuallyEnabledProvider),
         tintOpacity: MornyeTheme.chromeOpacity(context),

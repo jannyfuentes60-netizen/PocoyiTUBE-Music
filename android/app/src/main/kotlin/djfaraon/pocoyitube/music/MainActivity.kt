@@ -407,13 +407,6 @@ class MainActivity : FlutterFragmentActivity() {
                     val volume = (call.arguments as? Map<*, *>)?.get("volume") as? Number
                     container().playerManager.setVolume(volume?.toFloat() ?: 1f)
                 }
-                "setKaraokeVocalLevel" -> runPlayerOp(result) {
-                    val level = (call.arguments as? Map<*, *>)?.get("level")
-                        as? Number
-                    container().playerManager.setKaraokeVocalLevel(
-                        level?.toFloat() ?: 1f
-                    )
-                }
                 "setAutoMix" -> runPlayerOp(result) {
                     val args = call.arguments as? Map<*, *>
                     container().playerManager.setAutoMix(
@@ -529,17 +522,6 @@ class MainActivity : FlutterFragmentActivity() {
             DiscordLoginView.VIEW_TYPE,
             DiscordLoginViewFactory()
         )
-        // Karaoke IA: progreso de separación hacia la hoja en Dart.
-        container().playerManager.onKaraokeProgress = { phase, pct ->
-            runOnUiThread {
-                runCatching {
-                    hostChannel?.invokeMethod(
-                        "onKaraokeProgress",
-                        mapOf("phase" to phase, "percent" to pct)
-                    )
-                }
-            }
-        }
         registerPlayerStateEventChannel(flutterEngine)
         registerDownloadsEventChannel(flutterEngine)
         registerAudioRouteEventChannel(flutterEngine)

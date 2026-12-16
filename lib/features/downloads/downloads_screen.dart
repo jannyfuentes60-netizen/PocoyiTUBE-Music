@@ -643,14 +643,17 @@ class _RecentlyAddedTile extends StatelessWidget {
               title: item.title,
               explicit: item.explicit,
               maxLines: 2,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+              style: const TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w500,
+              ),
             ),
             Text(
               item.channel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 14.5,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
@@ -1166,7 +1169,7 @@ class _DownloadRowState extends ConsumerState<_DownloadRow> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 14.5,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),

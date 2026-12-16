@@ -7,7 +7,7 @@ import '../../core/models/media.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
-import '../../core/theme/mornye_tokens.dart';
+import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/song_row.dart';
 
@@ -235,26 +235,23 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
               addAutomaticKeepAlives: false,
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
               itemCount: upcoming.length,
-              itemExtent: 55,
+              itemExtent: 60,
               itemBuilder: (context, index) {
                 final track = upcoming[index];
                 return ListTile(
                   contentPadding: const EdgeInsetsDirectional.only(start: 12),
-                  minTileHeight: 55,
+                  minTileHeight: 60,
                   minVerticalPadding: 6,
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      color: PocoyiColors.darkSurfaceVariant,
-                      child: track.thumbnailUrl != null
-                          ? Image.network(
-                              track.thumbnailUrl!,
-                              fit: BoxFit.cover,
-                            )
-                          : const Icon(Icons.music_note),
-                    ),
+                  // Portada cacheada y decodificada a su tamaño
+                  // exacto (antes Image.network a resolución
+                  // completa por fila de la cola).
+                  leading: CoverImage(
+                    url: track.thumbnailUrl,
+                    videoId: track.videoId,
+                    width: 44,
+                    height: 44,
+                    borderRadius: BorderRadius.circular(8),
+                    iconSize: 22,
                   ),
                   title: ExplicitTitle(
                     title: track.title,

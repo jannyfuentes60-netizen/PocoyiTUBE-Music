@@ -68,6 +68,26 @@ abstract final class PocoyiTheme {
     ),
     // Extensión de Mornye (solo vidrio): la leen `MornyeGlass` y la
     // píldora vendoreados (`glassClarityOf`, `navigationOpacity`, …).
+    // 1.0.8+81: todo un pelín más grande (pedido del usuario).
+    // Escala tipográfica iOS, no un zoom que rompa layouts fijos.
+    textTheme: const TextTheme(
+      displayLarge: TextStyle(fontSize: 58, height: 1.05),
+      displayMedium: TextStyle(fontSize: 47, height: 1.08),
+      displaySmall: TextStyle(fontSize: 38, height: 1.1),
+      headlineLarge: TextStyle(fontSize: 34, height: 1.12),
+      headlineMedium: TextStyle(fontSize: 30, height: 1.15),
+      headlineSmall: TextStyle(fontSize: 25, height: 1.18),
+      titleLarge: TextStyle(fontSize: 23, height: 1.2),
+      titleMedium: TextStyle(fontSize: 17.5, height: 1.25),
+      titleSmall: TextStyle(fontSize: 15.5, height: 1.3),
+      bodyLarge: TextStyle(fontSize: 17, height: 1.35),
+      bodyMedium: TextStyle(fontSize: 15.5, height: 1.35),
+      bodySmall: TextStyle(fontSize: 13.5, height: 1.35),
+      labelLarge: TextStyle(fontSize: 15, height: 1.3),
+      labelMedium: TextStyle(fontSize: 13, height: 1.3),
+      labelSmall: TextStyle(fontSize: 12, height: 1.3),
+    ),
+    iconTheme: const IconThemeData(size: 26),
     extensions: const <ThemeExtension<dynamic>>[MornyeTheme()],
     // Mensajes de abajo estilo iOS: pastilla flotante redondeada,
     // nada de la barra Android pegada al borde.
@@ -75,7 +95,7 @@ abstract final class PocoyiTheme {
       backgroundColor: const Color(0xE62C2C2E),
       contentTextStyle: const TextStyle(
         color: Colors.white,
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: FontWeight.w500,
       ),
       behavior: SnackBarBehavior.floating,
@@ -102,20 +122,38 @@ abstract final class PocoyiTheme {
       surfaceContainerHigh: Color(0xFFE5E5EA),
       outline: PocoyiColors.lightOutline,
     ),
+    // 1.0.8+81: todo un pelín más grande (pedido del usuario).
+    // Escala tipográfica iOS, no un zoom que rompa layouts fijos.
+    textTheme: const TextTheme(
+      displayLarge: TextStyle(fontSize: 58, height: 1.05),
+      displayMedium: TextStyle(fontSize: 47, height: 1.08),
+      displaySmall: TextStyle(fontSize: 38, height: 1.1),
+      headlineLarge: TextStyle(fontSize: 34, height: 1.12),
+      headlineMedium: TextStyle(fontSize: 30, height: 1.15),
+      headlineSmall: TextStyle(fontSize: 25, height: 1.18),
+      titleLarge: TextStyle(fontSize: 23, height: 1.2),
+      titleMedium: TextStyle(fontSize: 17.5, height: 1.25),
+      titleSmall: TextStyle(fontSize: 15.5, height: 1.3),
+      bodyLarge: TextStyle(fontSize: 17, height: 1.35),
+      bodyMedium: TextStyle(fontSize: 15.5, height: 1.35),
+      bodySmall: TextStyle(fontSize: 13.5, height: 1.35),
+      labelLarge: TextStyle(fontSize: 15, height: 1.3),
+      labelMedium: TextStyle(fontSize: 13, height: 1.3),
+      labelSmall: TextStyle(fontSize: 12, height: 1.3),
+    ),
+    iconTheme: const IconThemeData(size: 26),
     extensions: const <ThemeExtension<dynamic>>[MornyeTheme()],
     snackBarTheme: SnackBarThemeData(
       backgroundColor: const Color(0xE61C1C1E),
       contentTextStyle: const TextStyle(
         color: Colors.white,
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: FontWeight.w500,
       ),
       behavior: SnackBarBehavior.floating,
       elevation: 0,
       insetPadding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(28),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
     ),
     useMaterial3: true,
   );
@@ -123,16 +161,16 @@ abstract final class PocoyiTheme {
 
 /// Radios Mornye (§6.4).
 abstract final class MornyeRadii {
-  static const double panel = 32;
-  static const double navBar = 32;
-  static const double compactCircle = 26;
-  static const double miniPlayer = 32;
-  static const double topPicksCard = 12;
-  static const double shelfCover = 10;
-  static const double quickPlay = 10;
-  static const double sheet = 32;
-  static const double chip = 24;
-  static const double miniCover = 12;
+  static const double panel = 34;
+  static const double navBar = 34;
+  static const double compactCircle = 27;
+  static const double miniPlayer = 34;
+  static const double topPicksCard = 14;
+  static const double shelfCover = 12;
+  static const double quickPlay = 12;
+  static const double sheet = 34;
+  static const double chip = 26;
+  static const double miniCover = 14;
 }
 
 /// Diseño unificado 5.5 (Mornye + referencia visual BitChord, sin
@@ -142,16 +180,16 @@ abstract final class MornyeRadii {
 /// rola. Las pantallas usan estos valores en vez de números sueltos.
 abstract final class PocoyiDesign {
   static const double pageMargin = 20;
-  static const double coverRadius = 12;
-  static const double cardRadius = 16;
-  static const double rowCoverRadius = 8;
-  static const double shelfCoverRadius = 10;
-  static const double detailCoverRadius = 16;
+  static const double coverRadius = 14;
+  static const double cardRadius = 18;
+  static const double rowCoverRadius = 10;
+  static const double shelfCoverRadius = 12;
+  static const double detailCoverRadius = 18;
 
   /// Título grande de raíz de pestaña (Biblioteca/Descargas de la
   /// captura: grande, negrita, tracking cerrado).
   static const TextStyle tabTitle = TextStyle(
-    fontSize: 32,
+    fontSize: 34,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.8,
     height: 1.1,
@@ -159,7 +197,7 @@ abstract final class PocoyiDesign {
 
   /// Título de sección ("Agregados recientemente").
   static const TextStyle sectionTitle = TextStyle(
-    fontSize: 22,
+    fontSize: 23,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.4,
   );
@@ -226,11 +264,11 @@ abstract final class MornyeBarSizes {
   static const double sideMargin = 20;
   static const double bottomMargin = 8;
   static const double maxWidth = 600;
-  static const double iconSize = 25;
-  static const double labelSize = 11;
-  static const double minItemHeight = 54;
-  static const double compactCircle = 52;
-  static const double playerRowHeight = 48;
+  static const double iconSize = 26;
+  static const double labelSize = 11.5;
+  static const double minItemHeight = 56;
+  static const double compactCircle = 54;
+  static const double playerRowHeight = 52;
 
   /// Hueco entre la pastilla del reproductor y la barra de pestañas
   /// (Mornye `tabGap` 8 con pestañas de vidrio: el pad de 8 de
@@ -270,8 +308,8 @@ abstract final class MornyeBarSizes {
   /// (padding vertical 5) y :805 (minHeight 54). La barra de pestañas
   /// mide exactamente esto — sin el pad exterior de 8+8 de MornyeTabBar
   /// (que la dejaba en 80) — por decisión del usuario en la fase 3.3.
-  static const double tabBarHeight = 64;
-  static const double miniCover = 38;
+  static const double tabBarHeight = 66;
+  static const double miniCover = 42;
   static const double foldThresholdDp = 28;
 }
 
@@ -294,8 +332,8 @@ abstract final class MornyePlayer {
 
   /// Header compacto (letra/cola abiertas): portada 72 dp (56 en
   /// ventana corta), título 18 / artista 16.
-  static const double compactCover = 72;
-  static const double compactCoverShort = 56;
+  static const double compactCover = 76;
+  static const double compactCoverShort = 60;
 
   /// Inset de contenido: 28 + horizontalInset 8 = 36
   /// (`mornyeLyricsContentInset`, `mornye_player_layout.dart:36`).
@@ -303,12 +341,12 @@ abstract final class MornyePlayer {
 
   /// Header: botón 48 dp, icono compacto 28 dp, títulos 20/18 w600
   /// lineHeight 1.2, artista onSurface alfa 0.72.
-  static const double headerButtonSize = 48;
-  static const double compactIconSize = 28;
+  static const double headerButtonSize = 50;
+  static const double compactIconSize = 29;
   static const double headerLineHeight = 1.2;
   static const double artistAlpha = 0.72;
-  static const double titleFontSize = 20;
-  static const double artistFontSize = 18;
+  static const double titleFontSize = 21;
+  static const double artistFontSize = 19;
 
   /// Timeline: padding horizontal 28, tiempos bodySmall
   /// onSurfaceVariant, levantados -12 dp bajo la pista
@@ -326,11 +364,11 @@ abstract final class MornyePlayer {
   /// Transporte (teléfono, no compacto): saltos 40 dp, play 60 dp
   /// sonando / 54 dp en pausa, mismo objetivo táctil de 68 dp,
   /// iconos de modo 20 dp, padding horizontal 32.
-  static const double skipIconSize = 40;
-  static const double playIconPlaying = 60;
-  static const double playIconPaused = 54;
-  static const double playTouchTarget = 68;
-  static const double modeIconSize = 20;
+  static const double skipIconSize = 42;
+  static const double playIconPlaying = 62;
+  static const double playIconPaused = 56;
+  static const double playTouchTarget = 70;
+  static const double modeIconSize = 21;
   static const double transportPaddingH = 32;
 
   /// Volumen: alto 44 dp, pista 6 dp, activo blanco 0.70, inactivo
@@ -349,7 +387,7 @@ abstract final class MornyePlayer {
   /// el código real de Mornye; el 1.4 de la 3.3 estaba mal), padding
   /// vertical 10 dp, inactiva alfa 0.48 (escala 0.96), focusInset 6% de
   /// la altura clamped 16–48, lista con inset horizontal 36.
-  static const double lyricFontSize = 34;
+  static const double lyricFontSize = 35;
   static const double lyricLineHeight = 1.3;
   static const double lyricPaddingV = 10;
   static const double lyricInactiveAlpha = 0.48;

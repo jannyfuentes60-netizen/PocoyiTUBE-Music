@@ -10,7 +10,6 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
 import '../../core/providers/runtime_profile_provider.dart';
-import '../../core/theme/mornye_motion.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/bottom_clearance.dart';
 import '../../widgets/desktop_platform.dart';
@@ -497,7 +496,7 @@ class _SectionHeader extends StatelessWidget {
           child: Text(
             title,
             style: const TextStyle(
-              fontSize: 20,
+              fontSize: 21,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.3,
             ),
@@ -532,30 +531,25 @@ class _CuratedSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(top: top),
-      child: AnimatedSize(
-        alignment: AlignmentDirectional.topStart,
-        duration: const Duration(milliseconds: 350),
-        curve: MornyeMotion.standardCurve,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                  ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
                 ),
               ),
             ),
-            child,
-          ],
-        ),
+          ),
+          child,
+        ],
       ),
     );
   }
@@ -713,77 +707,72 @@ class _HomeSectionView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Padding(
       padding: EdgeInsets.only(top: top),
-      child: AnimatedSize(
-        alignment: AlignmentDirectional.topStart,
-        duration: const Duration(milliseconds: 350),
-        curve: MornyeMotion.standardCurve,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  HomeScreen._sectionTitle(context, section),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                  ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Semantics(
+              header: true,
+              child: Text(
+                HomeScreen._sectionTitle(context, section),
+                style: const TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
                 ),
               ),
             ),
-            switch (section.kind) {
-              'topPicks' => _TopPicksRow(
-                items: section.items,
-                origin: origin,
-                onTap: (item, heroTag, heroRadius) => HomeScreen._play(
-                  context,
-                  ref,
-                  item,
-                  section.items,
-                  heroTag: heroTag,
-                  heroFromRadius: heroRadius,
-                ),
-                onLongPress: (item, anchor) =>
-                    _showItemMenu(context, ref, item, anchor, section.items),
+          ),
+          switch (section.kind) {
+            'topPicks' => _TopPicksRow(
+              items: section.items,
+              origin: origin,
+              onTap: (item, heroTag, heroRadius) => HomeScreen._play(
+                context,
+                ref,
+                item,
+                section.items,
+                heroTag: heroTag,
+                heroFromRadius: heroRadius,
               ),
-              'quickPlay' => QuickPicksGrid(
-                items: section.items,
-                origin: origin,
-                onTap: (item, heroTag, heroRadius) => HomeScreen._play(
-                  context,
-                  ref,
-                  item,
-                  section.items,
-                  heroTag: heroTag,
-                  heroFromRadius: heroRadius,
-                ),
-                onLongPress: (item, anchor) =>
-                    _showItemMenu(context, ref, item, anchor, section.items),
+              onLongPress: (item, anchor) =>
+                  _showItemMenu(context, ref, item, anchor, section.items),
+            ),
+            'quickPlay' => QuickPicksGrid(
+              items: section.items,
+              origin: origin,
+              onTap: (item, heroTag, heroRadius) => HomeScreen._play(
+                context,
+                ref,
+                item,
+                section.items,
+                heroTag: heroTag,
+                heroFromRadius: heroRadius,
               ),
-              // 'recentlyPlayed', 'recentlyAdded', 'recommended',
-              // 'ytmShelf' y cualquier kind desconocido: estantería
-              // horizontal. Las secciones de lista ya no llegan
-              // aquí: se aplanan en el sliver (5.10).
-              _ => _ShelfRow(
-                items: section.items,
-                origin: origin,
-                onTap: (item, heroTag, heroRadius) => HomeScreen._play(
-                  context,
-                  ref,
-                  item,
-                  section.items,
-                  heroTag: heroTag,
-                  heroFromRadius: heroRadius,
-                ),
-                onLongPress: (item, anchor) =>
-                    _showItemMenu(context, ref, item, anchor, section.items),
+              onLongPress: (item, anchor) =>
+                  _showItemMenu(context, ref, item, anchor, section.items),
+            ),
+            // 'recentlyPlayed', 'recentlyAdded', 'recommended',
+            // 'ytmShelf' y cualquier kind desconocido: estantería
+            // horizontal. Las secciones de lista ya no llegan
+            // aquí: se aplanan en el sliver (5.10).
+            _ => _ShelfRow(
+              items: section.items,
+              origin: origin,
+              onTap: (item, heroTag, heroRadius) => HomeScreen._play(
+                context,
+                ref,
+                item,
+                section.items,
+                heroTag: heroTag,
+                heroFromRadius: heroRadius,
               ),
-            },
-          ],
-        ),
+              onLongPress: (item, anchor) =>
+                  _showItemMenu(context, ref, item, anchor, section.items),
+            ),
+          },
+        ],
       ),
     );
   }
@@ -827,8 +816,8 @@ Widget _titleText(BuildContext context, MediaItem item) {
     explicit: item.explicit,
     style: theme.textTheme.labelLarge?.copyWith(
       color: theme.colorScheme.onSurface,
-      fontSize: 13,
-      fontWeight: FontWeight.w400,
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
     ),
   );
 }
@@ -843,7 +832,7 @@ Widget _artistText(BuildContext context, String text) {
     overflow: TextOverflow.ellipsis,
     style: theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
-      fontSize: 13,
+      fontSize: 13.5,
     ),
   );
 }
@@ -897,8 +886,8 @@ class _TopPicksRow extends StatelessWidget {
     final theme = Theme.of(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final cardWidth = isDesktopPlatform
-        ? 320.0
-        : math.min(screenWidth * 0.61, 280.0);
+        ? 336.0
+        : math.min(screenWidth * 0.64, 292.0);
     final cardHeight = cardWidth * 4 / 3;
     return SizedBox(
       height: cardHeight,
@@ -931,9 +920,9 @@ class _TopPicksRow extends StatelessWidget {
                 child: InkWell(
                   onTap: () =>
                       onTap(item, coverHeroTag('$origin:$index', item), 12),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     child: Stack(
                       fit: StackFit.expand,
                       children: <Widget>[
@@ -960,7 +949,7 @@ class _TopPicksRow extends StatelessWidget {
                           tag: item.browseId == null
                               ? null
                               : coverHeroTag('$origin:$index', item),
-                          radius: 12,
+                          radius: 14,
                           otherRadius: item.isArtist ? 0 : 16,
                           imageUrl: item.thumbnailUrl,
                           child: CoverImage.forItem(
@@ -989,7 +978,7 @@ class _TopPicksRow extends StatelessWidget {
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.08),
                             ),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                         // Botón de descarga VISIBLE arriba a la derecha
@@ -1017,7 +1006,7 @@ class _TopPicksRow extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: Colors.white.withValues(alpha: 0.82),
-                                  fontSize: 13,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
@@ -1028,7 +1017,7 @@ class _TopPicksRow extends StatelessWidget {
                                 maxLines: 2,
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: Colors.white,
-                                  fontSize: 13,
+                                  fontSize: 17,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -1039,7 +1028,7 @@ class _TopPicksRow extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     color: Colors.white.withValues(alpha: 0.9),
-                                    fontSize: 13,
+                                    fontSize: 14,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -1078,9 +1067,9 @@ class _ShelfRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final coverSize = isDesktopPlatform ? 168.0 : 120.0;
+    final coverSize = isDesktopPlatform ? 176.0 : 128.0;
     return SizedBox(
-      height: coverSize + 52 * textScale,
+      height: coverSize + 56 * textScale,
       // 1.0.3: extent fijo (cover + gap) como Mornye Explore y sin
       // scrollCacheExtent inventado; la tarjeta va en el
       // RepaintBoundary del delegate, sin uno manual duplicado.
@@ -1102,8 +1091,8 @@ class _ShelfRow extends StatelessWidget {
                 width: coverSize,
                 child: InkWell(
                   onTap: () =>
-                      onTap(item, coverHeroTag('$origin:$index', item), 10),
-                  borderRadius: BorderRadius.circular(10),
+                      onTap(item, coverHeroTag('$origin:$index', item), 12),
+                  borderRadius: BorderRadius.circular(12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
@@ -1114,8 +1103,8 @@ class _ShelfRow extends StatelessWidget {
                           _coverImage(
                             item,
                             width: coverSize,
-                            height: 120,
-                            radius: 10,
+                            height: coverSize,
+                            radius: 12,
                             heroTag: coverHeroTag('$origin:$index', item),
                           ),
                           Positioned(
@@ -1166,8 +1155,8 @@ class QuickPicksGrid extends StatelessWidget {
   final void Function(MediaItem item, Offset anchor) onLongPress;
 
   static const int rows = 3;
-  static const double rowHeight = 64;
-  static const double rowGap = 4;
+  static const double rowHeight = 68;
+  static const double rowGap = 6;
 
   @override
   Widget build(BuildContext context) {
@@ -1183,7 +1172,7 @@ class QuickPicksGrid extends StatelessWidget {
         return SizedBox(
           height: rows * rowHeight + (rows - 1) * rowGap,
           child: ListView.builder(
-        addAutomaticKeepAlives: false,
+            addAutomaticKeepAlives: false,
             scrollDirection: Axis.horizontal,
             itemExtent: columnWidth + 16,
             padding: const EdgeInsets.only(left: 20, right: 4),
@@ -1218,15 +1207,15 @@ class QuickPicksGrid extends StatelessWidget {
       item,
       onLongPress,
       child: InkWell(
-        onTap: () => onTap(item, coverHeroTag('$origin:$index', item), 8),
+        onTap: () => onTap(item, coverHeroTag('$origin:$index', item), 10),
         borderRadius: BorderRadius.circular(12),
         child: Row(
           children: <Widget>[
             _coverImage(
               item,
-              width: 52,
-              height: 52,
-              radius: 8,
+              width: 56,
+              height: 56,
+              radius: 10,
               heroTag: coverHeroTag('$origin:$index', item),
             ),
             const SizedBox(width: 12),
@@ -1240,7 +1229,7 @@ class QuickPicksGrid extends StatelessWidget {
                     explicit: item.explicit,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurface,
-                      fontSize: 14,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1251,7 +1240,7 @@ class QuickPicksGrid extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
-                        fontSize: 13,
+                        fontSize: 13.5,
                       ),
                     ),
                 ],

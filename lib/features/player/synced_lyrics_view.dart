@@ -726,6 +726,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                 return false;
               },
               child: ListView.builder(
+                addAutomaticKeepAlives: false,
                 controller: _scrollController,
                 padding: EdgeInsets.fromLTRB(
                   MornyePlayer.lyricListInset,
@@ -1165,9 +1166,8 @@ class _LyricLineRow extends StatelessWidget {
                                 positionMs: positionMs,
                                 dimStyle: _subStyle(context),
                                 brightStyle: _subStyle(context).copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface.withValues(alpha: 1.0),
+                                  color: Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 1.0),
                                 ),
                                 glassFull: glassFull,
                                 textAlign: textAlign,

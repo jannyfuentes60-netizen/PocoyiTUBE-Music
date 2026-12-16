@@ -512,6 +512,13 @@ class _FullBleedArtworkBackgroundState
     );
   }
 
+  Widget _maybeOpacity(double opacity, Widget child) {
+    final value = opacity.clamp(0.0, 1.0);
+    // Opacity a 1.0 igual crea saveLayer en Impeller; sin ella la
+    // portada nítida pinta directo en reposo.
+    return value >= 0.999 ? child : Opacity(opacity: value, child: child);
+  }
+
   Widget _layer({
     required String? thumbnailUrl,
     required String? videoId,
@@ -520,6 +527,15 @@ class _FullBleedArtworkBackgroundState
     String keySuffix = '',
   }) {
     final cover = CoverImage(url: thumbnailUrl, videoId: videoId, iconSize: 96);
+    // La continuación va con blur sigma 48: decodificarla a 96 dp
+    // se ve igual y ahorra una pasada de imagen gigante por frame
+    // en gama baja. La capa nítida conserva su tamaño completo.
+    final blurredCover = CoverImage(
+      url: thumbnailUrl,
+      videoId: videoId,
+      iconSize: 96,
+      decodeLogicalSize: 96,
+    );
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
@@ -530,7 +546,7 @@ class _FullBleedArtworkBackgroundState
           child: ImageFiltered(
             key: ValueKey('player-artwork-blur-continuation$keySuffix'),
             imageFilter: ui.ImageFilter.blur(sigmaX: 48, sigmaY: 48),
-            child: Transform.scale(scale: 1.3, child: cover),
+            child: Transform.scale(scale: 1.3, child: blurredCover),
           ),
         ),
         const ColoredBox(color: Color(0x59000000)),
@@ -542,9 +558,9 @@ class _FullBleedArtworkBackgroundState
           left: 0,
           right: 0,
           height: sharpHeight,
-          child: Opacity(
-            opacity: widget.sharpOpacity.clamp(0.0, 1.0),
-            child: ShaderMask(
+          child: _maybeOpacity(
+            widget.sharpOpacity,
+            ShaderMask(
               blendMode: BlendMode.dstIn,
               shaderCallback: (rect) => const LinearGradient(
                 begin: Alignment.topCenter,

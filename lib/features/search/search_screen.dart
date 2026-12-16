@@ -249,7 +249,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
       );
     }
-    return SliverList.builder(
+    return SliverFixedExtentList.builder(
+      itemExtent: SongRow.height,
       addAutomaticKeepAlives: false,
       itemCount: items.length,
       itemBuilder: (context, index) {
@@ -267,7 +268,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _collectionSliver(List<MediaItem> items, String origin) {
-    return SliverList.builder(
+    return SliverFixedExtentList.builder(
+      itemExtent: SongRow.height,
       addAutomaticKeepAlives: false,
       itemCount: items.length,
       itemBuilder: (context, index) {
@@ -280,7 +282,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           onTap: () => _open(
             item,
             heroTag: heroTag,
-            heroFromRadius: item.isArtist ? 26 : 8,
+            heroFromRadius: item.isArtist ? 28 : 10,
           ),
         );
       },
@@ -340,7 +342,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         radius: 26,
                         blurEnabled: glassEnabled,
                         child: SizedBox(
-                          height: 52,
+                          height: 56,
                           child: TextField(
                             controller: _controller,
                             focusNode: _focusNode,
@@ -354,13 +356,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               ),
                               prefixIcon: Icon(
                                 CupertinoIcons.search,
-                                size: 18,
+                                size: 19,
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                               prefixIconConstraints:
                                   const BoxConstraints.tightFor(
                                     width: 50,
-                                    height: 52,
+                                    height: 56,
                                   ),
                               suffixIcon: _controller.text.isEmpty
                                   ? null
@@ -374,7 +376,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               suffixIconConstraints:
                                   const BoxConstraints.tightFor(
                                     width: 50,
-                                    height: 52,
+                                    height: 56,
                                   ),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(26),
@@ -392,7 +394,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               fillColor: Colors.transparent,
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 20,
-                                vertical: 15,
+                                vertical: 16,
                               ),
                             ),
                           ),
@@ -672,8 +674,8 @@ class _RecentsCard extends StatelessWidget {
                     child: Row(
                       children: <Widget>[
                         Container(
-                          width: 36,
-                          height: 36,
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: theme.colorScheme.primary.withValues(
@@ -743,7 +745,7 @@ class _ResultSectionHeader extends StatelessWidget {
               child: Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 20,
+                  fontSize: 21,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.3,
                 ),
@@ -759,7 +761,7 @@ class _ResultSectionHeader extends StatelessWidget {
               child: Text(
                 trailingLabel!,
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: 15.5,
                   fontWeight: FontWeight.w600,
                   color: theme.colorScheme.primary,
                 ),
@@ -832,15 +834,15 @@ class _SearchSkeleton extends StatelessWidget {
       children: <Widget>[
         for (var i = 0; i < 6; i++)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
             child: Row(
               children: <Widget>[
                 Container(
-                  width: 48,
-                  height: 48,
+                  width: 56,
+                  height: 56,
                   decoration: BoxDecoration(
                     color: fill,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -925,21 +927,23 @@ class _CollectionSearchRow extends ConsumerWidget {
             onTap();
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
             child: Row(
               children: <Widget>[
                 // Sin boundary de portada: la fila ya va en el del
                 // delegate (1.0.3, capas duplicadas fuera).
                 CoverHero(
                   tag: heroTag,
-                  radius: item.isArtist ? 26 : 8,
-                  otherRadius: item.isArtist ? 0 : 16,
+                  radius: item.isArtist ? 28 : 10,
+                  otherRadius: item.isArtist ? 0 : 18,
                   imageUrl: item.thumbnailUrl,
                   child: CoverImage.forItem(
                     item,
-                    width: 52,
-                    height: 52,
-                    borderRadius: BorderRadius.circular(item.isArtist ? 26 : 8),
+                    width: 56,
+                    height: 56,
+                    borderRadius: BorderRadius.circular(
+                      item.isArtist ? 28 : 10,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -952,7 +956,7 @@ class _CollectionSearchRow extends ConsumerWidget {
                         title: item.title,
                         explicit: item.explicit,
                         style: const TextStyle(
-                          fontSize: 16,
+                          fontSize: 16.5,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -961,7 +965,7 @@ class _CollectionSearchRow extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 14.5,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -970,7 +974,7 @@ class _CollectionSearchRow extends ConsumerWidget {
                 ),
                 Builder(
                   builder: (buttonContext) => IconButton(
-                    icon: const Icon(CupertinoIcons.ellipsis, size: 22),
+                    icon: const Icon(CupertinoIcons.ellipsis, size: 23),
                     tooltip: context.s.moreOptions,
                     onPressed: () {
                       final box = buttonContext.findRenderObject();
@@ -1049,8 +1053,8 @@ class _SuggestionsCard extends StatelessWidget {
                     child: Row(
                       children: <Widget>[
                         Container(
-                          width: 36,
-                          height: 36,
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: theme.colorScheme.primary.withValues(
@@ -1068,7 +1072,7 @@ class _SuggestionsCard extends StatelessWidget {
                         IconButton(
                           icon: const Icon(
                             CupertinoIcons.arrow_up_left,
-                            size: 18,
+                            size: 19,
                           ),
                           color: theme.colorScheme.onSurfaceVariant,
                           tooltip: suggestions[i],

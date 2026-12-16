@@ -24,7 +24,7 @@ class ExplicitBadge extends StatelessWidget {
     return Semantics(
       label: context.s.explicit,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+        constraints: const BoxConstraints(minWidth: 19, minHeight: 19),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: onDark
@@ -40,7 +40,7 @@ class ExplicitBadge extends StatelessWidget {
               child: Text(
                 'E',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                   color: onDark ? Colors.black : theme.colorScheme.surface,
                   height: 1,
@@ -115,7 +115,7 @@ class SongMenuButton extends ConsumerWidget {
     final button = IconButton(
       icon: Icon(
         CupertinoIcons.ellipsis,
-        size: 22,
+        size: 23,
         color: glass ? Colors.white : null,
       ),
       tooltip: context.s.moreOptions,
@@ -146,10 +146,10 @@ class SongMenuButton extends ConsumerWidget {
     // sin la pasada de blur sobre la portada (en 44 dp ni se nota);
     // el liquid glass de la barra y demás cromo queda intacto.
     return MornyeGlass.navigation(
-      radius: 22,
+      radius: 24,
       blurEnabled: true,
       samplesBackdrop: false,
-      child: SizedBox.square(dimension: 44, child: button),
+      child: SizedBox.square(dimension: 48, child: button),
     );
   }
 }
@@ -158,6 +158,10 @@ class SongMenuButton extends ConsumerWidget {
 /// título, artista, E solo si YouTube la marca explícita y menú de
 /// tres puntos a la derecha. La descarga sale de ese menú.
 class SongRow extends ConsumerStatefulWidget {
+  /// Alto exacto de la fila (portada 56 + aire 7+7). Las listas lo
+  /// usan como extent fijo: el scroll no mide cada fila al entrar.
+  static const double height = 70;
+
   const SongRow({
     super.key,
     required this.item,
@@ -236,17 +240,17 @@ class _SongRowState extends ConsumerState<SongRow> {
               widget.onTap();
             },
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
               child: Row(
                 children: <Widget>[
                   if (number != null) ...<Widget>[
                     SizedBox(
-                      width: 28,
+                      width: 30,
                       child: Text(
                         '$number',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 15.5,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -259,19 +263,19 @@ class _SongRowState extends ConsumerState<SongRow> {
                   // como no hace Mornye en sus filas).
                   CoverHero(
                     tag: heroTag,
-                    radius: item.isArtist ? 26 : 8,
-                    otherRadius: item.isArtist ? 0 : 16,
+                    radius: item.isArtist ? 28 : 10,
+                    otherRadius: item.isArtist ? 0 : 18,
                     imageUrl: item.thumbnailUrl,
                     child: CoverImage.forItem(
                       item,
-                      width: 52,
-                      height: 52,
+                      width: 56,
+                      height: 56,
                       borderRadius: BorderRadius.circular(
-                        item.isArtist ? 26 : 8,
+                        item.isArtist ? 28 : 10,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 13),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,7 +285,7 @@ class _SongRowState extends ConsumerState<SongRow> {
                           title: item.title,
                           explicit: item.explicit,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 16.5,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -305,7 +309,7 @@ class _SongRowState extends ConsumerState<SongRow> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: 14.5,
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),

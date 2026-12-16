@@ -711,14 +711,6 @@ class AppStrings {
   String get details => _t('Detalles', 'Details');
   String get shareLyrics => _t('Compartir letra', 'Share lyrics');
   String get tempo => _t('Tempo', 'Tempo');
-  String get karaoke => _t('Karaoke', 'Karaoke');
-  String get karaokeVoice => _t('Voz', 'Vocals');
-  String get karaokeInstrumental => _t('Instrumental', 'Instrumental');
-  String get karaokeOriginal => _t('Original', 'Original');
-  String get karaokeHint => _t(
-    'Separa la voz de la música con IA en tu teléfono y canta con la letra.',
-    'AI separates vocals from music on your phone; sing with the lyrics.',
-  );
   String get showVolume => _t('Mostrar volumen', 'Show volume');
   String get hideVolume => _t('Ocultar volumen', 'Hide volume');
   String get sleepTimer => _t('Temporizador', 'Sleep timer');

@@ -3,6 +3,7 @@ package djfaraon.pocoyitube.music
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import java.io.File
 import djfaraon.pocoyitube.music.audio.AudioOutputManager
 import djfaraon.pocoyitube.music.data.DownloadManager
 import djfaraon.pocoyitube.music.data.local.AppDatabase
@@ -86,6 +87,12 @@ class LiquidDropApp : FlutterApplication() {
         // primer uso real (buscar, analizar un enlace o descargar), para
         // que la app abra y reproduzca archivos locales sin cargar Python.
         AppLog.logAction(this, "app iniciada (motor yt-dlp en espera)")
+        // 1.0.8+81: el karaoke se quitó; liberar el modelo y los
+        // stems que las pruebas +76..+80 dejaron en el teléfono.
+        appScope.launch {
+            runCatching { File(filesDir, "karaoke-model").deleteRecursively() }
+            runCatching { File(cacheDir, "karaoke-stems").deleteRecursively() }
+        }
     }
 
     companion object {

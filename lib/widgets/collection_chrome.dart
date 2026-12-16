@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../core/providers/providers.dart';
+import 'cover_image.dart';
 import 'mornye_chrome.dart';
 import 'profile_glass_button.dart';
 
@@ -110,8 +111,13 @@ class _CoverTintBackgroundState extends State<CoverTintBackground> {
       _color = cached;
       return;
     }
-    final stream = NetworkImage(url)
-        .resolve(const ImageConfiguration(size: Size(96, 96)));
+    // Solo se necesita el color medio: pedir/decodificar la
+    // miniatura de 96 px, no la portada completa de 1080.
+    final stream = ResizeImage(
+      NetworkImage(CoverImage.sizedCoverUrl(url, 96)),
+      width: 96,
+      height: 96,
+    ).resolve(const ImageConfiguration());
     _stream = stream;
     _listener = ImageStreamListener((info, _) async {
       final data = await info.image.toByteData(
@@ -171,12 +177,12 @@ class GlassCircleButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final glassEnabled = ref.watch(glassActuallyEnabledProvider);
     return MornyeGlass.navigation(
-      radius: 22,
+      radius: 24,
       blurEnabled: glassEnabled,
       child: SizedBox.square(
-        dimension: 44,
+        dimension: 48,
         child: IconButton(
-          icon: Icon(icon, size: 22),
+          icon: Icon(icon, size: 23),
           color: selected ? Theme.of(context).colorScheme.primary : null,
           tooltip: tooltip,
           onPressed: onPressed == null
@@ -231,15 +237,15 @@ class CollectionTopBar extends ConsumerWidget {
             tag: topProfileHeroTag,
             flightShuttleBuilder: topProfileFlightShuttle,
             child: MornyeGlass.navigation(
-              radius: 22,
+              radius: 24,
               blurEnabled: glassEnabled,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   SizedBox.square(
-                    dimension: 44,
+                    dimension: 48,
                     child: IconButton(
-                      icon: const Icon(CupertinoIcons.share, size: 22),
+                      icon: const Icon(CupertinoIcons.share, size: 23),
                       tooltip: context.s.share,
                       onPressed: () {
                         HapticFeedback.selectionClick();
@@ -249,9 +255,9 @@ class CollectionTopBar extends ConsumerWidget {
                   ),
                   Builder(
                     builder: (buttonContext) => SizedBox.square(
-                      dimension: 44,
+                      dimension: 48,
                       child: IconButton(
-                        icon: const Icon(CupertinoIcons.ellipsis, size: 22),
+                        icon: const Icon(CupertinoIcons.ellipsis, size: 23),
                         tooltip: context.s.moreOptions,
                         onPressed: () {
                           HapticFeedback.selectionClick();

@@ -167,9 +167,23 @@ List<String> artistNameVariants(String raw) {
 /// puntuación.
 String normalizedArtistKey(String raw) {
   const accents = <String, String>{
-    'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n',
-    'à': 'a', 'è': 'e', 'ì': 'i', 'ò': 'o', 'ù': 'u', 'ä': 'a', 'ë': 'e',
-    'ï': 'i', 'ö': 'o', 'ç': 'c',
+    'á': 'a',
+    'é': 'e',
+    'í': 'i',
+    'ó': 'o',
+    'ú': 'u',
+    'ü': 'u',
+    'ñ': 'n',
+    'à': 'a',
+    'è': 'e',
+    'ì': 'i',
+    'ò': 'o',
+    'ù': 'u',
+    'ä': 'a',
+    'ë': 'e',
+    'ï': 'i',
+    'ö': 'o',
+    'ç': 'c',
   };
   final lower = raw.toLowerCase();
   final buffer = StringBuffer();
@@ -220,8 +234,8 @@ Future<void> openArtistForSong(
   WidgetRef ref,
   MediaItem item,
 ) async {
-  final artistId = item.artistBrowseId ??
-      (item.isArtist ? item.browseId : null);
+  final artistId =
+      item.artistBrowseId ?? (item.isArtist ? item.browseId : null);
   if (artistId != null && artistId.isNotEmpty) {
     if (!context.mounted) return;
     context.push(
@@ -405,10 +419,7 @@ Future<void> showAddToPlaylistSheet(
                       );
                     },
                   ),
-                  _AccountPlaylistsTiles(
-                    tracks: tracks,
-                    messenger: messenger,
-                  ),
+                  _AccountPlaylistsTiles(tracks: tracks, messenger: messenger),
                   for (final playlist in library.playlists)
                     ListTile(
                       leading: playlist.coverTrack == null
@@ -485,7 +496,7 @@ Future<void> showSongContextMenu(
   await showMornyeContextMenu<void>(
     context,
     anchor: anchor,
-    width: 320,
+    width: 336,
     quickActions: <MornyeMenuAction>[
       if (!item.isLocal)
         MornyeMenuAction(
@@ -634,7 +645,7 @@ Future<void> showCollectionContextMenu(
   await showMornyeContextMenu<void>(
     context,
     anchor: anchor,
-    width: 320,
+    width: 336,
     quickActions: <MornyeMenuAction>[
       MornyeMenuAction(
         icon: CupertinoIcons.arrow_down_circle,
@@ -764,10 +775,7 @@ Future<void> showCollectionContextMenu(
 /// lista" (3 puntos): agregar la rola ahí o crear una nueva en la
 /// cuenta ya con la rola. Si no hay cuenta, dice el motivo real.
 class _AccountPlaylistsTiles extends ConsumerStatefulWidget {
-  const _AccountPlaylistsTiles({
-    required this.tracks,
-    required this.messenger,
-  });
+  const _AccountPlaylistsTiles({required this.tracks, required this.messenger});
 
   final List<MediaItem> tracks;
   final ScaffoldMessengerState messenger;
@@ -801,9 +809,8 @@ class _AccountPlaylistsTilesState
     });
   }
 
-  void _snack(String message) => widget.messenger.showSnackBar(
-    SnackBar(content: Text(message)),
-  );
+  void _snack(String message) =>
+      widget.messenger.showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _add(MediaItem playlist) async {
     if (_busy) return;

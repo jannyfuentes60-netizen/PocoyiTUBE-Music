@@ -187,7 +187,6 @@ class AccountIntegrationsScreen extends ConsumerWidget {
   }
 }
 
-
 /// Información del perfil: foto, nombre y colección real, lo que
 /// antes vivía en la pantalla Perfil.
 class _ProfileInfoSection extends ConsumerWidget {
@@ -347,9 +346,7 @@ class _DiscordSection extends ConsumerWidget {
               trailing: Ios27Switch(
                 value: discord.enabled,
                 onChanged: (value) => unawaited(
-                  ref
-                      .read(discordPresenceProvider.notifier)
-                      .setEnabled(value),
+                  ref.read(discordPresenceProvider.notifier).setEnabled(value),
                 ),
               ),
             ),
@@ -378,11 +375,8 @@ class _DiscordSection extends ConsumerWidget {
         .read(discordPresenceProvider.notifier)
         .finishConnect();
     if (!context.mounted || error == null) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(error)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
   }
-
 }
 
 /// Foto de la cuenta o la personita de siempre si no hay sesión/foto.
@@ -423,6 +417,11 @@ class _AccountAvatar extends StatelessWidget {
               width: size,
               height: size,
               fit: BoxFit.cover,
+              memCacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
+                  .round()
+                  .clamp(64, 256),
+              fadeInDuration: Duration.zero,
+              fadeOutDuration: Duration.zero,
               errorWidget: (_, _, _) =>
                   Icon(CupertinoIcons.person, size: size * 0.55),
             ),

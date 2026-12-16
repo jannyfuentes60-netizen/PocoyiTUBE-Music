@@ -72,21 +72,21 @@ class ProfileGlassFace extends ConsumerWidget {
     final account = ref.watch(youTubeAccountProvider);
     final photoUrl = account.connected ? account.photoUrl : null;
     return MornyeGlassPress(
-      radius: 22,
+      radius: 24,
       child: GestureDetector(
         onTap: () => _openSettings(context, ref),
         child: Semantics(
           button: true,
           label: context.s.settings,
           child: MornyeGlass.navigation(
-            radius: 22,
+            radius: 24,
             blurEnabled: glassEnabled,
             child: SizedBox.square(
-              dimension: 44,
+              dimension: 48,
               child: Center(
                 child: photoUrl != null && photoUrl.isNotEmpty
-                    ? AccountAvatar(photoUrl: photoUrl, size: 36)
-                    : const Icon(CupertinoIcons.person, size: 24),
+                    ? AccountAvatar(photoUrl: photoUrl, size: 40)
+                    : const Icon(CupertinoIcons.person, size: 26),
               ),
             ),
           ),

@@ -111,15 +111,6 @@ class HostChannel {
         final url = call.arguments as String?;
         if (url != null && url.isNotEmpty) _shareUrlController.add(url);
       }
-      if (call.method == 'onKaraokeProgress') {
-        final args = call.arguments as Map<Object?, Object?>?;
-        if (args != null) {
-          _karaokeProgressController.add((
-            phase: args['phase'] as String? ?? '',
-            percent: (args['percent'] as num?)?.toInt() ?? 0,
-          ));
-        }
-      }
       return null;
     });
   }
@@ -130,14 +121,6 @@ class HostChannel {
   final StreamController<String> _shareUrlController =
       StreamController<String>.broadcast();
   Stream<String> get shareUrlStream => _shareUrlController.stream;
-
-  /// Karaoke IA: progreso de separación (fase + porcentaje) que
-  /// empuja el host mientras baja el modelo y separa la rola.
-  final StreamController<({String phase, int percent})>
-  _karaokeProgressController =
-      StreamController<({String phase, int percent})>.broadcast();
-  Stream<({String phase, int percent})> get karaokeProgressStream =>
-      _karaokeProgressController.stream;
 
   static const String hostChannelName = 'djfaraon.pocoyitube.music/host';
   static const String playerStateChannelName =
@@ -431,13 +414,6 @@ class HostChannel {
       _call<void>('setPlaybackSpeed', <String, dynamic>{'speed': speed});
   Future<void> setVolume(double volume) =>
       _call<void>('setVolume', <String, dynamic>{'volume': volume});
-
-  /// Karaoke (1.0.8): nivel de voz en tiempo real.
-  /// 1 = original, 0 = instrumental.
-  Future<void> setKaraokeVocalLevel(double level) => _call<void>(
-    'setKaraokeVocalLevel',
-    <String, dynamic>{'level': level},
-  );
 
   /// AutoMix (1.0.6): mezcla tipo DJ entre rolas. Apagado, el
   /// motor ni analiza ni mezcla: reproducción normal de siempre.
