@@ -1693,7 +1693,7 @@ class PlayerManager(private val context: Context) {
 
     // Karaoke por chunks con colchón (1.0.8+79), como djay Neural
     // Mix: al bajar la voz, el worker separa ventanas de ~12 s POR
-    // DELANTE de la reproducción con Spleeter en el teléfono y el
+    // DELANTE de la reproducción con Open-Unmix en el teléfono y el
     // KaraokeProcessor del deck activo mezcla acompañamiento +
     // nivel * voz en vivo. En cuanto hay ~8 s de colchón separado
     // entra lo separado con crossfade; mientras tanto suena la
@@ -1893,7 +1893,13 @@ class PlayerManager(private val context: Context) {
                     onKaraokeProgress?.invoke("listo", 100)
                     return@launch
                 }
-                val cushionStart = ((fromPositionMs - 1000L)
+                // Desde el playhead ACTUAL: preparar tarda unos
+                // segundos y empezar donde se picó dejaba la
+                // primera ventana ya vencida, persiguiendo la rola.
+                val nowMs = kotlinx.coroutines.withContext(
+                    Dispatchers.Main.immediate
+                ) { player.currentPosition.coerceAtLeast(0L) }
+                val cushionStart = ((maxOf(fromPositionMs, nowMs) - 1000L)
                     .coerceAtLeast(0L) * 44.1).toLong()
                     .coerceAtMost(total)
                 KaraokeState.stems.open(
@@ -1906,6 +1912,7 @@ class PlayerManager(private val context: Context) {
                 var nextWindow = cushionStart
                 var wrapped = cushionStart == 0L
                 var announcedReady = false
+                var skippedGap = false
                 var lagSeen = KaraokeState.lagEvents
                 while (generation == karaokeGeneration &&
                     KaraokeState.active
@@ -1952,6 +1959,29 @@ class PlayerManager(private val context: Context) {
                         continue
                     }
 
+                    // Si el playhead ya pasó lo que sigue por
+                    // separar, saltar a justo delante de él en vez
+                    // de perseguirlo ventana a ventana sin alcanzarlo
+                    // (eso era el "2 minutos separando" de la +79).
+                    if (!wrapped &&
+                        nextWindow + KaraokeSeparator.ADVANCE_SAMPLES <
+                        playhead - 44100L
+                    ) {
+                        nextWindow = (playhead - 44100L)
+                            .coerceIn(0L, total)
+                        skippedGap = true
+                        readyFrom = nextWindow
+                        readyUntil = nextWindow
+                        KaraokeState.stems.setReady(
+                            readyFrom, readyUntil, false
+                        )
+                        AppLog.logAction(
+                            context,
+                            "karaoke: salto al playhead " +
+                                "${playheadMs}ms"
+                        )
+                        continue
+                    }
                     if (nextWindow >= total) {
                         // Llegó al final: rellenar el principio.
                         // readyFrom sigue en cushionStart hasta que
@@ -1971,6 +2001,17 @@ class PlayerManager(private val context: Context) {
                             readyFrom, readyUntil, false
                         )
                     } else if (ready >= cushionStart) {
+                        if (skippedGap) {
+                            // Hubo salto: queda un hueco sin separar,
+                            // no se marca completa ni se cachea como
+                            // tal; lo separado sigue sonando.
+                            AppLog.logAction(
+                                context,
+                                "karaoke: fin sin caché completa " +
+                                    "(hubo salto)"
+                            )
+                            break
+                        }
                         // Principio y resto ya se juntaron: ahora sí
                         // toda la rola está separada.
                         readyFrom = 0L
@@ -1984,7 +2025,7 @@ class PlayerManager(private val context: Context) {
                     if (!announcedReady) {
                         val aheadMs = ((readyUntil - playhead) / 44.1)
                             .toLong().coerceAtLeast(0L)
-                        val pct = (aheadMs * 100L / 8000L)
+                        val pct = (aheadMs * 100L / 2500L)
                             .toInt().coerceIn(0, 99)
                         onKaraokeProgress?.invoke("separando", pct)
                     }

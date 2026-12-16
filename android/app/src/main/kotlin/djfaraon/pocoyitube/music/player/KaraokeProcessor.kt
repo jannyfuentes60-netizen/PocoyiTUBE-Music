@@ -255,7 +255,7 @@ class KaraokeProcessor : BaseAudioProcessor() {
             startSample.toLong(), stemFrames, stemVocals, stemAccompaniment
         )
 
-        // Histéresis del colchón: entra lo separado solo con ~4 s por
+        // Histéresis del colchón: entra lo separado solo con ~2.5 s por
         // delante (o rola completa / cerca del final) y sale a la
         // original si el playhead alcanza lo separado. Sin esto el
         // sonido parpadearía entre original y separado.
@@ -330,7 +330,7 @@ class KaraokeProcessor : BaseAudioProcessor() {
     }
 
     companion object {
-        /** Colchón mínimo para que entre lo separado: ~4 s. */
-        private const val CUSHION_SAMPLES = 4L * 44100L
+        /** Colchón mínimo para que entre lo separado: ~2.5 s. */
+        private const val CUSHION_SAMPLES = 110250L // ~2.5 s
     }
 }
