@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/addons/lossless_addon.dart';
+import '../../core/discord/discord_presence.dart';
 import '../../core/addons/lossless_addons_provider.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
@@ -108,6 +109,7 @@ class ConnectionsScreen extends ConsumerWidget {
                   ),
                 ],
                 SettingsNote(text: s.youtubeLoginHint),
+                const _DiscordSection(),
                 const _LosslessSourcesSection(),
               ],
             ),
@@ -184,6 +186,157 @@ class ConnectionsScreen extends ConsumerWidget {
   Future<void> _disconnect(BuildContext context, WidgetRef ref) async {
     final account = await ref.read(hostChannelProvider).disconnectYouTube();
     ref.read(youTubeAccountProvider.notifier).setAccount(account);
+  }
+}
+
+/// Discord Rich Presence fijo: rola, artista, portada, logo
+/// chiquito y tiempo de reproducción. El contenido no se edita;
+/// solo conectar/desconectar y prender/apagar.
+class _DiscordSection extends ConsumerWidget {
+  const _DiscordSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final discord = ref.watch(discordPresenceProvider);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SettingsSectionHeader(title: 'Discord'),
+        SettingsGroupCard(
+          children: <Widget>[
+            Padding(
+              padding: SettingsLayout.rowPadding,
+              child: Row(
+                children: <Widget>[
+                  _AccountAvatar(photoUrl: discord.avatarUrl, size: 56),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          discord.connected
+                              ? (discord.username ?? 'Discord')
+                              : 'Discord',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          discord.status,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (discord.connected)
+                    Icon(
+                      CupertinoIcons.checkmark_circle_fill,
+                      color: theme.colorScheme.primary,
+                      size: 24,
+                    ),
+                ],
+              ),
+            ),
+            if (!discord.configured)
+              SettingsRow(
+                icon: CupertinoIcons.number_circle,
+                title: 'Pegar Application ID de Discord',
+                subtitle: 'De tu app PocoyiTUBE Music en el portal',
+                onTap: () => unawaited(_pasteAppId(context, ref)),
+              ),
+            SettingsRow(
+              icon: discord.connected
+                  ? CupertinoIcons.xmark_circle
+                  : CupertinoIcons.person_crop_circle_badge_plus,
+              title: discord.connected
+                  ? 'Desconectar Discord'
+                  : 'Conectar Discord',
+              subtitle: discord.busy ? 'Esperando a Discord…' : null,
+              onTap: discord.busy
+                  ? null
+                  : () => unawaited(
+                      discord.connected
+                          ? ref
+                                .read(discordPresenceProvider.notifier)
+                                .disconnect()
+                          : _connect(context, ref),
+                    ),
+            ),
+            SettingsRow(
+              icon: CupertinoIcons.music_note_2,
+              title: 'Rich Presence',
+              subtitle: 'Rola, portada y tiempo en tu perfil',
+              trailing: Ios27Switch(
+                value: discord.enabled,
+                onChanged: (value) => unawaited(
+                  ref
+                      .read(discordPresenceProvider.notifier)
+                      .setEnabled(value),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SettingsNote(
+          text:
+              'Al conectar, tu perfil de Discord muestra la rola que '
+              'suena en PocoyiTUBE Music con su portada, el logo de la '
+              'app en chiquito y el tiempo de reproducción. Es fijo: '
+              'no se puede cambiar el contenido.',
+        ),
+      ],
+    );
+  }
+
+  Future<void> _connect(BuildContext context, WidgetRef ref) async {
+    final error = await ref
+        .read(discordPresenceProvider.notifier)
+        .connect();
+    if (!context.mounted || error == null) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(error)));
+  }
+
+  Future<void> _pasteAppId(BuildContext context, WidgetRef ref) async {
+    final controller = TextEditingController();
+    final id = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Application ID de Discord'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            hintText: '123456789012345678',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (id == null || id.isEmpty) return;
+    await ref.read(discordPresenceProvider.notifier).setApplicationId(id);
   }
 }
 

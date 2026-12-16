@@ -26,6 +26,7 @@ import androidx.core.content.FileProvider
 import androidx.mediarouter.app.MediaRouteChooserDialog
 import androidx.mediarouter.app.MediaRouteChooserDialogFragment
 import djfaraon.pocoyitube.music.audio.RemoteSink
+import djfaraon.pocoyitube.music.data.DiscordTokenStore
 import djfaraon.pocoyitube.music.data.DownloadFolder
 import djfaraon.pocoyitube.music.data.LosslessAddons
 import djfaraon.pocoyitube.music.data.YouTubeSession
@@ -478,6 +479,31 @@ class MainActivity : FlutterFragmentActivity() {
                     YouTubeSession.disconnect(this)
                     lastGoodHomeSections = emptyList()
                     result.success(YouTubeSession.cachedAccount(this).toMap())
+                }
+                // Discord Rich Presence (1.0.7): abrir el login OAuth2
+                // en la app de Discord/navegador y guardar su token
+                // cifrado con Keystore.
+                "openExternalUrl" -> {
+                    val url = call.argument<String>("url").orEmpty()
+                    val opened = runCatching {
+                        startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        )
+                        true
+                    }.getOrDefault(false)
+                    result.success(opened)
+                }
+                "discordSaveToken" -> {
+                    DiscordTokenStore.save(
+                        this, call.argument<String>("token").orEmpty()
+                    )
+                    result.success(null)
+                }
+                "discordLoadToken" ->
+                    result.success(DiscordTokenStore.load(this))
+                "discordClearToken" -> {
+                    DiscordTokenStore.clear(this)
+                    result.success(null)
                 }
                 else -> result.notImplemented()
             }

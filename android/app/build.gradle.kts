@@ -33,7 +33,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         // versionCode/versionName vienen de pubspec.yaml (2.0.0+1).
         versionCode = flutter.versionCode
-        versionName = "1.0.6 fixed"
+        versionName = flutter.versionName
 
         // SIN ndk.abiFilters propios (1.0, CI #168): con
         // --split-per-abi, AGP rechaza que convivan abiFilters y

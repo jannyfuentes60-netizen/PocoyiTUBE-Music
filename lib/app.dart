@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/discord/discord_presence.dart';
 import 'core/l10n/app_strings.dart';
 import 'core/providers/providers.dart';
 import 'core/settings/app_settings.dart';
@@ -687,6 +688,10 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     ref.listen(landingDipProvider, (previous, next) {
       if (previous != next) _triggerDip();
     });
+    // Discord Rich Presence (1.0.7): se instancia desde el arranque
+    // para publicar la rola sin abrir Conexiones; sin cuenta
+    // conectada no hace nada.
+    ref.watch(discordPresenceProvider);
     // Fallo de reproducción: el motivo real se muestra, nunca
     // silencio (Windows lo manda en errorMessage al fallar la carga).
     ref.listen(playerStateProvider.select((s) => s.errorMessage), (

@@ -856,6 +856,30 @@ class HostChannel {
     return YouTubeAccount.fromJson(_deepCast(result) as Map<String, dynamic>);
   }
 
+  /// Abre una URL en la app que corresponda (login OAuth2 de
+  /// Discord: su app si está instalada, si no el navegador).
+  Future<bool> openExternalUrl(String url) async {
+    final result = await _call<bool>('openExternalUrl', <String, dynamic>{
+      'url': url,
+    });
+    return result ?? false;
+  }
+
+  /// Token OAuth2 de Discord cifrado en el teléfono (AES-GCM +
+  /// Keystore en el host); Dart solo lo pide para hablar con
+  /// Discord y nunca se imprime en registros.
+  Future<void> discordSaveToken(String tokenJson) async {
+    await _call<Object?>('discordSaveToken', <String, dynamic>{
+      'token': tokenJson,
+    });
+  }
+
+  Future<String?> discordLoadToken() => _call<String>('discordLoadToken');
+
+  Future<void> discordClearToken() async {
+    await _call<Object?>('discordClearToken');
+  }
+
   /// Sincroniza los addons lossless con el host nativo: la
   /// reproducción y las descargas corren en Kotlin, así que el host
   /// guarda su copia y resuelve contra los addons antes de YouTube.
