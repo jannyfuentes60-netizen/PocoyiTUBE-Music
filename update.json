@@ -1,17 +1,17 @@
 {
-    "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.6-fixed.2/pocoyitube.apk",
+    "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.7/pocoyitube.apk",
     "apkUrls": {
-        "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.6-fixed.2/pocoyitube-arm64-v8a.apk",
-        "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.6-fixed.2/pocoyitube-armeabi-v7a.apk",
-        "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.6-fixed.2/pocoyitube.apk",
-        "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.6-fixed.2/pocoyitube-x86_64.apk"
+        "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.7/pocoyitube-arm64-v8a.apk",
+        "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.7/pocoyitube-armeabi-v7a.apk",
+        "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.7/pocoyitube.apk",
+        "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.7/pocoyitube-x86_64.apk"
     },
     "channel": "official",
     "minVersionCode": 1,
-    "notes": "PocoyiTUBE Music 1.0.6 fixed: letra en una sola capa sin verse doble ni paréntesis, tocar el artista abre su perfil bajando el reproductor suave sin pantalla negra, mensajes redondeados estilo iOS, etiqueta de formato según la rola, OPUS/MP3 con pérdida, botones pegados sin convertirse en foto entre menús y menú de descarga a altura fija encima del reproductor. Además, con poquito deslizar el reproductor hacia abajo ya baja suave, sin quedarse suspendido.",
-    "version": "1.0.6 fixed",
-    "versionCode": 66,
-    "versionName": "1.0.6 fixed",
+    "notes": "PocoyiTUBE Music 1.0.7: Discord Rich Presence fijo e ineditable («Escuchando PocoyiTUBE Music», rola, artista, portada grande, logo chiquito y tiempo de reproducción) iniciando sesión con tu cuenta dentro de la app, sin Chrome ni autorizar bot. Ajustes: «Cuenta y integraciones» reemplaza Perfil arriba (perfil + conectar YouTube y Discord), fuera el botón «YouTube», PocoyiTUBE Lossless con pantalla propia e iconos de sección visibles.",
+    "version": "1.0.7",
+    "versionCode": 73,
+    "versionName": "1.0.7",
     "windowsUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/windows-prueba/pocoyitube-windows-setup.exe",
     "windowsVersionCode": 34,
     "windowsVersionName": "1.0.2"
