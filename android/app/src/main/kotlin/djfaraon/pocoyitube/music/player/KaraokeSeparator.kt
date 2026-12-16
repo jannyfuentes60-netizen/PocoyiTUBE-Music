@@ -353,6 +353,7 @@ class KaraokeSeparator(private val context: Context) {
      * Decodifica con MediaExtractor/MediaCodec de Android a f32le
      * estéreo 44.1 kHz. NO usar el libffmpeg.so de la app: en el
      * A07 no enlaza (library "libavdevice.so.61" not found).
+     * La misma vía MediaCodec que ya usa AutoMix en el A07.
      */
     private fun decodeToPcm(source: File, target: File): File {
         val extractor = MediaExtractor()
