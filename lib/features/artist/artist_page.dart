@@ -736,24 +736,7 @@ class _ArtistSectionAllPage extends ConsumerWidget {
         children: <Widget>[
           CustomScrollView(
             slivers: <Widget>[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    MediaQuery.paddingOf(context).top + 64,
-                    20,
-                    12,
-                  ),
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                ),
-              ),
+              DetailTopBarSliver(title: title),
               if (isList)
                 SliverFixedExtentList.builder(
                   itemExtent: SongRow.height,
@@ -810,16 +793,6 @@ class _ArtistSectionAllPage extends ConsumerWidget {
                 ),
               const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
             ],
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: CollectionTopBar(
-              onShare: () {},
-              onMenu: (_) {},
-              showActions: false,
-            ),
           ),
         ],
       ),

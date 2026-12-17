@@ -335,57 +335,65 @@ class SettingsRow extends StatelessWidget {
   }
 }
 
-/// Encabezado de subpágina estilo BitChord: chevron plano de volver
-/// + título centrado 17 w600, sin círculo de vidrio ni hoja Mornye.
+/// Encabezado de subpágina BitChord con título grande que colapsa
+/// continuo con el scroll: el mismo texto sube y se hace chiquito
+/// hasta acomodarse junto al botón liquid glass de volver.
 class BitChordSettingsHeader extends StatelessWidget {
-  const BitChordSettingsHeader({super.key, required this.title, this.onBack});
+  const BitChordSettingsHeader({
+    super.key,
+    required this.title,
+    this.onBack,
+    this.compact = 1,
+  });
 
   final String title;
   final VoidCallback? onBack;
+  final double compact;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 52,
-      child: Row(
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: MornyeGlass.navigation(
-              radius: 22,
-              blurEnabled: true,
-              child: SizedBox.square(
-                dimension: 44,
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(CupertinoIcons.chevron_left, size: 22),
-                  tooltip: 'Volver',
-                  onPressed: onBack ?? () => Navigator.maybePop(context),
-                ),
+    final t = compact.clamp(0.0, 1.0);
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          left: 12,
+          top: 4,
+          child: MornyeGlass.navigation(
+            radius: 22,
+            blurEnabled: true,
+            child: SizedBox.square(
+              dimension: 44,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                icon: const Icon(CupertinoIcons.chevron_left, size: 22),
+                tooltip: 'Volver',
+                onPressed: onBack ?? () => Navigator.maybePop(context),
               ),
             ),
           ),
-          Expanded(
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.2,
-              ),
+        ),
+        Positioned(
+          left: 20 + 48 * t,
+          right: 20,
+          top: 62 - 50 * t,
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 34 - 14 * t,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              height: 1.1,
             ),
           ),
-          const SizedBox(width: 56),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-/// [BitChordSettingsHeader] pegado arriba con fondo sólido de página.
+/// [BitChordSettingsHeader] pegado arriba, fondo continuo sin cuadro.
 class BitChordSettingsHeaderSliver extends StatelessWidget {
   const BitChordSettingsHeaderSliver({super.key, required this.title});
 
@@ -409,7 +417,7 @@ class _BitChordHeaderDelegate extends SliverPersistentHeaderDelegate {
   double get minExtent => 52;
 
   @override
-  double get maxExtent => 52;
+  double get maxExtent => 118;
 
   @override
   Widget build(
@@ -418,20 +426,21 @@ class _BitChordHeaderDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     final bg = Theme.of(context).scaffoldBackgroundColor;
+    final compact = (shrinkOffset / 66).clamp(0.0, 1.0);
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: <Color>[
-            bg.withValues(alpha: overlapsContent ? 0.94 : 0),
-            bg.withValues(alpha: overlapsContent ? 0.55 : 0),
+            bg.withValues(alpha: 0.94 * compact),
+            bg.withValues(alpha: 0.55 * compact),
             bg.withValues(alpha: 0),
           ],
           stops: const <double>[0, 0.75, 1],
         ),
       ),
-      child: BitChordSettingsHeader(title: title),
+      child: BitChordSettingsHeader(title: title, compact: compact),
     );
   }
 

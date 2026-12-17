@@ -307,8 +307,8 @@ abstract final class PocoyiDesign {
   /// captura: grande, negrita, tracking cerrado).
   static const TextStyle tabTitle = TextStyle(
     fontSize: 34,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.8,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.5,
     height: 1.1,
   );
 
