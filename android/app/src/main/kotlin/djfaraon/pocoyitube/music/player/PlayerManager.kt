@@ -2664,7 +2664,7 @@ private class ClientAwareHttpDataSource(
     private val onFirstByte: () -> Unit = {},
 ) : DataSource {
 
-    private var delegate: DataSource? = null
+    private var delegate: HttpDataSource? = null
     private var openedUri: Uri? = null
     private val pendingListeners = mutableListOf<TransferListener>()
     // Fase 3.10: el primer byte se avisa una sola vez por open()
@@ -2689,7 +2689,7 @@ private class ClientAwareHttpDataSource(
     private var chunkRemaining = 0L
     private var chunkRead = 0L
 
-    private fun createDelegate(): DataSource {
+    private fun createDelegate(): HttpDataSource {
         val spec = originalSpec ?: error("open sin spec")
         val headers = streamClientHeaders(spec.uri.toString())
         val factory = DefaultHttpDataSource.Factory()
