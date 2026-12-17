@@ -87,7 +87,12 @@ abstract final class PocoyiTheme {
       labelMedium: TextStyle(fontSize: 13, height: 1.3),
       labelSmall: TextStyle(fontSize: 12, height: 1.3),
     ),
-    iconTheme: const IconThemeData(size: 26),
+    // 1.0.8+82: color EXPLÍCITO. En la +81 el iconTheme solo traía
+    // tamaño y Flutter ya no aplicaba su color por defecto
+    // (iconTheme ??= claro/oscuro): los iconos sin color propio
+    // caían al DefaultTextStyle negro y se veían prietos en oscuro.
+    iconTheme: const IconThemeData(size: 26, color: Colors.white),
+    primaryIconTheme: const IconThemeData(size: 26, color: Colors.white),
     extensions: const <ThemeExtension<dynamic>>[MornyeTheme()],
     // Mensajes de abajo estilo iOS: pastilla flotante redondeada,
     // nada de la barra Android pegada al borde.
@@ -141,7 +146,8 @@ abstract final class PocoyiTheme {
       labelMedium: TextStyle(fontSize: 13, height: 1.3),
       labelSmall: TextStyle(fontSize: 12, height: 1.3),
     ),
-    iconTheme: const IconThemeData(size: 26),
+    iconTheme: const IconThemeData(size: 26, color: Colors.black),
+    primaryIconTheme: const IconThemeData(size: 26, color: Colors.black),
     extensions: const <ThemeExtension<dynamic>>[MornyeTheme()],
     snackBarTheme: SnackBarThemeData(
       backgroundColor: const Color(0xE61C1C1E),
