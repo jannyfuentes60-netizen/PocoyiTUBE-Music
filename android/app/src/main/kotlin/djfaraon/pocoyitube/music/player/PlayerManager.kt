@@ -207,6 +207,13 @@ class PlayerManager(private val context: Context) {
     // dos AudioTrack nunca se alinea de verdad midiendo posiciones.
     // Sin seek no hay nada que alinear: la rola entrante nunca deja
     // de sonar ni se repite un pedazo.
+    var player: ExoPlayer = buildDeck()
+        private set
+
+    // Avisa a PlaybackService que el deck activo cambió, para que
+    // la sesión multimedia apunte al nuevo (MediaSession.setPlayer).
+    var onActiveDeckChanged: ((ExoPlayer) -> Unit)? = null
+
     private fun buildDeck(): ExoPlayer {
         val deck = ExoPlayer.Builder(context)
         .setWakeMode(C.WAKE_MODE_LOCAL)
