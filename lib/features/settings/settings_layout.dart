@@ -38,10 +38,10 @@ abstract final class SettingsLayout {
   static const double pageMargin = 16;
 
   /// Radio de las tarjetas de grupo (Mornye `SettingsGroup`).
-  static const double groupRadius = 18;
+  static const double groupRadius = 14;
 
   /// Gap entre grupos de la lista principal.
-  static const double groupGap = 22;
+  static const double groupGap = 0;
 
   /// Padding interno de cada fila (16h/12v): todas las filas miden
   /// lo mismo (título `bodyLarge` + subtítulo `bodySmall`).
@@ -51,17 +51,17 @@ abstract final class SettingsLayout {
   );
 
   /// Tamaño del icono de fila (24, Mornye `SettingsItem`).
-  static const double rowIconSize = 32;
+  static const double rowIconSize = 22;
 
   /// Gap entre el icono y el texto de la fila.
-  static const double rowIconGap = 12;
+  static const double rowIconGap = 14;
 
   /// Tamaño del chevron de fila (`CupertinoIcons.forward`).
-  static const double chevronSize = 18;
+  static const double chevronSize = 20;
 
   /// Indent del divisor entre filas (= padding 16 + icono 24 +
   /// gap 12): el divisor empieza donde empieza el texto.
-  static const double dividerIndent = 60;
+  static const double dividerIndent = 52;
 
   /// End indent del divisor entre filas.
   static const double dividerEndIndent = 0;
@@ -69,7 +69,7 @@ abstract final class SettingsLayout {
   /// Padding del encabezado de sección (16/20/16/8).
   static const EdgeInsets sectionHeaderPadding = EdgeInsets.fromLTRB(
     20,
-    4,
+    26,
     20,
     8,
   );
@@ -156,10 +156,10 @@ class SettingsSectionHeader extends StatelessWidget {
         child: Text(
           title.toUpperCase(),
           style: theme.textTheme.labelLarge?.copyWith(
-            fontSize: 12,
+            fontSize: 11,
             color: theme.colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.4,
+            letterSpacing: 0.3,
           ),
         ),
       ),
@@ -251,7 +251,7 @@ class SettingsRow extends StatelessWidget {
             ? Icon(
                 CupertinoIcons.forward,
                 size: SettingsLayout.chevronSize,
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.45),
+                color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
               )
             : null);
     final content = Padding(
@@ -268,15 +268,10 @@ class SettingsRow extends StatelessWidget {
             // primario del tema oscuro ES blanco y onSurfaceVariant
             // es gris clarito, y con eso el icono blanco se perdía
             // (cuadritos blancos sin nada dentro de cada sección).
-            Container(
-              width: SettingsLayout.rowIconSize,
-              height: SettingsLayout.rowIconSize,
-              decoration: BoxDecoration(
-                color: _tileColor(iconColor),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, size: 20, color: Colors.white),
+            Icon(
+              icon,
+              size: SettingsLayout.rowIconSize,
+              color: scheme.onSurface,
             ),
             const SizedBox(width: SettingsLayout.rowIconGap),
           ],
@@ -295,9 +290,10 @@ class SettingsRow extends StatelessWidget {
                         style:
                             titleStyle ??
                             theme.textTheme.bodyLarge?.copyWith(
-                              fontSize: 16.5,
+                              fontSize: 16,
                               height: 1.2,
-                              letterSpacing: -0.2,
+                              letterSpacing: 0.2,
+                              fontWeight: FontWeight.w400,
                             ),
                       ),
                     ),
@@ -318,7 +314,7 @@ class SettingsRow extends StatelessWidget {
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontSize: 14,
                       height: 1.25,
-                      letterSpacing: -0.2,
+                      letterSpacing: 0.3,
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
@@ -338,12 +334,94 @@ class SettingsRow extends StatelessWidget {
   }
 }
 
-/// Color seguro para el cuadrito del icono: el pedido si contrasta
-/// con el icono blanco; si es casi blanco (primario oscuro,
-/// onSurfaceVariant), gris iOS oscuro para que el icono se vea.
-Color _tileColor(Color? requested) {
-  if (requested == null || requested.computeLuminance() > 0.45) {
-    return const Color(0xFF636366);
+/// Encabezado de subpágina estilo BitChord: chevron plano de volver
+/// + título centrado 17 w600, sin círculo de vidrio ni hoja Mornye.
+class BitChordSettingsHeader extends StatelessWidget {
+  const BitChordSettingsHeader({super.key, required this.title, this.onBack});
+
+  final String title;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 52,
+      child: Row(
+        children: <Widget>[
+          IconButton(
+            icon: const Icon(CupertinoIcons.chevron_left, size: 22),
+            tooltip: 'Volver',
+            onPressed: onBack ?? () => Navigator.maybePop(context),
+          ),
+          Expanded(
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.2,
+              ),
+            ),
+          ),
+          const SizedBox(width: 48),
+        ],
+      ),
+    );
   }
-  return requested;
+}
+
+/// [BitChordSettingsHeader] pegado arriba con fondo sólido de página.
+class BitChordSettingsHeaderSliver extends StatelessWidget {
+  const BitChordSettingsHeaderSliver({super.key, required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPersistentHeader(
+      pinned: true,
+      delegate: _BitChordHeaderDelegate(title),
+    );
+  }
+}
+
+class _BitChordHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const _BitChordHeaderDelegate(this.title);
+
+  final String title;
+
+  @override
+  double get minExtent => 52;
+
+  @override
+  double get maxExtent => 52;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        border: overlapsContent
+            ? Border(
+                bottom: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                  width: 0.5,
+                ),
+              )
+            : null,
+      ),
+      child: BitChordSettingsHeader(title: title),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _BitChordHeaderDelegate oldDelegate) =>
+      oldDelegate.title != title;
 }

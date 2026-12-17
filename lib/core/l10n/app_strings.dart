@@ -950,7 +950,7 @@ class AppStrings {
   String get listen => _t('Escuchar', 'Listen');
   String get popular => _t('Populares', 'Popular');
   String get latestRelease => _t('Último lanzamiento', 'Latest release');
-  String get viewAll => _t('Ver todos', 'See all');
+  String get viewAll => _t('Ver todo', 'See all');
   String get videos => _t('Videos', 'Videos');
   String get single => _t('Sencillo', 'Single');
   String get playlist => _t('Lista de reproducción', 'Playlist');

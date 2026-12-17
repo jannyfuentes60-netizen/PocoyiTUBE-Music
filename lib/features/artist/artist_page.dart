@@ -418,11 +418,22 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                   ),
                 ],
                 if (topSongs.isNotEmpty) ...<Widget>[
-                  SliverToBoxAdapter(child: _SectionTitle(context.s.popular)),
+                  SliverToBoxAdapter(
+                    child: _SectionTitle(
+                      context.s.popular,
+                      onSeeAll: topSongs.length > 5
+                          ? () => _openSectionAll(
+                              context.s.popular,
+                              topSongs,
+                              isList: true,
+                            )
+                          : null,
+                    ),
+                  ),
                   SliverFixedExtentList.builder(
                     itemExtent: SongRow.height,
                     addAutomaticKeepAlives: false,
-                    itemCount: topSongs.length,
+                    itemCount: topSongs.length > 5 ? 5 : topSongs.length,
                     itemBuilder: (context, index) {
                       final song = topSongs[index];
                       return SongRow(
@@ -444,14 +455,29 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                 ],
                 for (final section in _page?.sections ?? const <HomeSection>[])
                   if (!_isTopSongsSection(section.title)) ...<Widget>[
-                    SliverToBoxAdapter(child: _SectionTitle(section.title)),
+                    SliverToBoxAdapter(
+                      child: _SectionTitle(
+                        section.title,
+                        onSeeAll:
+                            section.items.length > (section.isList ? 5 : 6)
+                            ? () => _openSectionAll(
+                                section.title,
+                                section.items,
+                                isList: section.isList,
+                              )
+                            : null,
+                      ),
+                    ),
                     SliverToBoxAdapter(
                       child: section.isList
                           ? Column(
                               children: <Widget>[
                                 for (
                                   var entryIndex = 0;
-                                  entryIndex < section.items.length;
+                                  entryIndex <
+                                      (section.items.length > 5
+                                          ? 5
+                                          : section.items.length);
                                   entryIndex++
                                 )
                                   SongRow(
@@ -498,7 +524,9 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                                 // Tarjeta 132 + hueco 14: extent fijo,
                                 // el scroll no mide cada tarjeta.
                                 itemExtent: 146,
-                                itemCount: section.items.length,
+                                itemCount: section.items.length > 6
+                                    ? 6
+                                    : section.items.length,
                                 itemBuilder: (context, index) {
                                   final entry = section.items[index];
                                   return Padding(
@@ -559,6 +587,38 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
     );
   }
 
+  void _openSectionAll(
+    String title,
+    List<MediaItem> items, {
+    required bool isList,
+  }) {
+    Navigator.of(context).push<void>(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 340),
+        reverseTransitionDuration: const Duration(milliseconds: 300),
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            _ArtistSectionAllPage(title: title, items: items, isList: isList),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return FadeTransition(
+            opacity: Tween<double>(begin: 0.55, end: 1).animate(curved),
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.12, 0),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   bool _isTopSongsSection(String title) {
     final lower = title.toLowerCase();
     return lower.contains('escuchadas') || lower.contains('top songs');
@@ -597,21 +657,143 @@ class _ArtistAction extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title);
+  const _SectionTitle(this.title, {this.onSeeAll});
 
   final String title;
+  final VoidCallback? onSeeAll;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
-      child: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 21,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.3,
-        ),
+      padding: const EdgeInsets.fromLTRB(20, 22, 12, 10),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+              ),
+            ),
+          ),
+          if (onSeeAll != null)
+            TextButton(
+              onPressed: onSeeAll,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(context.s.viewAll),
+                  const SizedBox(width: 2),
+                  const Icon(CupertinoIcons.chevron_right, size: 14),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ventana "Ver todo" de una sección del artista: todos los
+/// elementos que la fuente entregó, en su orden, con scroll completo.
+class _ArtistSectionAllPage extends ConsumerWidget {
+  const _ArtistSectionAllPage({
+    required this.title,
+    required this.items,
+    required this.isList,
+  });
+
+  final String title;
+  final List<MediaItem> items;
+  final bool isList;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final songs = items.where((e) => e.browseId == null).toList();
+    return Scaffold(
+      body: Stack(
+        children: <Widget>[
+          CustomScrollView(
+            slivers: <Widget>[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    MediaQuery.paddingOf(context).top + 64,
+                    20,
+                    12,
+                  ),
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                ),
+              ),
+              if (isList)
+                SliverFixedExtentList.builder(
+                  itemExtent: SongRow.height,
+                  addAutomaticKeepAlives: false,
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    return SongRow(
+                      key: ValueKey('artist-all-${item.id}-$index'),
+                      item: item,
+                      number: index + 1,
+                      queue: songs,
+                      onTap: () => openMediaItem(
+                        context,
+                        ref,
+                        item,
+                        queue: songs,
+                        orderedCollection: true,
+                      ),
+                    );
+                  },
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  sliver: SliverGrid.builder(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 18,
+                          crossAxisSpacing: 14,
+                          childAspectRatio: 0.78,
+                        ),
+                    itemCount: items.length,
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      return _ArtistShelfCard(
+                        item: item,
+                        origin: 'artist-all-$title:$index',
+                      );
+                    },
+                  ),
+                ),
+              const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
+            ],
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: CollectionTopBar(
+              onShare: () {},
+              onMenu: (_) {},
+              showActions: false,
+            ),
+          ),
+        ],
       ),
     );
   }

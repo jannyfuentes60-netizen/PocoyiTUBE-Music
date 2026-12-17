@@ -28,10 +28,10 @@ abstract final class MornyeMotion {
       SpringSimulation(spring.description, from, to, velocity, snapToEnd: true);
 
   /// Entrada de hojas y menús (surfaceEntrance, Mornye).
-  static const Duration sheetEnter = Duration(milliseconds: 500);
+  static const Duration sheetEnter = Duration(milliseconds: 420);
 
   /// Salida de hojas y menús (surfaceEntrance, Mornye).
-  static const Duration sheetExit = Duration(milliseconds: 250);
+  static const Duration sheetExit = Duration(milliseconds: 220);
 
   /// Cierre del reproductor sin arrastre (reverseTransitionDuration).
   static const Duration playerClose = Duration(milliseconds: 300);

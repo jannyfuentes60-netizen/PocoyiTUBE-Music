@@ -139,7 +139,9 @@ void main() {
     expect(changed, isTrue);
   });
 
-  testWidgets('fila de ajustes: tile con contraste y tap', (tester) async {
+  testWidgets('fila de ajustes BitChord: icono plano monocromo y tap', (
+    tester,
+  ) async {
     var taps = 0;
     for (final theme in <ThemeData>[PocoyiTheme.dark, PocoyiTheme.light]) {
       await tester.pumpWidget(
@@ -160,19 +162,13 @@ void main() {
           ),
         ),
       );
+      await tester.pump(const Duration(milliseconds: 300));
       final icon = tester.widget<Icon>(find.byIcon(CupertinoIcons.globe));
-      expect(icon.color, Colors.white);
-      final tile = tester.widget<Container>(
-        find
-            .ancestor(
-              of: find.byIcon(CupertinoIcons.globe),
-              matching: find.byType(Container),
-            )
-            .first,
+      expect(icon.size, 22);
+      expect(
+        icon.color,
+        theme.brightness == Brightness.dark ? Colors.white : Colors.black,
       );
-      final decoration = tile.decoration! as BoxDecoration;
-      expect(decoration.color!.computeLuminance(), lessThan(0.45));
-      expect(decoration.boxShadow, isNull);
       await tester.tap(find.text('Idioma'));
       await tester.pump();
     }
@@ -203,6 +199,7 @@ void main() {
     );
     await tester.pumpWidget(row(true));
     expect(find.byIcon(CupertinoIcons.arrow_down_circle), findsOneWidget);
+    expect(find.byIcon(CupertinoIcons.ellipsis), findsOneWidget);
     await tester.tap(find.byIcon(CupertinoIcons.arrow_down_circle));
     await tester.pump();
     expect(downloads, 1);

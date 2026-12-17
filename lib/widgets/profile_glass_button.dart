@@ -14,7 +14,6 @@ import '../features/settings/settings_screen.dart';
 import 'desktop_platform.dart';
 import 'mornye_chrome.dart';
 import 'mornye_glass_press.dart';
-import 'mornye_sheet.dart';
 
 /// Etiqueta Hero compartida entre la personita pegada arriba en
 /// Inicio/Biblioteca/Buscar y la pastilla compartir+••• de
@@ -46,12 +45,17 @@ class MorphingTopActionsFace extends StatelessWidget {
 /// y después la base liquid glass (0.36→1). En reversa el progreso
 /// se mide hacia el destino, así que también convierten primero
 /// los iconos y la base se mueve después.
+double _smootherStep(double t) {
+  final x = t.clamp(0.0, 1.0);
+  return x * x * x * (x * (x * 6 - 15) + 10);
+}
+
 @visibleForTesting
 ({double icon, double base}) topProfileMorphPhases(double progress) {
   final p = progress.clamp(0.0, 1.0);
   return (
-    icon: (p / 0.36).clamp(0.0, 1.0),
-    base: ((p - 0.36) / 0.64).clamp(0.0, 1.0),
+    icon: _smootherStep((p / 0.36).clamp(0.0, 1.0)),
+    base: _smootherStep(((p - 0.36) / 0.64).clamp(0.0, 1.0)),
   );
 }
 
@@ -306,12 +310,27 @@ class ProfileGlassFace extends ConsumerWidget {
     final settingsOpen = ref.read(settingsOpenProvider.notifier);
     settingsOpen.set(true);
     unawaited(
-      showMornyeSheet<void>(
-        context,
-        glassEnabled: ref.read(glassActuallyEnabledProvider),
-        fullScreen: true,
-        child: const SettingsSheet(fullScreen: true),
-      ).then((_) => settingsOpen.set(false)),
+      Navigator.of(context, rootNavigator: true)
+          .push<void>(
+            PageRouteBuilder<void>(
+              transitionDuration: const Duration(milliseconds: 180),
+              reverseTransitionDuration: const Duration(milliseconds: 180),
+              pageBuilder: (context, animation, secondaryAnimation) =>
+                  const SettingsPage(),
+              transitionsBuilder:
+                  (context, animation, secondaryAnimation, child) {
+                    return FadeTransition(
+                      opacity: CurvedAnimation(
+                        parent: animation,
+                        curve: Curves.easeOutCubic,
+                        reverseCurve: Curves.easeInCubic,
+                      ),
+                      child: child,
+                    );
+                  },
+            ),
+          )
+          .then((_) => settingsOpen.set(false)),
     );
   }
 }

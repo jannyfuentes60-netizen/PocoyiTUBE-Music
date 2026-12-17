@@ -1301,8 +1301,9 @@ void _showItemMenu(
   }
 }
 
-/// Botón sobre una tarjeta de Inicio: en rolas es la descarga
-/// visible (el menú sigue en long-press); en colecciones, tres puntos.
+/// Botones sobre una tarjeta de Inicio: en rolas, descarga visible
+/// Y tres puntos visibles, separados; ninguno reemplaza al otro ni
+/// el menú se esconde en long-press. En colecciones, tres puntos.
 class _HomeMenuButton extends ConsumerWidget {
   const _HomeMenuButton({required this.item});
 
@@ -1312,20 +1313,54 @@ class _HomeMenuButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (item.browseId == null && !item.isLocal) {
       return MornyeGlass.navigation(
-        radius: 24,
+        radius: 21,
         blurEnabled: true,
         samplesBackdrop: false,
-        child: SizedBox.square(
-          dimension: 48,
-          child: IconButton(
-            icon: const Icon(
-              CupertinoIcons.arrow_down_circle,
-              size: 24,
-              color: Colors.white,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SizedBox.square(
+              dimension: 42,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                icon: const Icon(
+                  CupertinoIcons.arrow_down_circle,
+                  size: 22,
+                  color: Colors.white,
+                ),
+                tooltip: context.s.download,
+                onPressed: () => showDownloadSheet(context, ref, track: item),
+              ),
             ),
-            tooltip: context.s.download,
-            onPressed: () => showDownloadSheet(context, ref, track: item),
-          ),
+            Builder(
+              builder: (buttonContext) => SizedBox.square(
+                dimension: 42,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(
+                    CupertinoIcons.ellipsis,
+                    size: 22,
+                    color: Colors.white,
+                  ),
+                  tooltip: context.s.moreOptions,
+                  onPressed: () {
+                    final box = buttonContext.findRenderObject();
+                    final anchor = box is RenderBox
+                        ? box.localToGlobal(box.size.center(Offset.zero))
+                        : const Offset(320, 200);
+                    showSongContextMenu(
+                      context,
+                      ref,
+                      item,
+                      anchor: anchor,
+                      onDownload: (downloadItem) =>
+                          showDownloadSheet(context, ref, track: downloadItem),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }

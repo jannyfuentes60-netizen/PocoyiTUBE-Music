@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/discord/discord_presence.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
-import '../../widgets/mornye_sheet.dart';
 import '../../widgets/mornye_chrome.dart';
 import 'settings_layout.dart';
 
@@ -29,7 +28,7 @@ class AccountIntegrationsScreen extends ConsumerWidget {
     return Scaffold(
       body: CustomScrollView(
         slivers: <Widget>[
-          const MornyeSheetPageHeaderSliver(title: 'Cuenta y integraciones'),
+          const BitChordSettingsHeaderSliver(title: 'Cuenta y integraciones'),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(0, 8, 0, 96),
             sliver: SliverList.list(

@@ -184,7 +184,7 @@ class PocoyiTubeApp extends ConsumerWidget {
             final curved = CurvedAnimation(
               parent: animation,
               curve: MornyeMotion.slowCurve,
-              reverseCurve: Curves.easeIn,
+              reverseCurve: Curves.easeInCubic,
             );
             return SlideTransition(
               position: Tween<Offset>(
@@ -294,7 +294,7 @@ class PocoyiTubeApp extends ConsumerWidget {
       key: state.pageKey,
       transitionDuration: reduceMotion
           ? Duration.zero
-          : const Duration(milliseconds: 400),
+          : const Duration(milliseconds: 340),
       reverseTransitionDuration: reduceMotion
           ? Duration.zero
           : const Duration(milliseconds: 340),
@@ -340,7 +340,7 @@ class PocoyiTubeApp extends ConsumerWidget {
       key: state.pageKey,
       transitionDuration: reduceMotion
           ? Duration.zero
-          : const Duration(milliseconds: 380),
+          : const Duration(milliseconds: 340),
       reverseTransitionDuration: reduceMotion
           ? Duration.zero
           : const Duration(milliseconds: 320),
@@ -351,10 +351,10 @@ class PocoyiTubeApp extends ConsumerWidget {
           reverseCurve: MornyeMotion.fastCurve,
         );
         return FadeTransition(
-          opacity: Tween<double>(begin: 0.35, end: 1).animate(curved),
+          opacity: Tween<double>(begin: 0.55, end: 1).animate(curved),
           child: SlideTransition(
             position: Tween<Offset>(
-              begin: const Offset(0.18, 0),
+              begin: const Offset(0.12, 0),
               end: Offset.zero,
             ).animate(curved),
             // 5.10: fondo opaco dentro de la transición (ver

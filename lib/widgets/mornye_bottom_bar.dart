@@ -89,6 +89,11 @@ class MornyeChrome {
 /// base de vidrio. En reversa igual: el progreso se mide hacia el
 /// destino, así los iconos vuelven primero y la base se abre después.
 /// Devuelve compacidad de iconos y de base (0 expandido, 1 compacto).
+double _smootherStep(double t) {
+  final x = t.clamp(0.0, 1.0);
+  return x * x * x * (x * (x * 6 - 15) + 10);
+}
+
 @visibleForTesting
 ({double icon, double base}) mornyeBarMorphPhases(
   double amount,
@@ -97,14 +102,14 @@ class MornyeChrome {
   final a = amount.clamp(0.0, 1.0);
   if (target >= 0.5) {
     return (
-      icon: (a / 0.36).clamp(0.0, 1.0),
-      base: ((a - 0.36) / 0.64).clamp(0.0, 1.0),
+      icon: _smootherStep((a / 0.36).clamp(0.0, 1.0)),
+      base: _smootherStep(((a - 0.36) / 0.64).clamp(0.0, 1.0)),
     );
   }
   final progress = 1 - a;
   return (
-    icon: 1 - (progress / 0.36).clamp(0.0, 1.0),
-    base: 1 - ((progress - 0.36) / 0.64).clamp(0.0, 1.0),
+    icon: 1 - _smootherStep((progress / 0.36).clamp(0.0, 1.0)),
+    base: 1 - _smootherStep(((progress - 0.36) / 0.64).clamp(0.0, 1.0)),
   );
 }
 

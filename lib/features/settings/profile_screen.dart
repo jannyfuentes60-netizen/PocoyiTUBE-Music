@@ -7,7 +7,6 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/cover_image.dart';
-import '../../widgets/mornye_sheet.dart';
 import 'connections_screen.dart' show AccountAvatar;
 import 'settings_layout.dart';
 
@@ -93,7 +92,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           // usa `SliverAppBar.large` en sus páginas de ajustes: la
           // página dentro de una hoja usa `MornyePageSheetHeader`
           // (botón redondo de vidrio + título centrado 17 w600).
-          MornyeSheetPageHeaderSliver(title: context.s.profile),
+          BitChordSettingsHeaderSliver(title: context.s.profile),
           // Aire entre el encabezado y el avatar (8, como en las
           // subpáginas de `_SubPage`).
           const SliverToBoxAdapter(child: SizedBox(height: 8)),
@@ -152,48 +151,50 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
           if (!account.connected)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Material(
-                color: scheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: TextField(
-                    controller: _nameController,
-                    focusNode: _nameFocus,
-                    textInputAction: TextInputAction.done,
-                    textCapitalization: TextCapitalization.words,
-                    onSubmitted: (_) {
-                      ref
-                          .read(profileNameProvider.notifier)
-                          .set(_nameController.text);
-                      _nameFocus.unfocus();
-                    },
-                    onTapOutside: (_) => _nameFocus.unfocus(),
-                    decoration: InputDecoration(
-                      labelText: context.s.profile,
-                      hintText: context.s.yourName,
-                      border: InputBorder.none,
-                      suffixIcon: IconButton(
-                        icon: const Icon(CupertinoIcons.checkmark),
-                        tooltip: context.s.save,
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          ref
-                              .read(profileNameProvider.notifier)
-                              .set(_nameController.text);
-                          _nameFocus.unfocus();
-                        },
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Material(
+                  color: scheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(
+                    SettingsLayout.groupRadius,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                    child: TextField(
+                      controller: _nameController,
+                      focusNode: _nameFocus,
+                      textInputAction: TextInputAction.done,
+                      textCapitalization: TextCapitalization.words,
+                      onSubmitted: (_) {
+                        ref
+                            .read(profileNameProvider.notifier)
+                            .set(_nameController.text);
+                        _nameFocus.unfocus();
+                      },
+                      onTapOutside: (_) => _nameFocus.unfocus(),
+                      decoration: InputDecoration(
+                        labelText: context.s.profile,
+                        hintText: context.s.yourName,
+                        border: InputBorder.none,
+                        suffixIcon: IconButton(
+                          icon: const Icon(CupertinoIcons.checkmark),
+                          tooltip: context.s.save,
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            ref
+                                .read(profileNameProvider.notifier)
+                                .set(_nameController.text);
+                            _nameFocus.unfocus();
+                          },
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
           SliverToBoxAdapter(
             child: SettingsSectionHeader(title: context.s.yourCollection),
           ),

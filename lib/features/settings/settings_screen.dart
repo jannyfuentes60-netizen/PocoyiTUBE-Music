@@ -10,9 +10,7 @@ import '../../core/addons/lossless_addon.dart';
 import '../../core/addons/lossless_addons_provider.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
-import '../../core/theme/mornye_motion.dart';
 import '../../widgets/mornye_chrome.dart';
-import '../../widgets/mornye_sheet.dart';
 import '../player/audio_output_sheet.dart';
 import '../update/update_controller.dart';
 import 'appearance_screen.dart';
@@ -60,125 +58,43 @@ import '../../widgets/pocoyi_pressable.dart';
 /// ([_openSettingsPage], deslizamiento desde la derecha) dentro del
 /// flujo de la hoja, sin agregar rutas en `app.dart`: al volver se ve
 /// la hoja debajo.
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+/// Página de Ajustes estilo BitChord: pantalla completa normal,
+/// no hoja deslizante Mornye. Título grande + buscador plano +
+/// cuenta + grupos planos; subpáginas con fade de 180 ms.
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Ruta muerta (nadie la abre: los ajustes viven en la hoja
-    // `SettingsSheet`): sin `AppBar` de Material — el cuadro del top
-    // que Mornye no tiene —, con el mismo encabezado de hoja que las
-    // subpáginas (fase 3.6).
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: <Widget>[
-            MornyeSheetPageHeader(title: context.s.settings),
-            const Expanded(child: SettingsContent()),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Hoja de ajustes del icono de personita: el mismo contenido de
-/// [SettingsContent] dentro de la hoja de vidrio de Mornye
-/// (`showMornyeSheet`, entrada slow 500 ms / salida fast 250 ms), con
-/// tirador, título "Ajustes" y botón X circular que cierra la hoja
-/// (como el `_SheetGlassButton` de Mornye). El contenido es una lista
-/// desplazable ([SettingsContent] es un `ListView` dentro del
-/// `Expanded`), así que el arrastre hacia abajo de la hoja funciona.
-class SettingsSheet extends ConsumerWidget {
-  const SettingsSheet({super.key, this.fullScreen = false});
-
-  /// Fase 3.8: a pantalla completa (como Mornye) la hoja ocupa toda
-  /// la altura disponible; en 0.78 se dejaría un hueco del 22% abajo.
-  final bool fullScreen;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return SizedBox(
-      height: fullScreen
-          ? double.infinity
-          : MediaQuery.sizeOf(context).height * 0.78,
-      // Fase 3.9: las secciones se dibujan DENTRO del mismo menú
-      // (orden del usuario 2026-12-09): un Navigator anidado cuya
-      // ruta inicial es la lista de opciones; `_openSettingsPage`
-      // empuja la sección en este Navigator (el más cercano), así
-      // que la sección se dibuja dentro de la hoja, con su botón de
-      // volver a la lista, sin salir de Ajustes ni abrir otra
-      // pantalla. La X cierra la hoja entera (rootNavigator: la ruta
-      // inicial del Navigator anidado no se puede sacar con maybePop).
-      child: Navigator(
-        onGenerateRoute: (_) => MaterialPageRoute<void>(
-          builder: (routeContext) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              // Barrita de minimizar con aire: nunca pegada al
-              // borde superior de la hoja.
-              const Padding(
-                padding: EdgeInsets.only(top: 14, bottom: 10),
-                child: MornyeSheetHandle(),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        context.s.settings,
-                        // 5.6 diseño propio: título grande con aire,
-                        // jerarquía PocoyiTUBE (no la hoja de Mornye).
-                        style: Theme.of(routeContext).textTheme.headlineMedium
-                            ?.copyWith(
-                              fontSize: 34,
-                              height: 1.1,
-                              letterSpacing: -0.8,
-                              fontWeight: FontWeight.w700,
-                            ),
+        child: Navigator(
+          onGenerateRoute: (_) => MaterialPageRoute<void>(
+            builder: (routeContext) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SizedBox(
+                  height: 52,
+                  child: Row(
+                    children: <Widget>[
+                      IconButton(
+                        icon: const Icon(CupertinoIcons.chevron_left, size: 22),
+                        tooltip: routeContext.s.back,
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.of(
+                            routeContext,
+                            rootNavigator: true,
+                          ).maybePop();
+                        },
                       ),
-                    ),
-                    Material(
-                      color: Theme.of(routeContext).colorScheme.onSurface
-                          .withValues(alpha: 0.08),
-                      shape: CircleBorder(
-                        side: BorderSide(
-                          color: Theme.of(routeContext).colorScheme.onSurface
-                              .withValues(alpha: 0.08),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: PocoyiPressable(
-                        visualOnly: true,
-                        pressedScale: 0.99,
-                        highlightAlpha: 0.04,
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            Navigator.of(
-                              routeContext,
-                              rootNavigator: true,
-                            ).maybePop();
-                          },
-                          child: Tooltip(
-                            message: routeContext.s.close,
-                            child: SizedBox.square(
-                              dimension: 36,
-                              child: Icon(CupertinoIcons.xmark, size: 17),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              const Expanded(child: SettingsContent()),
-            ],
+                const Expanded(child: SettingsContent(showTitle: true)),
+              ],
+            ),
           ),
         ),
       ),
@@ -195,42 +111,18 @@ void _openSettingsPage(BuildContext context, Widget page) {
   HapticFeedback.selectionClick();
   unawaited(
     Navigator.of(context).push<void>(
-      SteadyPageRoute<void>(
-        transitionDuration: MornyeMotion.standardCurve.duration,
-        reverseTransitionDuration: MornyeMotion.fastCurve.duration,
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 180),
+        reverseTransitionDuration: const Duration(milliseconds: 180),
         pageBuilder: (context, animation, secondaryAnimation) => page,
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: MornyeMotion.standardCurve,
-            reverseCurve: MornyeMotion.fastCurve,
-          );
-          // Entrada tipo BitChord/iOS: desplazamiento corto con
-          // fade, no una página entera cruzando la pantalla; la
-          // página de abajo se retira un poco (parallax) cuando
-          // otra subpágina entra encima.
-          return SlideTransition(
-            position:
-                Tween<Offset>(
-                  begin: Offset.zero,
-                  end: const Offset(-0.03, 0),
-                ).animate(
-                  CurvedAnimation(
-                    parent: secondaryAnimation,
-                    curve: MornyeMotion.standardCurve,
-                    reverseCurve: MornyeMotion.fastCurve,
-                  ),
-                ),
-            child: FadeTransition(
-              opacity: Tween<double>(begin: 0.55, end: 1).animate(curved),
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0.08, 0),
-                  end: Offset.zero,
-                ).animate(curved),
-                child: child,
-              ),
+          return FadeTransition(
+            opacity: CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutCubic,
+              reverseCurve: Curves.easeInCubic,
             ),
+            child: child,
           );
         },
       ),
@@ -278,7 +170,9 @@ Color _categoryIconColor(BuildContext context, MaterialColor color) {
 /// la hoja de versión nueva la muestra el shell cuando hay una, y aquí
 /// se ve el estado (al día o error) con su SnackBar.
 class SettingsContent extends ConsumerStatefulWidget {
-  const SettingsContent({super.key});
+  const SettingsContent({super.key, this.showTitle = false});
+
+  final bool showTitle;
 
   @override
   ConsumerState<SettingsContent> createState() => _SettingsContentState();
@@ -506,7 +400,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
       // margen: ninguno trae su propio padding horizontal.
       padding: const EdgeInsets.fromLTRB(
         0,
-        12,
+        0,
         0,
         // 4.2: 96 (antes 32) para que la deslizada se extienda hasta
         // abajo y la última fila ("Buscar actualizaciones") pueda
@@ -515,19 +409,27 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
         96,
       ),
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            SettingsLayout.pageMargin,
-            0,
-            SettingsLayout.pageMargin,
-            20,
+        if (widget.showTitle)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+            child: Text(
+              context.s.settings,
+              style: const TextStyle(
+                fontSize: 34,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                height: 1.1,
+              ),
+            ),
           ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
           // Buscador plano tipo BitChord: cero vidrio/blur dentro de
           // Ajustes, la lista no paga backdrop al deslizar.
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(11),
             ),
             child: SizedBox(
               height: 46,
@@ -539,13 +441,13 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                 decoration: InputDecoration(
                   hintText: context.s.searchSettings,
                   hintStyle: TextStyle(
-                    fontSize: 17,
-                    letterSpacing: -0.4,
+                    fontSize: 16,
+                    letterSpacing: 0.2,
                     color: scheme.onSurfaceVariant,
                   ),
                   prefixIcon: Icon(
                     CupertinoIcons.search,
-                    size: 17,
+                    size: 20,
                     color: scheme.onSurfaceVariant,
                   ),
                   prefixIconConstraints: const BoxConstraints.tightFor(
@@ -564,15 +466,15 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                     height: 46,
                   ),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(11),
                     borderSide: BorderSide.none,
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(11),
                     borderSide: BorderSide.none,
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(11),
                     borderSide: BorderSide.none,
                   ),
                   filled: true,
@@ -603,7 +505,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                 visualOnly: true,
                 pressedScale: 0.99,
                 highlightAlpha: 0.04,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(11),
                 child: InkWell(
                   onTap: () => _openSettingsPage(
                     context,
@@ -611,8 +513,8 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
+                      horizontal: 14,
+                      vertical: 12,
                     ),
                     child: Row(
                       children: <Widget>[
@@ -621,7 +523,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                         // que mostrar (no hay selector de foto en la app).
                         AccountAvatar(
                           photoUrl: youTubeAccount.photoUrl,
-                          size: 56,
+                          size: 52,
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -634,7 +536,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleLarge?.copyWith(
                                   fontSize: 20,
-                                  letterSpacing: -0.4,
+                                  letterSpacing: -0.2,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -662,9 +564,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                         Icon(
                           CupertinoIcons.forward,
                           size: SettingsLayout.chevronSize,
-                          color: scheme.onSurfaceVariant.withValues(
-                            alpha: 0.45,
-                          ),
+                          color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
                         ),
                       ],
                     ),
@@ -767,7 +667,7 @@ class _SubPage extends StatelessWidget {
     return Scaffold(
       body: CustomScrollView(
         slivers: <Widget>[
-          MornyeSheetPageHeaderSliver(title: title),
+          BitChordSettingsHeaderSliver(title: title),
           SliverPadding(
             // 4.2: 96 abajo (antes 32): la deslizada de cada subpágina
             // (como Descargar) se extiende hasta el final para que la
@@ -976,27 +876,51 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                 ),
               ),
             ] else
-              SettingsRow(
-                icon: CupertinoIcons.timer,
-                title: context.s.manualFade,
-                subtitle:
-                    '${context.s.manualFadeSubtitle} · ${autoMix.seconds} s',
-                subtitleMaxLines: null,
-                trailing: SizedBox(
-                  width: 150,
-                  child: CupertinoSlider(
-                    value: autoMix.seconds.toDouble(),
-                    min: 0,
-                    max: 16,
-                    divisions: 16,
-                    onChanged: (value) {
-                      unawaited(
-                        ref
-                            .read(autoMixProvider.notifier)
-                            .setSeconds(value.round()),
-                      );
-                    },
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            context.s.manualFade,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${autoMix.seconds} s',
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 36),
+                      child: CupertinoSlider(
+                        value: autoMix.seconds.toDouble(),
+                        min: 0,
+                        max: 16,
+                        divisions: 16,
+                        onChanged: (value) {
+                          unawaited(
+                            ref
+                                .read(autoMixProvider.notifier)
+                                .setSeconds(value.round()),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
           ],

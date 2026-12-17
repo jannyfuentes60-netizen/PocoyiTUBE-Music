@@ -9,8 +9,6 @@ import '../../core/channels/host_channel.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
-import '../../core/theme/mornye_motion.dart';
-import '../../widgets/pocoyi_pressable.dart';
 import 'settings_layout.dart';
 
 /// Controles reales compartidos por la configuración inicial y
@@ -38,11 +36,11 @@ class LanguageChoices extends ConsumerWidget {
             title: label,
             trailing: selected == language
                 ? Icon(
-                    CupertinoIcons.checkmark_circle_fill,
+                    CupertinoIcons.checkmark,
                     color: Theme.of(context).colorScheme.primary,
-                    size: 24,
+                    size: 20,
                   )
-                : const SizedBox(width: 24),
+                : const SizedBox(width: 20),
             onTap: () {
               HapticFeedback.selectionClick();
               unawaited(ref.read(appLanguageProvider.notifier).set(language));
@@ -130,63 +128,28 @@ class DownloadFolderControl extends ConsumerWidget {
   }
 }
 
-/// Chip de elección estilo iOS 27: pastilla, sin check de Material,
-/// elegida en color primario con texto blanco.
-class _IosChoiceChip extends StatelessWidget {
-  const _IosChoiceChip({
-    required this.label,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      selected: selected,
-      child: PocoyiPressable(
-        pressedScale: 0.96,
-        borderRadius: BorderRadius.circular(999),
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onSelected();
-        },
-        child: AnimatedContainer(
-          duration: MornyeMotion.fastCurve.duration,
-          curve: MornyeMotion.fastCurve,
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(
-            color: selected ? scheme.primary : scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: selected
-                  ? Colors.transparent
-                  : scheme.onSurface.withValues(alpha: 0.10),
-            ),
-          ),
-          child: Center(
-            widthFactor: 1,
-            child: AnimatedDefaultTextStyle(
-              duration: MornyeMotion.fastCurve.duration,
-              curve: MornyeMotion.fastCurve,
-              style: TextStyle(
-                fontSize: 15.5,
-                letterSpacing: -0.3,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? scheme.onPrimary : scheme.onSurface,
-              ),
-              child: Text(label),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+/// Fila de elección estilo BitChord: etiqueta + check 20 solo en
+/// la elegida, dentro de tarjeta plana radio 14.
+Widget _choiceRow(
+  BuildContext context, {
+  required String label,
+  required bool selected,
+  required VoidCallback onSelected,
+}) {
+  return SettingsRow(
+    title: label,
+    trailing: selected
+        ? Icon(
+            CupertinoIcons.checkmark,
+            size: 20,
+            color: Theme.of(context).colorScheme.primary,
+          )
+        : const SizedBox(width: 20),
+    onTap: () {
+      HapticFeedback.selectionClick();
+      onSelected();
+    },
+  );
 }
 
 class DownloadDefaultsControls extends ConsumerWidget {
@@ -206,37 +169,24 @@ class DownloadDefaultsControls extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         SettingsSectionHeader(title: s.defaultFormat),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: SettingsLayout.pageMargin,
-          ),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final format in DownloadDefaults.formats)
-                _IosChoiceChip(
-                  label: formatLabel(format),
-                  selected: defaults.format == format,
-                  onSelected: () => unawaited(
-                    ref
-                        .read(downloadDefaultsProvider.notifier)
-                        .setFormat(format),
-                  ),
+        SettingsGroupCard(
+          dividerIndent: 16,
+          children: <Widget>[
+            for (final format in DownloadDefaults.formats)
+              _choiceRow(
+                context,
+                label: formatLabel(format),
+                selected: defaults.format == format,
+                onSelected: () => unawaited(
+                  ref.read(downloadDefaultsProvider.notifier).setFormat(format),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
         SettingsSectionHeader(title: s.defaultQuality),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: SettingsLayout.pageMargin,
-          ),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _qualityChips(context, ref, defaults),
-          ),
+        SettingsGroupCard(
+          dividerIndent: 16,
+          children: _qualityChips(context, ref, defaults),
         ),
       ],
     );
@@ -251,7 +201,8 @@ class DownloadDefaultsControls extends ConsumerWidget {
     if (defaults.format == 'FLAC') {
       return <Widget>[
         for (final depth in DownloadDefaults.flacBitDepths)
-          _IosChoiceChip(
+          _choiceRow(
+            context,
             label: 'FLAC · $depth-bit',
             selected: defaults.flacBitDepth == depth,
             onSelected: () => unawaited(
@@ -265,7 +216,8 @@ class DownloadDefaultsControls extends ConsumerWidget {
     if (defaults.isVideo) {
       return <Widget>[
         for (final height in DownloadDefaults.videoHeights)
-          _IosChoiceChip(
+          _choiceRow(
+            context,
             label: height == null
                 ? 'MP4 · ${s.bestQuality}'
                 : 'MP4 · ${height}p',
@@ -280,7 +232,8 @@ class DownloadDefaultsControls extends ConsumerWidget {
     }
     return <Widget>[
       for (final bitrate in DownloadDefaults.audioBitrates)
-        _IosChoiceChip(
+        _choiceRow(
+          context,
           label: '${formatLabel(defaults.format)} · $bitrate kbps',
           selected: defaults.audioBitrate == bitrate,
           onSelected: () => unawaited(

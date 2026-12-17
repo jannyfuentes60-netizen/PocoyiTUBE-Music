@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
-import '../../widgets/mornye_sheet.dart';
 import 'settings_layout.dart';
 
 /// Apariencia (5.4): solo ajustes reales.
@@ -30,7 +29,7 @@ class AppearanceScreen extends ConsumerWidget {
     return Scaffold(
       body: CustomScrollView(
         slivers: <Widget>[
-          MornyeSheetPageHeaderSliver(title: s.appearance),
+          BitChordSettingsHeaderSliver(title: s.appearance),
           const SliverToBoxAdapter(child: SizedBox(height: 8)),
           SliverToBoxAdapter(child: SettingsSectionHeader(title: s.glassMode)),
           SliverToBoxAdapter(
@@ -44,11 +43,11 @@ class AppearanceScreen extends ConsumerWidget {
                     subtitle: subtitle,
                     trailing: glassMode == mode
                         ? Icon(
-                            CupertinoIcons.checkmark_circle_fill,
+                            CupertinoIcons.checkmark,
                             color: Theme.of(context).colorScheme.primary,
-                            size: 24,
+                            size: 20,
                           )
-                        : const SizedBox(width: 24),
+                        : const SizedBox(width: 20),
                     onTap: () {
                       HapticFeedback.selectionClick();
                       ref.read(glassModeProvider.notifier).set(mode);

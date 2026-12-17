@@ -8,7 +8,6 @@ import '../../core/addons/lossless_addon.dart';
 import '../../core/addons/lossless_addons_provider.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../widgets/mornye_chrome.dart';
-import '../../widgets/mornye_sheet.dart';
 import 'settings_layout.dart';
 
 /// PocoyiTUBE Lossless: su propia pantalla en Ajustes (estado de la
@@ -22,7 +21,7 @@ class LosslessScreen extends StatelessWidget {
     return Scaffold(
       body: CustomScrollView(
         slivers: <Widget>[
-          const MornyeSheetPageHeaderSliver(title: 'PocoyiTUBE Lossless'),
+          const BitChordSettingsHeaderSliver(title: 'PocoyiTUBE Lossless'),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(0, 8, 0, 96),
             sliver: SliverList.list(
@@ -214,4 +213,3 @@ class _AddonRow extends ConsumerWidget {
     );
   }
 }
-

@@ -206,10 +206,15 @@ class CollectionTopBar extends ConsumerWidget {
     super.key,
     required this.onShare,
     required this.onMenu,
+    this.showActions = true,
   });
 
   final VoidCallback onShare;
   final void Function(Offset anchor) onMenu;
+
+  /// Falso en ventanas anidadas (Ver todo): solo regresar, sin
+  /// Hero de personita entre los mismos botones.
+  final bool showActions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -229,62 +234,63 @@ class CollectionTopBar extends ConsumerWidget {
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           const Spacer(),
-          // La pastilla compartir+••• es la personita estirada:
-          // mismo Hero que el botón pegado arriba en las pestañas.
-          // Al salir de la colección, regresar se va con la página
-          // y esta pastilla se encoge de vuelta a la personita.
-          Hero(
-            tag: topProfileHeroTag,
-            flightShuttleBuilder: topProfileFlightShuttle,
-            child: MorphingTopActionsFace(
-              icons: const <IconData>[
-                CupertinoIcons.share,
-                CupertinoIcons.ellipsis,
-              ],
-              child: MornyeGlass.navigation(
-                radius: 24,
-                blurEnabled: glassEnabled,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    SizedBox.square(
-                      dimension: 48,
-                      child: IconButton(
-                        icon: const Icon(CupertinoIcons.share, size: 23),
-                        tooltip: context.s.share,
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          onShare();
-                        },
-                      ),
-                    ),
-                    Builder(
-                      builder: (buttonContext) => SizedBox.square(
+          if (showActions)
+            // La pastilla compartir+••• es la personita estirada:
+            // mismo Hero que el botón pegado arriba en las pestañas.
+            // Al salir de la colección, regresar se va con la página
+            // y esta pastilla se encoge de vuelta a la personita.
+            Hero(
+              tag: topProfileHeroTag,
+              flightShuttleBuilder: topProfileFlightShuttle,
+              child: MorphingTopActionsFace(
+                icons: const <IconData>[
+                  CupertinoIcons.share,
+                  CupertinoIcons.ellipsis,
+                ],
+                child: MornyeGlass.navigation(
+                  radius: 24,
+                  blurEnabled: glassEnabled,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      SizedBox.square(
                         dimension: 48,
                         child: IconButton(
-                          icon: const Icon(CupertinoIcons.ellipsis, size: 23),
-                          tooltip: context.s.moreOptions,
+                          icon: const Icon(CupertinoIcons.share, size: 23),
+                          tooltip: context.s.share,
                           onPressed: () {
                             HapticFeedback.selectionClick();
-                            final box = buttonContext.findRenderObject();
-                            final anchor = box is RenderBox
-                                ? box.localToGlobal(
-                                    box.size.center(Offset.zero),
-                                  )
-                                : Offset(
-                                    MediaQuery.sizeOf(context).width - 38,
-                                    90,
-                                  );
-                            onMenu(anchor);
+                            onShare();
                           },
                         ),
                       ),
-                    ),
-                  ],
+                      Builder(
+                        builder: (buttonContext) => SizedBox.square(
+                          dimension: 48,
+                          child: IconButton(
+                            icon: const Icon(CupertinoIcons.ellipsis, size: 23),
+                            tooltip: context.s.moreOptions,
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              final box = buttonContext.findRenderObject();
+                              final anchor = box is RenderBox
+                                  ? box.localToGlobal(
+                                      box.size.center(Offset.zero),
+                                    )
+                                  : Offset(
+                                      MediaQuery.sizeOf(context).width - 38,
+                                      90,
+                                    );
+                              onMenu(anchor);
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
