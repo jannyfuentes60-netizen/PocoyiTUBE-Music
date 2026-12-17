@@ -2698,8 +2698,8 @@ private class ClientAwareHttpDataSource(
             // Sin timeouts propios, un socket colgado dejaba el
             // buffer vacío sin error hasta que el watchdog
             // re-resolvía. 8 s para conectar y para leer.
-            .setConnectTimeoutMillis(8_000)
-            .setReadTimeoutMillis(8_000)
+            .setConnectTimeoutMs(8_000)
+            .setReadTimeoutMs(8_000)
         val created = factory.createDataSource()
         pendingListeners.forEach { created.addTransferListener(it) }
         return created
