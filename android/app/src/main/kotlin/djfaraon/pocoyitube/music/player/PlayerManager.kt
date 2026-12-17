@@ -21,6 +21,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -238,7 +239,9 @@ class PlayerManager(private val context: Context) {
             false
         )
         // Buffer grande (fase 3.6): mínimo 45 s, máximo 120 s,
-        // arranque 800 ms, 5 s tras rebuffer. Igual en los dos decks
+        // arranque 800 ms y 1.5 s tras rebuffer (1.0.8+84: pedir 5 s
+        // para reanudar alargaba cada trabón aunque ya hubiera
+        // audio suficiente para sonar). Igual en los dos decks
         // para que el standby, ya como principal, siga con el mismo
         // colchón que tenía el deck anterior.
         .setLoadControl(
@@ -247,7 +250,7 @@ class PlayerManager(private val context: Context) {
                     /* minBufferMs */ 45_000,
                     /* maxBufferMs */ 120_000,
                     /* bufferForPlaybackMs */ 800,
-                    /* bufferForPlaybackAfterRebufferMs */ 5_000
+                    /* bufferForPlaybackAfterRebufferMs */ 1_500
                 )
                 .build()
         )
@@ -653,9 +656,25 @@ class PlayerManager(private val context: Context) {
     private fun maybePrebufferNext() {
         val state = _state.value
         val next = state.queue.getOrNull(state.currentIndex + 1) ?: return
-        if (next.uri.startsWith("http") && next.uri != prebufferedUrl) {
-            prebufferNext(next.uri, next.title)
+        if (!next.uri.startsWith("http") || next.uri == prebufferedUrl) return
+        // 1.0.8+84: el pre-buffer de la siguiente no compite con una
+        // rola que todavía no tiene colchón. Se reintenta desde el
+        // ticker (updatePosition) y entra cuando hay ≥15 s por
+        // delante, la actual es local o ya quedan ≤30 s (ahí la
+        // siguiente sí urge para Next/AutoMix).
+        val current = state.current
+        val local = current == null || !current.uri.startsWith("http")
+        val aheadMs = runCatching {
+            player.bufferedPosition - player.currentPosition
+        }.getOrDefault(0L)
+        val remainingMs = if (state.durationMs > 0) {
+            state.durationMs - runCatching { player.currentPosition }
+                .getOrDefault(0L)
+        } else {
+            Long.MAX_VALUE
         }
+        if (!local && aheadMs < 15_000L && remainingMs > 30_000L) return
+        prebufferNext(next.uri, next.title)
     }
 
     // Bytes del principio de [url] que ya están en el caché (0 si
@@ -759,7 +778,7 @@ class PlayerManager(private val context: Context) {
         // Fase 3.3: reintentos de re-resolve por rola, y tiempos del
         // watchdog de rebuffer (ver maybeRefreshStream/startBufferWatchdog).
         private const val MAX_STREAM_REFRESH_ATTEMPTS = 3
-        private const val BUFFER_EMPTY_LOG_MS = 5_000L
+        private const val BUFFER_EMPTY_LOG_MS = 3_000L
         // Fase 3.6: el trabón se ataca a los 6 s, no a los 20 s. El log
         // del teléfono prueba que el watchdog de 20 s NUNCA disparaba:
         // los trabones se resuelven solos en 6-15 s, así que la rola
@@ -767,7 +786,7 @@ class PlayerManager(private val context: Context) {
         // 6 s el re-resolve ya está en marcha (URL fresca + itag más
         // bajo si la descarga no alcanza): en el peor caso la música
         // vuelve antes que esperando a que se resuelva sola.
-        private const val BUFFER_STUCK_MS = 6_000L
+        private const val BUFFER_STUCK_MS = 4_000L
         // Escalera de bitrate del re-resolve (fase 3.6): 0 = itag
         // normal (251 Opus ~160 kbps), 1 = bajo (140 AAC 128 kbps,
         // luego 139), 2 = mínimo (139 AAC 48 kbps, luego 249 Opus
@@ -1043,6 +1062,7 @@ class PlayerManager(private val context: Context) {
             formatInfo = formatInfo
         )
         endedAtMs = 0L
+        analysisJob?.cancel()
         streamRefreshAttempts = 0
         streamRefreshInFlight = false
         cancelBufferWatchdog(logResume = false)
@@ -1195,7 +1215,7 @@ class PlayerManager(private val context: Context) {
             )
             return
         }
-        val track = current.copy(uri = url)
+        val track = current.copy(uri = url, formatInfo = null)
         val queue = state.queue.toMutableList().also { it[index] = track }
         originalQueue = originalQueue.map { if (it.videoId == videoId) track else it }
         _state.update { it.copy(queue = queue, current = track) }
@@ -1287,7 +1307,7 @@ class PlayerManager(private val context: Context) {
             AppLog.logAction(context, "stream: subida descartada, la rola cambió ($videoId)")
             return
         }
-        val track = current.copy(uri = url)
+        val track = current.copy(uri = url, formatInfo = null)
         val queue = state.queue.toMutableList().also { it[index] = track }
         originalQueue = originalQueue.map { if (it.videoId == videoId) track else it }
         _state.update { it.copy(queue = queue, current = track) }
@@ -1410,54 +1430,40 @@ class PlayerManager(private val context: Context) {
         if (bufferingSinceMs == 0L) bufferingSinceMs = System.currentTimeMillis()
         val trackTitle = _state.value.current?.title
         bufferWatchdogJob = scope.launch {
+            var firstCheck = true
             while (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady) {
-                delay(BUFFER_EMPTY_LOG_MS)
+                // 1.0.8+84: primer ataque a los 4 s y reintentos cada
+                // 2 s. Antes cada vuelta del bucle volvía a esperar
+                // 5+1 s aunque el re-resolve ya hubiera fallado, así
+                // que el segundo intento llegaba tardísimo.
+                delay(if (firstCheck) BUFFER_STUCK_MS else 2_000L)
+                firstCheck = false
                 if (player.playbackState != Player.STATE_BUFFERING || !player.playWhenReady) {
                     return@launch
                 }
                 val pos = runCatching { player.currentPosition }.getOrDefault(0L)
                 val kbps = sustainedKbps()
+                val stalledMs = System.currentTimeMillis() - bufferingSinceMs
                 AppLog.logAction(
                     context,
-                    "buffer: vacío ${BUFFER_EMPTY_LOG_MS}ms en ${pos}ms " +
-                        "($trackTitle, ancho ~${if (kbps < 0) "?" else "$kbps"} kbps)"
+                    "buffer: trabado ${stalledMs}ms en ${pos}ms " +
+                        "($trackTitle, ancho ~${if (kbps < 0) "?" else "$kbps"} kbps)",
                 )
-                delay(BUFFER_STUCK_MS - BUFFER_EMPTY_LOG_MS)
-                if (player.playbackState != Player.STATE_BUFFERING || !player.playWhenReady) {
-                    return@launch
-                }
-                val pos2 = runCatching { player.currentPosition }.getOrDefault(0L)
-                AppLog.logAction(
-                    context,
-                    "buffer: trabado ${BUFFER_STUCK_MS}ms en ${pos2}ms ($trackTitle)"
-                )
-                if (streamRefreshInFlight) {
-                    // Un re-resolve sigue en vuelo: esperar a que
-                    // termine y volver a mirar (el bucle re-evalúa).
-                    delay(2_000)
-                    continue
-                }
-                if (!maybeRefreshStream("buffer trabado ${BUFFER_STUCK_MS}ms")) {
-                    // Sin intentos de re-resolve (3 fallidos) y sigue sin
-                    // sonar: mejor saltar a la siguiente que quedarse
-                    // colgado en silencio. En locales no hay re-resolve,
-                    // así que ahí solo queda el log de arriba.
+                if (streamRefreshInFlight) continue
+                analysisJob?.cancel()
+                if (!maybeRefreshStream("buffer trabado ${stalledMs}ms")) {
                     val track = _state.value.current
                     if (track != null && track.videoId.isNotBlank() &&
                         streamRefreshAttempts >= MAX_STREAM_REFRESH_ATTEMPTS
                     ) {
                         AppLog.logAction(
                             context,
-                            "buffer: sin intentos de re-resolve, se salta a la siguiente"
+                            "buffer: sin intentos de re-resolve, se salta a la siguiente",
                         )
                         skipOrStopAfterError()
                     }
                     return@launch
                 }
-                // Re-resolve disparado: darle tiempo a que aterrice
-                // (o falle y libere el candado) antes de volver a
-                // mirar; si la música volvió, el while ya no entra.
-                delay(3_000)
             }
         }
     }
@@ -2599,7 +2605,16 @@ class PlayerManager(private val context: Context) {
             if (duration != _state.value.durationMs) {
                 _state.update { it.copy(durationMs = duration) }
             }
+            if (streamRefreshAttempts > 0 && !streamRefreshInFlight &&
+                player.bufferedPosition - player.currentPosition > 20_000L
+            ) {
+                // Recuperación sostenida: el presupuesto de
+                // re-resolves vuelve a estar completo para el
+                // próximo trabón, no se agota entre trabones.
+                streamRefreshAttempts = 0
+            }
             maybeUpgradeQuality()
+            maybePrebufferNext()
             maybeAutoMix()
         }
     }
@@ -2655,39 +2670,149 @@ private class ClientAwareHttpDataSource(
     // Fase 3.10: el primer byte se avisa una sola vez por open()
     // (cada re-resolve abre de nuevo y vuelve a medir).
     private var firstByteReported = false
+    private var openReported = false
 
-    override fun open(dataSpec: DataSpec): Long {
-        val openedAt = System.currentTimeMillis()
-        val headers = streamClientHeaders(dataSpec.uri.toString())
+    // 1.0.8+84 (mecanismo de BitChord, ChunkedDataSource):
+    // googlevideo estrangula un GET abierto hasta ~velocidad de
+    // reproducción (BitChord midió 15.5 kB/s abierto contra
+    // 5.7 MB/s por rangos acotados en la misma rola/red). Con la
+    // lectura abierta, cualquier competencia de red (prefetch,
+    // letra, portada) vaciaba el buffer a media rola. Aquí cada
+    // lectura larga de googlevideo se parte en rangos acotados de
+    // 1 MB: el servidor entrega a velocidad de red, el buffer se
+    // llena por delante y un trabón de red se absorbe con colchón.
+    // Rangos ya acotados (caché, pre-buffer, HLS) pasan tal cual.
+    private var originalSpec: DataSpec? = null
+    private var chunked = false
+    private var specRemaining = C.LENGTH_UNSET.toLong()
+    private var specOffset = 0L
+    private var chunkRemaining = 0L
+    private var chunkRead = 0L
+
+    private fun createDelegate(): DataSource {
+        val spec = originalSpec ?: error("open sin spec")
+        val headers = streamClientHeaders(spec.uri.toString())
         val factory = DefaultHttpDataSource.Factory()
             .setUserAgent(headers["User-Agent"] ?: VISIONOS_USER_AGENT)
             .setDefaultRequestProperties(headers.filterKeys { it != "User-Agent" })
+            // Sin timeouts propios, un socket colgado dejaba el
+            // buffer vacío sin error hasta que el watchdog
+            // re-resolvía. 8 s para conectar y para leer.
+            .setConnectTimeoutMillis(8_000)
+            .setReadTimeoutMillis(8_000)
         val created = factory.createDataSource()
         pendingListeners.forEach { created.addTransferListener(it) }
+        return created
+    }
+
+    /** Abre el rango actual. Devuelve bytes del rango o -1 si no se sabe. */
+    private fun openChunk(): Long {
+        val spec = originalSpec ?: return C.LENGTH_UNSET.toLong()
+        val chunkLength = when {
+            !chunked -> specRemaining
+            specRemaining == C.LENGTH_UNSET.toLong() -> CHUNK_BYTES
+            else -> minOf(CHUNK_BYTES, specRemaining)
+        }
+        val subSpec = DataSpec.Builder()
+            .setUri(spec.uri)
+            .setHttpRequestHeaders(spec.httpRequestHeaders)
+            .setPosition(spec.position + specOffset)
+            .setLength(chunkLength)
+            .setKey(spec.key)
+            .setFlags(spec.flags)
+            .setCustomData(spec.customData)
+            .build()
+        val created = createDelegate()
         delegate = created
-        openedUri = dataSpec.uri
-        firstByteReported = false
-        val result = created.open(dataSpec)
-        onOpenMs(System.currentTimeMillis() - openedAt)
+        val result = try {
+            created.open(subSpec)
+        } catch (e: HttpDataSource.InvalidResponseCodeException) {
+            // Rango pasado el final tras leer algo: fin real del
+            // archivo, no error (el último rango acotado puede
+            // pedir de más si la longitud total no se conocía).
+            if (specOffset > 0 && e.responseCode == 416) {
+                chunkRemaining = 0L
+                return 0L
+            }
+            throw e
+        }
+        chunkRead = 0L
+        chunkRemaining = when {
+            result != C.LENGTH_UNSET.toLong() -> result
+            chunkLength != C.LENGTH_UNSET.toLong() -> chunkLength
+            else -> Long.MAX_VALUE
+        }
         return result
     }
 
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        val n = delegate?.read(buffer, offset, length) ?: -1
-        // Fase 3.6: cada byte que baja del stream cuenta para la
-        // velocidad sostenida (ver PlayerManager.sustainedKbps): con
-        // ella el watchdog decide si el re-resolve baja de itag.
-        if (n > 0) {
-            onBytesRead(n)
-            // Fase 3.10: el primer byte leído = la conexión ya entrega
-            // datos (fin del TTFB). Sin esto el "exo 5-13 s" no dice
-            // si la espera es conexión o goteo.
-            if (!firstByteReported) {
-                firstByteReported = true
-                onFirstByte()
-            }
+    override fun open(dataSpec: DataSpec): Long {
+        val openedAt = System.currentTimeMillis()
+        originalSpec = dataSpec
+        openedUri = dataSpec.uri
+        firstByteReported = false
+        openReported = false
+        specOffset = 0L
+        specRemaining = dataSpec.length
+        val host = dataSpec.uri.host.orEmpty()
+        chunked = host.endsWith("googlevideo.com") &&
+            (dataSpec.length == C.LENGTH_UNSET.toLong() ||
+                dataSpec.length > CHUNK_BYTES)
+        val result = openChunk()
+        if (!openReported) {
+            openReported = true
+            onOpenMs(System.currentTimeMillis() - openedAt)
         }
-        return n
+        if (!chunked) return result
+        if (dataSpec.length != C.LENGTH_UNSET.toLong()) return dataSpec.length
+        // Longitud total desde Content-Range del primer rango:
+        // devolver -1 con total conocido rompe duración/seek.
+        val contentRange = delegate?.responseHeaders
+            ?.entries?.firstOrNull { it.key.equals("Content-Range", true) }
+            ?.value?.firstOrNull()
+        val total = contentRange?.substringAfterLast('/')?.toLongOrNull()
+        return if (total != null && total > dataSpec.position) {
+            total - dataSpec.position
+        } else {
+            C.LENGTH_UNSET.toLong()
+        }
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        while (true) {
+            if (chunkRemaining <= 0L) {
+                if (specRemaining == 0L) return C.RESULT_END_OF_INPUT
+                // Siguiente rango acotado.
+                specOffset += chunkRead
+                if (specRemaining != C.LENGTH_UNSET.toLong()) {
+                    specRemaining -= chunkRead
+                    if (specRemaining <= 0L) return C.RESULT_END_OF_INPUT
+                }
+                runCatching { delegate?.close() }
+                delegate = null
+                if (openChunk() == 0L) return C.RESULT_END_OF_INPUT
+                continue
+            }
+            val toRead = minOf(length.toLong(), chunkRemaining)
+                .coerceAtLeast(1L).toInt()
+            val n = delegate?.read(buffer, offset, toRead) ?: -1
+            if (n == C.RESULT_END_OF_INPUT) {
+                // El servidor cerró el rango antes de llenarlo: se
+                // avanza lo leído y se pide el siguiente rango. Si
+                // era el fin real, el siguiente open da 416/0.
+                chunkRemaining = 0L
+                continue
+            }
+            if (n > 0) {
+                chunkRemaining -= n
+                chunkRead += n
+                onBytesRead(n)
+                if (!firstByteReported) {
+                    firstByteReported = true
+                    onFirstByte()
+                }
+            }
+            return n
+        }
     }
 
     override fun getUri(): Uri? = openedUri
@@ -2699,10 +2824,15 @@ private class ClientAwareHttpDataSource(
         delegate?.close()
         delegate = null
         openedUri = null
+        originalSpec = null
     }
 
     override fun addTransferListener(transferListener: TransferListener) {
         pendingListeners += transferListener
         delegate?.addTransferListener(transferListener)
+    }
+
+    companion object {
+        private const val CHUNK_BYTES = 1024L * 1024L
     }
 }

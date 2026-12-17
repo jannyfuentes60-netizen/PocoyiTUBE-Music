@@ -121,8 +121,42 @@ object LosslessAddons {
     // segundos en 4G; repetir la rola no debe pagarlos otra vez.
     private val cache = mutableMapOf<String, Pair<Long, Resolved>>()
 
+    // 1.0.8+84: caché corta de "no estaba" SOLO para reproducción.
+    // Sin ella, cada tap/next de una rola que el addon no tiene
+    // repetía search+stream+verificación en segundo plano y competía
+    // con el stream que sí suena. La descarga FLAC no la usa: ahí la
+    // regla sigue siendo pedirle primero al addon de verdad.
+    private val missCache = mutableMapOf<String, Long>()
+
     private fun cacheKey(title: String, artist: String, duration: Long) =
         "${normalize(title)}|${normalize(artist)}|$duration"
+
+    private fun missKey(
+        addons: List<Addon>,
+        title: String,
+        artist: String,
+        duration: Long,
+    ): String = addons.joinToString(",") {
+        "${it.baseUrl}|${it.quality}|${it.bitchordAuth}"
+    } + "||" + cacheKey(title, artist, duration)
+
+    /** Resuelto ya en caché, sin tocar red (arranque instantáneo). */
+    fun peekCached(
+        title: String,
+        artist: String,
+        durationSeconds: Long,
+    ): Resolved? {
+        val key = cacheKey(title, artist, durationSeconds)
+        synchronized(cache) {
+            val hit = cache[key]
+            if (hit != null &&
+                System.currentTimeMillis() - hit.first < 30 * 60_000
+            ) {
+                return hit.second
+            }
+        }
+        return null
+    }
 
     /**
      * Busca la misma grabación en los addons en orden y devuelve el
@@ -136,6 +170,7 @@ object LosslessAddons {
         durationSeconds: Long,
         forDownload: Boolean = false,
         acceptLossyForDownload: Boolean = false,
+        fastPlayback: Boolean = false,
     ): Resolved? {
         val key = cacheKey(title, artist, durationSeconds)
         synchronized(cache) {
@@ -147,7 +182,19 @@ object LosslessAddons {
                 return hit.second
             }
         }
-        for (addon in load(context)) {
+        val addons = load(context)
+        val miss = missKey(addons, title, artist, durationSeconds)
+        if (!forDownload) {
+            synchronized(missCache) {
+                val missedAt = missCache[miss]
+                if (missedAt != null &&
+                    System.currentTimeMillis() - missedAt < 3 * 60_000
+                ) {
+                    return null
+                }
+            }
+        }
+        for (addon in addons) {
             if (forDownload && !addon.allowDownloads) continue
             if (addon.bitchordAuth) {
                 AppLog.logAction(
@@ -157,7 +204,10 @@ object LosslessAddons {
                 continue
             }
             val resolved = runCatching {
-                resolveIn(context, addon, title, artist, durationSeconds, acceptLossyForDownload)
+                resolveIn(
+                    context, addon, title, artist, durationSeconds,
+                    acceptLossyForDownload, fastPlayback,
+                )
             }.onFailure {
                 AppLog.logAction(
                     context,
@@ -171,6 +221,12 @@ object LosslessAddons {
                 return resolved
             }
         }
+        if (!forDownload) {
+            synchronized(missCache) {
+                if (missCache.size > 64) missCache.clear()
+                missCache[miss] = System.currentTimeMillis()
+            }
+        }
         return null
     }
 
@@ -181,12 +237,13 @@ object LosslessAddons {
         artist: String,
         durationSeconds: Long,
         acceptLossyForDownload: Boolean = false,
+        fastPlayback: Boolean = false,
     ): Resolved? {
         val query = if (artist.isBlank()) title else "$title $artist"
         val searchUrl = "${addon.baseUrl}/search?q=" +
             URLEncoder.encode(query, "UTF-8") +
             "&quality=" + URLEncoder.encode(addon.quality, "UTF-8")
-        val search = getJson(searchUrl) ?: return null
+        val search = getJson(searchUrl, fastPlayback) ?: return null
         val tracks = search.optJSONArray("tracks") ?: return null
         val wantTitle = normalize(title)
         val wantArtist = normalize(artist)
@@ -222,7 +279,7 @@ object LosslessAddons {
         val streamUrl = "${addon.baseUrl}/stream/" +
             URLEncoder.encode(trackId, "UTF-8").replace("+", "%20") +
             "?quality=" + URLEncoder.encode(addon.quality, "UTF-8")
-        val stream = getJson(streamUrl)
+        val stream = getJson(streamUrl, fastPlayback)
         val mediaUrl: String
         var codec = ""
         var sampleRate: Int? = null
@@ -249,7 +306,7 @@ object LosslessAddons {
         // acepta igual y ffmpeg lo convierte a FLAC (orden del
         // usuario), dejando claro en el registro que la fuente era
         // con pérdida cuando no verifica lossless.
-        val verified = verifyHeader(mediaUrl)
+        val verified = verifyHeader(mediaUrl, fastPlayback)
         if (verified == null && !acceptLossyForDownload) return null
         val realCodec = verified?.first ?: codec.ifEmpty {
             mediaUrl.substringBefore('?').substringAfterLast('.', "")
@@ -306,11 +363,11 @@ object LosslessAddons {
             .replace(Regex("""\s+"""), " ")
     }
 
-    private fun getJson(url: String): JSONObject? {
+    private fun getJson(url: String, fastPlayback: Boolean = false): JSONObject? {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 6_000
-            readTimeout = 8_000
+            connectTimeout = if (fastPlayback) 3_000 else 6_000
+            readTimeout = if (fastPlayback) 4_000 else 8_000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "PocoyiTUBE Music (addon client)")
         }
@@ -325,11 +382,14 @@ object LosslessAddons {
     }
 
     /** Cabecera real: FLAC STREAMINFO, WAV RIFF/fmt o ALAC en MP4. */
-    private fun verifyHeader(url: String): Triple<String, Int?, Int?>? {
+    private fun verifyHeader(
+        url: String,
+        fastPlayback: Boolean = false,
+    ): Triple<String, Int?, Int?>? {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 6_000
-            readTimeout = 8_000
+            connectTimeout = if (fastPlayback) 3_000 else 6_000
+            readTimeout = if (fastPlayback) 4_000 else 8_000
             setRequestProperty("Range", "bytes=0-8191")
             setRequestProperty("User-Agent", "PocoyiTUBE Music (addon client)")
         }

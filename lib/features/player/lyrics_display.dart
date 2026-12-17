@@ -185,6 +185,59 @@ const musicGapThresholdMs = 3000;
   return (rows: rows, indexOfLine: indexOfLine);
 }
 
+/// Fila destino del auto-scroll (1.0.8+84): la fila que debe estar
+/// en pantalla para [positionMs], sea línea activa, hueco de música
+/// con cuenta regresiva o la primera fila en la intro. Función pura
+/// para probarla sin widgets. No inventa tiempos: usa los del
+/// proveedor y la antelación de 400 ms que ya tenía la vista.
+int lyricScrollTargetRow({
+  required List<LyricDisplayLine> rows,
+  required List<int> indexOfLine,
+  required List<LyricLine> lines,
+  required int focusIndex,
+  required int positionMs,
+}) {
+  if (rows.isEmpty) return -1;
+  int rowForLine(int lineIndex) {
+    if (lineIndex < 0 || lineIndex >= indexOfLine.length) return -1;
+    final row = indexOfLine[lineIndex];
+    if (row >= 0 && row < rows.length) return row;
+    // Línea descartada por vacía (-1): la fila válida más cercana.
+    for (var i = lineIndex + 1; i < indexOfLine.length; i++) {
+      final next = indexOfLine[i];
+      if (next >= 0 && next < rows.length) return next;
+    }
+    for (var i = lineIndex - 1; i >= 0; i--) {
+      final prev = indexOfLine[i];
+      if (prev >= 0 && prev < rows.length) return prev;
+    }
+    return 0;
+  }
+
+  // Antelación: si el siguiente verso entra en ≤400 ms, el scroll
+  // ya apunta a él (también saliendo de un hueco).
+  for (var i = 0; i < lines.length; i++) {
+    final untilStart = lines[i].startMs - positionMs;
+    if (untilStart > 0 && untilStart <= 400) return rowForLine(i);
+    if (untilStart > 400) break;
+  }
+  // Hueco de música (intro/interludio/outro): la cuenta regresiva
+  // es el destino, no la línea anterior.
+  for (var i = 0; i < rows.length; i++) {
+    final row = rows[i];
+    if (!row.isGap) continue;
+    final next = row.nextStartMs;
+    if (positionMs >= row.gapStartMs && (next == null || positionMs < next)) {
+      return i;
+    }
+  }
+  if (focusIndex >= 0) return rowForLine(focusIndex);
+  // Antes de la primera línea (intro corta sin fila de hueco) o
+  // después de la última sin outro: extremos de la lista.
+  if (lines.isEmpty || positionMs < lines.first.startMs) return 0;
+  return rows.length - 1;
+}
+
 /// ¿Dos líneas suenan a la vez? (sus [start, end) se cruzan). Sin
 /// fin conocido se trata como un punto: no se solapa.
 bool lyricLinesOverlap(LyricLine a, LyricLine b) {

@@ -138,8 +138,12 @@ import 'lyrics_display.dart';
 ///   palabra, fin de la línea, o inicio + 650 ms.
 /// * Auto-scroll al foco; antelación: si la siguiente empieza en
 ///   ≤400 ms, el scroll ya apunta a ella; **salto directo sin animar
-///   si el destino está lejos** (>3 ítems); pausa manual **4 s**
-///   (Mornye `_userScrollIdleTimer`).
+///   si el destino está lejos** (>3 ítems). 1.0.8+84: la fila
+///   activa (o la cuenta regresiva del hueco) queda SIEMPRE en
+///   pantalla — cambio de rola/AutoMix, seek, reapertura, letra
+///   tardía, pausa/buffering y cambio de altura fuerzan el salto;
+///   el gesto manual se respeta mientras el dedo/inercia manda y
+///   al soltar vuelve a la activa en 1.5 s.
 /// * **Tap en línea → seek** a su tiempo; long-press → háptico +
 ///   copiar esa línea.
 /// * El crédito "Lyrics by …" NO va aquí: va encima del scrubber en
@@ -160,12 +164,17 @@ class SyncedLyricsView extends ConsumerStatefulWidget {
     required this.title,
     required this.artist,
     required this.durationMs,
+    this.visible = true,
   });
 
   final String videoId;
   final String title;
   final String artist;
   final int durationMs;
+
+  /// ¿El panel de letra está a la vista? Al volver a verse, la
+  /// línea activa se centra de nuevo (1.0.8+84).
+  final bool visible;
 
   @override
   ConsumerState<SyncedLyricsView> createState() => _SyncedLyricsViewState();
@@ -204,6 +213,16 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   bool _hasStarted = false;
   bool _userScrolling = false;
   bool _optionsVisible = true;
+  // 1.0.8+84: invariante "activa en pantalla". _pendingForce no se
+  // pierde si el intento llega sin filas/clientes todavía;
+  // _returnTimer devuelve el scroll a la activa tras el gesto
+  // manual; _scrollGeneration invalida saltos de la rola anterior.
+  bool _pendingForce = true;
+  Timer? _returnTimer;
+  int _scrollGeneration = 0;
+  bool _programmaticScroll = false;
+  int? _lastPositionMs;
+  Size? _viewportSize;
 
   int _anchorMs = 0;
   DateTime _anchorTime = DateTime.now();
@@ -252,8 +271,11 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.videoId != widget.videoId ||
         oldWidget.title != widget.title ||
-        oldWidget.artist != widget.artist) {
+        oldWidget.artist != widget.artist ||
+        oldWidget.durationMs != widget.durationMs) {
       _resetForSong();
+    } else if (!oldWidget.visible && widget.visible) {
+      _forceToActive(immediate: true);
     }
   }
 
@@ -261,6 +283,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   void dispose() {
     _sweepTicker.dispose();
     _lineBoundaryTimer?.cancel();
+    _returnTimer?.cancel();
     _optionsTimer?.cancel();
     _scrollController.dispose();
     _clock.dispose();
@@ -269,6 +292,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
 
   void _resetForSong() {
     _lineBoundaryTimer?.cancel();
+    _returnTimer?.cancel();
+    _scrollGeneration++;
     _lines = const <LyricLine>[];
     _lastResult = null;
     _rowKeys = <GlobalKey>[];
@@ -279,6 +304,31 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _lastScrolledIndex = -1;
     _hasStarted = false;
     _userScrolling = false;
+    _pendingForce = true;
+    _lastPositionMs = null;
+    _anchorMs = 0;
+    _anchorPlaying = false;
+    _shownMs = 0;
+    _lastTick = null;
+    _clock.value = 0;
+    // La letra anterior pudo quedar hasta abajo: la nueva entra
+    // arriba desde ya, aunque su letra todavía no llegue.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      _programmaticScroll = true;
+      _scrollController.jumpTo(0);
+      _programmaticScroll = false;
+    });
+  }
+
+  /// Fuerza la fila activa en pantalla ya (cambio de rola, seek,
+  /// reapertura, letra tardía): cancela el bloqueo manual y deja
+  /// pendiente si aún no hay filas que mostrar.
+  void _forceToActive({bool immediate = false}) {
+    _returnTimer?.cancel();
+    _userScrolling = false;
+    _pendingForce = true;
+    _maybeAutoScroll(immediate: immediate, force: true);
   }
 
   void _armOptionsTimer() {
@@ -382,6 +432,11 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     if (steady.length == _activeSet.length &&
         steady.containsAll(_activeSet) &&
         focus == _focusIndex) {
+      if (_pendingForce) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _maybeAutoScroll(immediate: true, force: true);
+        });
+      }
       return;
     }
     final focusChanged = focus != _focusIndex;
@@ -404,10 +459,13 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   void _scheduleNextLine(int positionMs) {
     _lineBoundaryTimer?.cancel();
     final lines = _lines;
-    if (lines.isEmpty || !_anchorPlaying) return;
+    if (lines.isEmpty) return;
     // Activas: las líneas cuyo [start, end) contiene la posición;
-    // en huecos, ninguna.
+    // en huecos, ninguna. Se calcula también en pausa/buffering
+    // (1.0.8+84): reapertura en pausa y letra tardía necesitan
+    // destino aunque no suene. El timer solo se arma sonando.
     _setActiveLines(_activeIndicesFor(lines, positionMs), positionMs);
+    if (!_anchorPlaying) return;
     // Próximo límite: el próximo inicio de línea, o el fin de una
     // línea que termine antes.
     int? boundary;
@@ -451,78 +509,141 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _focusIndex = -1;
     _lastScrolledIndex = -1;
     _hasStarted = false;
+    _userScrolling = false;
+    _returnTimer?.cancel();
+    _pendingForce = true;
+    _scrollGeneration++;
     _lineBoundaryTimer?.cancel();
-    _scheduleNextLine(_clock.value);
+    // Posición de ESTA rola: el reloj puede traer la de la anterior
+    // si la letra llegó antes que el primer reporte del host.
+    final player = ref.read(playerStateProvider);
+    final positionMs =
+        (player.videoId == widget.videoId || widget.videoId.isEmpty)
+        ? player.positionMs
+        : 0;
+    _anchor(positionMs, player.isPlaying, player.playbackSpeed);
+    _lastPositionMs = positionMs;
+    _scheduleNextLine(positionMs);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _maybeAutoScroll(immediate: true);
+      _maybeAutoScroll(immediate: true, force: true);
     });
   }
 
-  void _maybeAutoScroll({bool immediate = false}) {
-    if (_userScrolling || _focusIndex < 0) return;
-    var target = _focusIndex;
-    // Antelación: si la siguiente empieza en ≤400 ms, el scroll ya
-    // apunta a ella.
-    if (target + 1 < _lines.length &&
-        _lines[target + 1].startMs - _clock.value <= 400) {
-      target = target + 1;
+  int get _targetRow => lyricScrollTargetRow(
+    rows: _displayLines,
+    indexOfLine: _displayIndexOfLine,
+    lines: _lines,
+    focusIndex: _focusIndex,
+    positionMs: _clock.value,
+  );
+
+  void _maybeAutoScroll({bool immediate = false, bool force = false}) {
+    if (_userScrolling && !force) return;
+    if (_displayLines.isEmpty || !_scrollController.hasClients) {
+      if (force) _pendingForce = true;
+      return;
     }
-    // El scroll apunta a FILAS de la lista (que trae huecos de
-    // música entre líneas): se traduce el índice de línea cruda.
-    final displayTarget = target < _displayIndexOfLine.length
-        ? _displayIndexOfLine[target]
-        : -1;
-    _scrollToIndex(displayTarget, immediate: immediate);
+    final target = _targetRow;
+    if (target < 0) {
+      if (force) _pendingForce = true;
+      return;
+    }
+    _pendingForce = false;
+    _scrollToIndex(target, immediate: immediate);
+  }
+
+  /// Watchdog de visibilidad (1.0.8+84): si la fila destino no está
+  /// COMPLETA en pantalla y nadie está scrolleando, se corrige.
+  /// Tapa cualquier trigger perdido: altura, backing vocals,
+  /// reapertura, letra tardía.
+  void _ensureTargetVisible() {
+    if (_userScrolling || _programmaticScroll) return;
+    if (_displayLines.isEmpty || !_scrollController.hasClients) return;
+    final target = _targetRow;
+    if (target < 0 || _isRowFullyVisible(target)) return;
+    _scrollToIndex(target);
   }
 
   void _scrollToIndex(int target, {bool immediate = false}) {
     if (target < 0 || target >= _rowKeys.length) return;
-    if (!_scrollController.hasClients) return;
+    if (!_scrollController.hasClients) {
+      _pendingForce = true;
+      return;
+    }
+    if (_isRowFullyVisible(target) && !immediate) {
+      _lastScrolledIndex = target;
+      return;
+    }
     // Fase 4.0 (auto-scroll al abrir, letra que llega tarde): el
     // ListView.builder solo construye las filas visibles, así que la
-    // fila activa de una rola avanzada NO tiene contexto
-    // (`key.currentContext == null`) y el `ensureVisible` de antes no
-    // hacía nada: la letra se quedaba arriba. Primero se salta por
-    // OFFSET estimado (altura de fila: fuente × alto de línea +
-    // padding vertical) para que la fila se construya, y luego
-    // `ensureVisible` la centra de verdad (alineación 0.5, centrada,
-    // como pidió el usuario). Reintentos acotados: la altura real
-    // varía si la línea se parte en dos renglones.
-    final rowHeight =
-        MornyePlayer.lyricFontSize * _lyricLineHeight +
-        MornyePlayer.lyricPaddingV * 2;
-    final estimatedOffset = target * rowHeight;
+    // fila activa de una rola avanzada NO tiene contexto y el
+    // `ensureVisible` de antes no hacía nada. Primero se salta por
+    // OFFSET estimado para que la fila se construya, y luego
+    // `ensureVisible` la centra de verdad (alineación 0.5).
+    // 1.0.8+84: la estimación incluye el padding superior, los
+    // reintentos buscan en la dirección correcta (antes solo
+    // bajaban y se alejaban si el estimado se pasaba) y cada salto
+    // lleva generación: un salto de la rola anterior no toca la
+    // nueva ni lee claves fuera de rango.
+    // Alto real medido de las filas construidas (líneas partidas en
+    // dos renglones, backing vocals y textScaler hacen que el
+    // estimado fijo se quede corto y el salto no llegue).
+    var measuredTotal = 0.0;
+    var measuredCount = 0;
+    for (final key in _rowKeys) {
+      final box = key.currentContext?.findRenderObject();
+      if (box is RenderBox && box.hasSize && box.size.height > 0) {
+        measuredTotal += box.size.height;
+        measuredCount++;
+      }
+    }
+    final rowHeight = measuredCount >= 3
+        ? measuredTotal / measuredCount
+        : MornyePlayer.lyricFontSize * _lyricLineHeight +
+              MornyePlayer.lyricPaddingV * 2;
     final controller = _scrollController;
-    // Salto directo sin animar si el destino está lejos (>3 ítems,
-    // letra que llega tarde).
+    final generation = ++_scrollGeneration;
     final far =
         _lastScrolledIndex >= 0 && (target - _lastScrolledIndex).abs() > 3;
-    _lastScrolledIndex = target;
+    _programmaticScroll = true;
     if (far || immediate) {
+      final viewport = controller.position.viewportDimension;
+      final estimated = target * rowHeight - viewport / 2 + rowHeight / 2;
       controller.jumpTo(
-        estimatedOffset.clamp(0.0, controller.position.maxScrollExtent),
+        estimated.clamp(0.0, controller.position.maxScrollExtent),
       );
     }
     var attempts = 0;
     void tryEnsureVisible() {
-      if (!mounted || attempts >= 12) return;
+      if (!mounted || generation != _scrollGeneration) return;
+      if (target >= _rowKeys.length) return;
       attempts++;
       final context = _rowKeys[target].currentContext;
       if (context == null) {
-        // La fila aún no se construyó: primer reintento al offset
-        // estimado; los siguientes, una pantalla más abajo (el
-        // estimado se queda corto cuando hay líneas partidas).
-        final next = attempts == 1
-            ? estimatedOffset.clamp(0.0, controller.position.maxScrollExtent)
-            : (controller.offset + controller.position.viewportDimension).clamp(
-                0.0,
-                controller.position.maxScrollExtent,
-              );
-        controller.jumpTo(next);
+        if (attempts >= 24) {
+          _programmaticScroll = false;
+          _pendingForce = true;
+          return;
+        }
+        // Salto al offset estimado del destino y, si el estimado
+        // quedó corto/largo, pasos en la dirección del estimado
+        // (antes solo bajaba y se alejaba del destino).
+        final viewport = controller.position.viewportDimension;
+        final estimated = target * rowHeight - viewport / 2 + rowHeight / 2;
+        final double next;
+        if (attempts == 1) {
+          next = estimated;
+        } else if (controller.offset < estimated) {
+          next = controller.offset + viewport * 0.9;
+        } else {
+          next = controller.offset - viewport * 0.9;
+        }
+        controller.jumpTo(next.clamp(0.0, controller.position.maxScrollExtent));
         WidgetsBinding.instance.addPostFrameCallback((_) => tryEnsureVisible());
         return;
       }
+      _lastScrolledIndex = target;
       Scrollable.ensureVisible(
         context,
         duration: far || immediate
@@ -530,19 +651,19 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
             : MornyeMotion.panelMotion.duration,
         curve: MornyeMotion.panelMotion.curve,
         alignment: 0.5,
-      );
+      ).whenComplete(() {
+        if (generation == _scrollGeneration) {
+          _programmaticScroll = false;
+        }
+      });
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) => tryEnsureVisible());
   }
 
-  /// ¿La fila de foco está a la vista? (fase 4.0: para reanudar el
-  /// auto-scroll cuando el usuario vuelve a ella deslizando.)
-  bool _isFocusRowVisible() {
-    if (_focusIndex < 0 || _focusIndex >= _displayIndexOfLine.length) {
-      return false;
-    }
-    final displayIndex = _displayIndexOfLine[_focusIndex];
+  /// ¿La fila está COMPLETA a la vista? (antes bastaba 1 px y la
+  /// activa podía quedar recortada en el borde).
+  bool _isRowFullyVisible(int displayIndex) {
     if (displayIndex < 0 || displayIndex >= _rowKeys.length) return false;
     final rowContext = _rowKeys[displayIndex].currentContext;
     if (rowContext == null) return false;
@@ -555,7 +676,11 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     final rowBottom = rowTop + rowBox.size.height;
     final viewTop = scrollBox.localToGlobal(Offset.zero).dy;
     final viewBottom = viewTop + scrollBox.size.height;
-    return rowBottom > viewTop && rowTop < viewBottom;
+    // Fila más alta que el viewport: basta que lo llene.
+    if (rowBox.size.height >= scrollBox.size.height) {
+      return rowTop <= viewTop + 1 && rowBottom >= viewBottom - 1;
+    }
+    return rowTop >= viewTop - 1 && rowBottom <= viewBottom + 1;
   }
 
   /// Sigma de desenfoque por distancia (Mornye `LyricBlur`): 0 en la
@@ -586,8 +711,26 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     // (~250 ms): la garantía contra la letra colgada. Un salto grande
     // (seek/cambio de rola) reprograma además la línea activa.
     ref.listen(playerStateProvider, (previous, next) {
-      final wasPlaying = _anchorPlaying;
+      // Reporte de OTRA rola (transición AutoMix): no ancla ni
+      // mueve esta letra.
+      if (widget.videoId.isNotEmpty &&
+          next.videoId.isNotEmpty &&
+          next.videoId != widget.videoId) {
+        return;
+      }
+      // Discontinuidad de posición (seek, Next a la misma rola,
+      // repeat, entrega AutoMix): la activa se centra ya, aunque
+      // hubiera gesto manual o el salto caiga en la misma línea.
+      final predicted = _anchorPlaying
+          ? _anchorMs +
+                (DateTime.now().difference(_anchorTime).inMilliseconds *
+                        _anchorSpeed)
+                    .round()
+          : _anchorMs;
+      final jumped =
+          _lastPositionMs != null && (next.positionMs - predicted).abs() > 1000;
       _anchor(next.positionMs, next.isPlaying, next.playbackSpeed);
+      _lastPositionMs = next.positionMs;
       if (!_hasTiming(_lines)) return;
       _hasStarted = _hasStarted || next.isPlaying || next.positionMs > 0;
       // Fase 3.9: el timer de líneas y la línea activa usan la
@@ -596,15 +739,21 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       if (next.isPlaying && !next.isLoadingStream && !next.isBuffering) {
         _scheduleNextLine(next.positionMs);
       } else {
-        // En pausa o cargando no hay timer (Mornye); al reanudar, el
-        // siguiente reporte lo rearma. La línea queda donde estaba.
+        // En pausa/cargando no hay timer, pero la activa SÍ se
+        // recalcula (1.0.8+84): seek en pausa y reapertura en
+        // posición avanzada ya tienen destino.
         _lineBoundaryTimer?.cancel();
-        if (wasPlaying != next.isPlaying) {
-          _setActiveLines(
-            _activeIndicesFor(_lines, next.positionMs),
-            next.positionMs,
-          );
-        }
+        _setActiveLines(
+          _activeIndicesFor(_lines, next.positionMs),
+          next.positionMs,
+        );
+      }
+      if (jumped) {
+        _forceToActive(immediate: true);
+      } else if (widget.visible) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _ensureTargetVisible();
+        });
       }
     });
     final lyricsAsync = ref.watch(
@@ -644,8 +793,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         // Primera adopción al cargar la letra (una sola vez por
         // resultado; fuera del camino de cada build).
         if (!identical(result, _lastResult)) {
+          final expectedVideoId = widget.videoId;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
+            if (!mounted || widget.videoId != expectedVideoId) return;
             _adoptLines(result);
           });
         }
@@ -706,193 +856,229 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                         MornyePlayer.lyricPaddingV * 2) -
                     focusInset)
                 .clamp(focusInset, double.infinity);
-        return Stack(
-          children: <Widget>[
-            NotificationListener<ScrollNotification>(
-              onNotification: (notification) {
-                if (notification is ScrollStartNotification) {
-                  _userScrolling = true;
-                } else if (notification is ScrollEndNotification) {
-                  // Fase 4.0: SIN jalón a los 4 s. El auto-scroll
-                  // vuelve SOLO cuando el usuario deja la línea activa
-                  // a la vista (volvió a ella deslizando): si la fila
-                  // de foco se ve en el viewport, se reanuda; si no,
-                  // se respeta su scroll.
-                  if (_isFocusRowVisible()) {
-                    _userScrolling = false;
-                    _maybeAutoScroll();
-                  }
-                }
-                return false;
-              },
-              child: ListView.builder(
-                addAutomaticKeepAlives: false,
-                controller: _scrollController,
-                padding: EdgeInsets.fromLTRB(
-                  MornyePlayer.lyricListInset,
-                  focusInset,
-                  MornyePlayer.lyricListInset,
-                  bottomPadding,
-                ),
-                itemCount: displayLines.length,
-                itemBuilder: (context, index) {
-                  final display = displayLines[index];
-                  // Fase 3.11: hueco de música (intro/interludio/
-                  // outro). La fila lleva su propio atenuado por
-                  // dentro (según el reloj): no pasa por opacidad ni
-                  // desenfoque de línea. Tap → saltar al siguiente
-                  // verso (o al inicio del hueco si es el outro).
-                  if (display.isGap) {
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        // Fase 4.0: saltar al siguiente verso también
-                        // reanuda el auto-scroll.
-                        _userScrolling = false;
-                        ref
-                            .read(hostChannelProvider)
-                            .seekTo(display.nextStartMs ?? display.gapStartMs);
-                      },
-                      child: Padding(
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final size = Size(constraints.maxWidth, constraints.maxHeight);
+            if (_viewportSize != null && _viewportSize != size) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && widget.visible) _ensureTargetVisible();
+              });
+            }
+            _viewportSize = size;
+            return Stack(
+              children: <Widget>[
+                NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification is ScrollStartNotification &&
+                        notification.dragDetails != null) {
+                      // Solo el gesto real bloquea; el scroll
+                      // programático ya no se marca como usuario.
+                      _returnTimer?.cancel();
+                      _userScrolling = true;
+                      _scrollGeneration++;
+                    } else if (notification is ScrollEndNotification &&
+                        _userScrolling) {
+                      // 1.0.8+84: al soltar (con inercia incluida) la
+                      // activa vuelve a pantalla en 1.5 s, a la línea
+                      // vigente en ese momento. Mientras el dedo o la
+                      // inercia mandan, no se pelea con el gesto.
+                      _returnTimer?.cancel();
+                      _returnTimer = Timer(
+                        const Duration(milliseconds: 1500),
+                        () {
+                          if (!mounted) return;
+                          _userScrolling = false;
+                          _maybeAutoScroll(force: true);
+                        },
+                      );
+                    }
+                    return false;
+                  },
+                  child: ListView.builder(
+                    addAutomaticKeepAlives: false,
+                    controller: _scrollController,
+                    padding: EdgeInsets.fromLTRB(
+                      MornyePlayer.lyricListInset,
+                      focusInset,
+                      MornyePlayer.lyricListInset,
+                      bottomPadding,
+                    ),
+                    itemCount: displayLines.length,
+                    itemBuilder: (context, index) {
+                      final display = displayLines[index];
+                      // Fase 3.11: hueco de música (intro/interludio/
+                      // outro). La fila lleva su propio atenuado por
+                      // dentro (según el reloj): no pasa por opacidad ni
+                      // desenfoque de línea. Tap → saltar al siguiente
+                      // verso (o al inicio del hueco si es el outro).
+                      if (display.isGap) {
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            final seekMs =
+                                display.nextStartMs ?? display.gapStartMs;
+                            ref.read(hostChannelProvider).seekTo(seekMs);
+                            _anchor(seekMs, _anchorPlaying, _anchorSpeed);
+                            _lastPositionMs = seekMs;
+                            _scheduleNextLine(seekMs);
+                            _forceToActive(immediate: true);
+                          },
+                          child: Padding(
+                            key: _rowKeys.length > index
+                                ? _rowKeys[index]
+                                : null,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: MornyePlayer.lyricPaddingV,
+                            ),
+                            child: _MusicGapRow(
+                              gapStartMs: display.gapStartMs,
+                              nextStartMs: display.nextStartMs,
+                              clock: _clock,
+                            ),
+                          ),
+                        );
+                      }
+                      final line = display.line!;
+                      final isActive = activeDisplayRows.contains(index);
+                      // Línea vacía: hueco de 24 dp (Mornye), mismo
+                      // padding vertical que las demás filas. Una línea
+                      // con solo voces traseras (sin texto principal)
+                      // NO es vacía: va su subrenglón atenuado.
+                      final background = line.background?.trim() ?? '';
+                      final row = line.text.trim().isEmpty && background.isEmpty
+                          ? const SizedBox(height: 24)
+                          : _LyricLineRow(
+                              line: line,
+                              isActive: isActive,
+                              side: display.side,
+                              clock: _clock,
+                              glassFull: glassFull,
+                              onHeightChanged: isActive
+                                  ? () {
+                                      if (mounted && widget.visible) {
+                                        _ensureTargetVisible();
+                                      }
+                                    }
+                                  : null,
+                            );
+                      final paddedRow = Padding(
                         key: _rowKeys.length > index ? _rowKeys[index] : null,
                         padding: const EdgeInsets.symmetric(
                           vertical: MornyePlayer.lyricPaddingV,
                         ),
-                        child: _MusicGapRow(
-                          gapStartMs: display.gapStartMs,
-                          nextStartMs: display.nextStartMs,
-                          clock: _clock,
-                        ),
-                      ),
-                    );
-                  }
-                  final line = display.line!;
-                  final isActive = activeDisplayRows.contains(index);
-                  // Línea vacía: hueco de 24 dp (Mornye), mismo
-                  // padding vertical que las demás filas. Una línea
-                  // con solo voces traseras (sin texto principal)
-                  // NO es vacía: va su subrenglón atenuado.
-                  final background = line.background?.trim() ?? '';
-                  final row = line.text.trim().isEmpty && background.isEmpty
-                      ? const SizedBox(height: 24)
-                      : _LyricLineRow(
-                          line: line,
-                          isActive: isActive,
-                          side: display.side,
-                          clock: _clock,
-                          glassFull: glassFull,
-                        );
-                  final paddedRow = Padding(
-                    key: _rowKeys.length > index ? _rowKeys[index] : null,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: MornyePlayer.lyricPaddingV,
-                    ),
-                    child: row,
-                  );
-                  // Desenfoque por distancia (Mornye `LyricBlur`): la
-                  // activa y la de foco van nítidas; las demás se
-                  // desenfocan según lo lejos que estén del foco.
-                  // Solo con vidrio FULL y letra con tiempos.
-                  final blurredRow = _LyricDistanceBlur(
-                    sigma: hasTiming
-                        ? _distanceBlurSigma(
-                            index,
-                            isActive,
-                            glassFull,
-                            focusDisplay,
-                          )
-                        : 0,
-                    child: paddedRow,
-                  );
-                  // Opacidad Mornye: activa 1, inactiva 0.48, escala
-                  // 0.96; sin tiempos todas a 1.0. La opacidad la
-                  // pone SOLO este padre: la fila pinta a alfa 1.0
-                  // por dentro (doble atenuado corregido, ver
-                  // `_LyricLineRow`). Tap en línea → seek;
-                  // long-press → copiar esa línea.
-                  final opacity = !hasTiming
-                      ? 1.0
-                      : isActive
-                      ? 1.0
-                      : MornyePlayer.lyricInactiveAlpha;
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      // Fase 4.0: al saltar a una línea, el auto-scroll
-                      // vuelve (el usuario eligió dónde estar).
-                      _userScrolling = false;
-                      ref.read(hostChannelProvider).seekTo(line.startMs);
-                    },
-                    onLongPress: () async {
-                      HapticFeedback.mediumImpact();
-                      await Clipboard.setData(ClipboardData(text: line.text));
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(context.s.lineCopied)),
+                        child: row,
                       );
-                    },
-                    child: AnimatedOpacity(
-                      opacity: opacity,
-                      duration: MornyeMotion.panelMotion.duration,
-                      curve: Curves.easeOutCubic,
-                      child: AnimatedScale(
-                        scale: !hasTiming || isActive
-                            ? 1.0
-                            : MornyePlayer.lyricInactiveScale,
-                        // La escala pivota del lado de la voz.
-                        alignment: display.side == 1
-                            ? Alignment.centerRight
-                            : Alignment.centerLeft,
-                        duration: MornyeMotion.panelMotion.duration,
-                        curve: Curves.easeOutCubic,
-                        child: blurredRow,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            // Botón ⋯ de opciones de letra: círculo de vidrio 44 dp,
-            // auto-oculta a los 5 s y queda un punto mínimo de 28 dp.
-            Positioned(
-              right: 16,
-              bottom: 16,
-              child: _optionsVisible
-                  ? GestureDetector(
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        _armOptionsTimer();
-                        _showLyricsOptions(context);
-                      },
-                      child: MornyeGlass.navigation(
-                        radius: 22,
-                        blurEnabled: ref.watch(glassActuallyEnabledProvider),
-                        child: const SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: Center(
-                            child: Icon(Icons.more_horiz, size: 22),
+                      // Desenfoque por distancia (Mornye `LyricBlur`): la
+                      // activa y la de foco van nítidas; las demás se
+                      // desenfocan según lo lejos que estén del foco.
+                      // Solo con vidrio FULL y letra con tiempos.
+                      final blurredRow = _LyricDistanceBlur(
+                        sigma: hasTiming
+                            ? _distanceBlurSigma(
+                                index,
+                                isActive,
+                                glassFull,
+                                focusDisplay,
+                              )
+                            : 0,
+                        child: paddedRow,
+                      );
+                      // Opacidad Mornye: activa 1, inactiva 0.48, escala
+                      // 0.96; sin tiempos todas a 1.0. La opacidad la
+                      // pone SOLO este padre: la fila pinta a alfa 1.0
+                      // por dentro (doble atenuado corregido, ver
+                      // `_LyricLineRow`). Tap en línea → seek;
+                      // long-press → copiar esa línea.
+                      final opacity = !hasTiming
+                          ? 1.0
+                          : isActive
+                          ? 1.0
+                          : MornyePlayer.lyricInactiveAlpha;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          ref.read(hostChannelProvider).seekTo(line.startMs);
+                          _anchor(line.startMs, _anchorPlaying, _anchorSpeed);
+                          _lastPositionMs = line.startMs;
+                          _scheduleNextLine(line.startMs);
+                          _forceToActive(immediate: true);
+                        },
+                        onLongPress: () async {
+                          HapticFeedback.mediumImpact();
+                          await Clipboard.setData(
+                            ClipboardData(text: line.text),
+                          );
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(context.s.lineCopied)),
+                          );
+                        },
+                        child: AnimatedOpacity(
+                          opacity: opacity,
+                          duration: MornyeMotion.panelMotion.duration,
+                          curve: Curves.easeOutCubic,
+                          child: AnimatedScale(
+                            scale: !hasTiming || isActive
+                                ? 1.0
+                                : MornyePlayer.lyricInactiveScale,
+                            // La escala pivota del lado de la voz.
+                            alignment: display.side == 1
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            duration: MornyeMotion.panelMotion.duration,
+                            curve: Curves.easeOutCubic,
+                            child: blurredRow,
                           ),
                         ),
-                      ),
-                    )
-                  : GestureDetector(
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        setState(() => _optionsVisible = true);
-                        _armOptionsTimer();
-                      },
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withValues(alpha: 0.25),
+                      );
+                    },
+                  ),
+                ),
+                // Botón ⋯ de opciones de letra: círculo de vidrio 44 dp,
+                // auto-oculta a los 5 s y queda un punto mínimo de 28 dp.
+                Positioned(
+                  right: 16,
+                  bottom: 16,
+                  child: _optionsVisible
+                      ? GestureDetector(
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            _armOptionsTimer();
+                            _showLyricsOptions(context);
+                          },
+                          child: MornyeGlass.navigation(
+                            radius: 22,
+                            blurEnabled: ref.watch(
+                              glassActuallyEnabledProvider,
+                            ),
+                            child: const SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Center(
+                                child: Icon(Icons.more_horiz, size: 22),
+                              ),
+                            ),
+                          ),
+                        )
+                      : GestureDetector(
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            setState(() => _optionsVisible = true);
+                            _armOptionsTimer();
+                          },
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: 0.25),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-            ),
-          ],
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -1043,6 +1229,7 @@ class _LyricLineRow extends StatelessWidget {
     required this.side,
     required this.clock,
     required this.glassFull,
+    this.onHeightChanged,
   });
 
   final LyricLine line;
@@ -1050,6 +1237,10 @@ class _LyricLineRow extends StatelessWidget {
   final int side;
   final ValueListenable<int> clock;
   final bool glassFull;
+
+  /// Al terminar de crecer/encoger el subrenglón de voces traseras
+  /// (la fila activa puede quedar recortada si no se reasegura).
+  final VoidCallback? onHeightChanged;
 
   TextStyle _baseStyle(BuildContext context, {required double alpha}) {
     final theme = Theme.of(context);
@@ -1146,6 +1337,7 @@ class _LyricLineRow extends StatelessWidget {
           children: <Widget>[
             fullMain,
             AnimatedSize(
+              onEnd: onHeightChanged,
               duration: const Duration(milliseconds: 280),
               curve: Curves.easeOutCubic,
               alignment: Alignment.topCenter,

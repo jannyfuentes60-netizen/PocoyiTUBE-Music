@@ -3718,7 +3718,7 @@ class YoutubeDlRepository(
                 stack.extractor.extract(
                     videoId = videoId,
                     hints = ContentHints(wantVideo = false).withStreamCapabilities(
-                        allowHls = true,
+                        allowHls = false,
                         allowSabr = false,
                         allowBoundedRange = true,
                         allowProgressive = false,
@@ -3801,8 +3801,8 @@ class YoutubeDlRepository(
         val started = System.currentTimeMillis()
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 10000
-            readTimeout = 10000
+            connectTimeout = 5000
+            readTimeout = 5000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("User-Agent", client.userAgent)
@@ -4207,6 +4207,7 @@ class YoutubeDlRepository(
         now: Long,
         bitrateTier: Int = 0,
     ): String? {
+        if (videoId == null) return null
         // Acepta una URL si pasa el probe; la guarda en caché y la devuelve.
         // Con probe=false se acepta sin comprobar (solo para URLs que se
         // acaban de mintear en el resolve: ver InnerTubeX, fase 3.8).
@@ -4218,154 +4219,151 @@ class YoutubeDlRepository(
             return url
         }
 
-        // 1) InnerTubeX (v1.9, solo audio): el extractor de
-        // BitChord — cliente, cifrado y PO tokens en proceso,
-        // sin Python. Si da URL directa se acepta sin probe
-        // (3.8: recién minteada); si falla o no da URL, cae a la
-        // rotación de siempre. El video no pasa por aquí (el
-        // extractor separa video y audio y el reproductor toca
-        // una sola URL: el video quedaría sin sonido).
-        // Fase 3.8: SIEMPRE se intenta primero, también en el
-        // re-resolve con itag bajo. Antes, la 3.6 lo saltaba con
-        // tier>0 y el re-resolve caía directo en los clientes
-        // player, que YouTube marca como bot con LOGIN_REQUIRED
-        // y fallan siempre: 3 re-resolves fallidos en el registro,
-        // trabones de 14.6 s, 14.1 s y 32.8 s. Un HIGH que suena
-        // vale más que un tier 2 que no llega. El tier solo manda
-        // si InnerTubeX falla y se cae a los clientes player /
-        // yt-dlp. La URL de InnerTubeX NO pasa por el probe: se
-        // acaba de mintear hace segundos y el probe cobra un
-        // round-trip entero en una conexión lenta y errática
-        // (5.6 s medidos en el teléfono para 4 KB, Dr. Doctor).
-        // Si la URL fallara al sonar, ExoPlayer da error y el
-        // watchdog re-resuelve: el probe ya no es el único guarda.
-        // Los clientes player y yt-dlp sí siguen con probe (sus
-        // URLs no son frescas).
-        if (!isVideo && videoId != null) {
-            val xOutcome = runCatching {
-                resolveViaInnerTubeX(videoId)
-            }.getOrNull()
-            when (xOutcome) {
-                is PlayerOutcome.Url -> {
-                    accept(xOutcome.url, probe = false)?.let { return it }
-                    AppLog.logAction(
-                        context,
-                        "innertubeX URL no pasó el probe, cae a la rotación"
-                    )
-                }
-                is PlayerOutcome.NotPlayable -> {
-                    error("No reproducible: ${xOutcome.reason}")
-                }
-                else -> {
-                    AppLog.logAction(
-                        context,
-                        "innertubeX: sin URL, cae a la rotación"
-                    )
-                }
-            }
-        }
-
-        // 2) y 3) InnerTube por HTTP plano (VISIONOS → ANDROID_VR):
-        // rápido y sin motor. Fase 3.1 (H3b): los dos POSTs corren EN
-        // PARALELO (son independientes al mismo endpoint) pero la
-        // PREFERENCIA se mantiene: si VISIONOS da URL válida se usa la
-        // suya aunque ANDROID_VR también haya respondido. La URL pasa
-        // por el probe: si googlevideo no sirve los bytes, se cae al
-        // siguiente intento en vez de dejar la rola cargando para siempre.
-        // Fase 3.3: la primera URL buena se prueba EN CUANTO LLEGA
-        // (select por orden de llegada). Antes awaitAll() esperaba a
-        // LOS DOS clientes antes de probar ninguna URL: si un cliente
-        // se colgaba sus 10 s de timeout, la URL del rápido (0.5 s)
-        // esperaba esos 10 s parada — el "paralelo" de la 3.1 no
-        // servía de nada cuando un cliente era lento. La preferencia
-        // VISIONOS se conserva en la práctica (suele responder
-        // primero); si ANDROID_VR llega antes con URL válida, gana
-        // él: una URL buena ahora vale más que la preferida en 10 s.
-        if (videoId != null) {
-            val wonUrl: String? = coroutineScope {
-                // Solo intentos ANÓNIMOS en la carrera, como en la
-                // 1.0.4. El intento autenticado corría aquí y podía
-                // ganar con una URL atada a la cuenta (los bytes se
-                // piden sin cookies: 403/estrangulada) o abortar
-                // toda la carrera con un NotPlayable permanente
-                // antes de que los anónimos respondieran. La cuenta
-                // entra abajo, solo como respaldo.
-                val attempts = listOf(
-                    visionOsClient to false,
-                    androidVrClient to false,
-                )
-                val pending = attempts.map { (client, authenticated) ->
-                    (client to authenticated) to async {
-                        runCatching {
-                            resolveViaPlayerClient(
-                                videoId, isVideo, client, bitrateTier,
-                                authenticated = authenticated,
-                            )
+        // 1.0.8+84: InnerTubeX v0.14.0 y los clientes VISIONOS /
+        // ANDROID_VR corren EN CARRERA y gana la primera URL usable.
+        // Antes InnerTubeX iba solo primero con tope de 8 s: si su
+        // extracción (config/PO token/cifrado/reintentos) se tardaba,
+        // los clientes que medían 0.4-0.7 s ni siquiera arrancaban.
+        // InnerTubeX se queda (igual que BitChord) y sigue sin probe
+        // por recién minteado; los clientes sí pasan probe. Un
+        // "no reproducible" permanente solo aborta si ningún intento
+        // dio URL: si otro cliente sí resuelve, esa URL manda.
+        // Solo intentos ANÓNIMOS en la carrera, como en la 1.0.4: el
+        // autenticado puede ganar con URL atada a la cuenta (bytes
+        // sin cookies: 403/estrangulada); la cuenta entra abajo,
+        // solo como respaldo.
+        val raceStarted = System.currentTimeMillis()
+        var permanentReason: String? = null
+        // Intentos en resolveScope (desacoplado): el ganador no
+        // espera a perdedores bloqueantes cancelados.
+        val wonUrl: String? = run {
+            data class Attempt(
+                val tag: String,
+                val probe: Boolean,
+                val deferred: Deferred<PlayerOutcome?>,
+            )
+            val attempts = mutableListOf<Attempt>()
+            if (!isVideo) {
+                attempts += Attempt(
+                    tag = "innertubeX",
+                    probe = false,
+                    deferred = resolveScope.async {
+                        val outcome = runCatching {
+                            resolveViaInnerTubeX(videoId)
                         }.getOrNull()
-                    }
-                }.toMutableList()
-                var won: String? = null
-                while (pending.isNotEmpty() && won == null) {
-                    val (attempt, fastOutcome) =
-                        select<Pair<Pair<InnerTubeClient, Boolean>, PlayerOutcome?>> {
-                            pending.forEach { (a, deferred) ->
-                                deferred.onAwait { outcome -> a to outcome }
-                            }
-                        }
-                    val client = attempt.first
-                    pending.removeAll { it.first == attempt }
-                    when (fastOutcome) {
-                        is PlayerOutcome.Url -> {
-                            won = accept(fastOutcome.url)
-                            if (won == null) {
-                                AppLog.logAction(
-                                    context,
-                                    "${client.tag} URL no pasó el probe, cae al siguiente intento"
-                                )
-                            }
-                        }
-                        is PlayerOutcome.NotPlayable -> {
-                            error("No reproducible: ${fastOutcome.reason}")
-                        }
-                        else -> {
-                            // NoUrl: el cliente no dio URL pero la rola
-                            // puede existir; cae al siguiente cliente.
+                        // 1.0.8+84: la URL de InnerTubeX también se
+                        // prueba (rango pasado 1 MiB, headers del
+                        // cliente) dentro de su intento: si muere
+                        // tras el primer megabyte, no gana la
+                        // carrera ni cuelga la rola a media canción.
+                        if (outcome is PlayerOutcome.Url &&
+                            !probeStreamUrl(outcome.url, isVideo)
+                        ) {
                             AppLog.logAction(
                                 context,
-                                "${client.tag} player: sin URL, cae al siguiente cliente"
+                                "innertubeX URL no pasó el probe, sigue la carrera",
+                            )
+                            PlayerOutcome.NoUrl
+                        } else {
+                            outcome
+                        }
+                    },
+                )
+            }
+            for (client in listOf(visionOsClient, androidVrClient)) {
+                attempts += Attempt(
+                    tag = client.tag,
+                    probe = true,
+                    deferred = resolveScope.async {
+                        val outcome = runCatching {
+                            resolveViaPlayerClient(
+                                videoId, isVideo, client, bitrateTier,
+                                authenticated = false,
+                            )
+                        }.getOrNull()
+                        // Probe dentro del intento: no bloquea la
+                        // selección de otro intento ya terminado.
+                        if (outcome is PlayerOutcome.Url &&
+                            !probeStreamUrl(outcome.url, isVideo)
+                        ) {
+                            PlayerOutcome.NoUrl
+                        } else {
+                            outcome
+                        }
+                    },
+                )
+            }
+            val pending = attempts.toMutableList()
+            var won: String? = null
+            while (pending.isNotEmpty() && won == null) {
+                val (attempt, outcome) = select<Pair<Attempt, PlayerOutcome?>> {
+                    pending.forEach { candidate ->
+                        candidate.deferred.onAwait { result -> candidate to result }
+                    }
+                }
+                pending.remove(attempt)
+                when (outcome) {
+                    is PlayerOutcome.Url -> {
+                        won = accept(outcome.url, probe = false)
+                        if (won != null) {
+                            AppLog.logAction(
+                                context,
+                                "resolve rápido: ganó ${attempt.tag} en " +
+                                    "${System.currentTimeMillis() - raceStarted}ms",
+                            )
+                        } else {
+                            AppLog.logAction(
+                                context,
+                                "${attempt.tag} URL no pasó el probe, sigue la carrera",
                             )
                         }
                     }
+                    is PlayerOutcome.NotPlayable -> {
+                        if (permanentReason == null) {
+                            permanentReason = outcome.reason
+                        }
+                        AppLog.logAction(
+                            context,
+                            "${attempt.tag}: no reproducible (${outcome.reason}), " +
+                                "esperando a los demás intentos",
+                        )
+                    }
+                    else -> {
+                        AppLog.logAction(
+                            context,
+                            "${attempt.tag}: sin URL, sigue la carrera",
+                        )
+                    }
                 }
-                // El perdedor que siga corriendo ya no se necesita.
-                pending.forEach { it.second.cancel() }
-                won
             }
-            if (wonUrl != null) return wonUrl
+            pending.forEach { it.deferred.cancel() }
+            won
+        }
+        if (wonUrl != null) return wonUrl
+        permanentReason?.let { error("No reproducible: $it") }
 
-            // Respaldo con la cuenta (Conexiones): solo si el camino
-            // anónimo no dio URL (p. ej. rola que pide login). Su
-            // resultado jamás aborta el resolve: si tampoco da URL
-            // usable, se cae a yt-dlp como siempre.
-            if (YouTubeSession.isConnected(context)) {
-                val authOutcome = runCatching {
-                    resolveViaPlayerClient(
-                        videoId, isVideo, visionOsClient, bitrateTier,
-                        authenticated = true,
-                    )
-                }.getOrNull()
-                if (authOutcome is PlayerOutcome.Url) {
-                    accept(authOutcome.url)?.let { return it }
-                    AppLog.logAction(
-                        context,
-                        "visionOS autenticado: URL no pasó el probe, cae a yt-dlp"
-                    )
-                } else {
-                    AppLog.logAction(
-                        context,
-                        "visionOS autenticado: sin URL, cae a yt-dlp"
-                    )
-                }
+        // Respaldo con la cuenta (Conexiones): solo si el camino
+        // anónimo no dio URL (p. ej. rola que pide login). Su
+        // resultado jamás aborta el resolve: si tampoco da URL
+        // usable, se cae a yt-dlp como siempre.
+        if (YouTubeSession.isConnected(context)) {
+            val authOutcome = runCatching {
+                resolveViaPlayerClient(
+                    videoId, isVideo, visionOsClient, bitrateTier,
+                    authenticated = true,
+                )
+            }.getOrNull()
+            if (authOutcome is PlayerOutcome.Url) {
+                accept(authOutcome.url)?.let { return it }
+                AppLog.logAction(
+                    context,
+                    "visionOS autenticado: URL no pasó el probe, cae a yt-dlp",
+                )
+            } else {
+                AppLog.logAction(
+                    context,
+                    "visionOS autenticado: sin URL, cae a yt-dlp",
+                )
             }
         }
         return null
@@ -4399,7 +4397,7 @@ class YoutubeDlRepository(
                 val videoId = media.id.takeIf { it.matches(Regex("[\\w-]{11}")) }
                     ?: extractVideoId(media.webpageUrl)
 
-                // Camino rápido con timeout global (fase 3.1, H3a): 25 s
+                // Camino rápido con timeout global (1.0.8+84): 15 s
                 // para InnerTubeX + los 2 clientes; si se agota, se cae
                 // al plan B (yt-dlp) en vez de quemar el minuto y medio
                 // de timeouts en serie. Solo se traga el timeout de
@@ -4408,13 +4406,13 @@ class YoutubeDlRepository(
                 // NO se traga. "No reproducible" permanente tampoco se
                 // traga: sale como error inmediato, como antes.
                 val fastUrl = try {
-                    withTimeout(25_000L) {
+                    withTimeout(15_000L) {
                         resolveViaFastPath(videoId, isVideo, cacheKey, now, bitrateTier)
                     }
                 } catch (e: TimeoutCancellationException) {
                     AppLog.logAction(
                         context,
-                        "resolve rápido: timeout global 25 s, cae a yt-dlp"
+                        "resolve rápido: timeout global 15 s, cae a yt-dlp"
                     )
                     null
                 }
