@@ -15,7 +15,7 @@ android {
     // Misma firma (keystore SHA-256 72:6B:…:90:42), así que Play Protect
     // la trata igual que a la Kotlin (diálogo "Instalar de todos modos").
     namespace = "djfaraon.pocoyitube.music"
-    // Fase 2: compileSdk 37 FIJO (InnerTubeX 0.13.2 lo exige; el
+    // Fase 2: compileSdk 37 FIJO (InnerTubeX 0.14.0 lo exige; el
     // workflow instala platforms;android-37.0). flutter.compileSdkVersion
     // es 36 y ya no basta.
     compileSdk = 37
@@ -144,7 +144,11 @@ dependencies {
     implementation("io.ktor:ktor-client-okhttp:3.6.0")
     implementation("io.ktor:ktor-client-content-negotiation:3.6.0")
     implementation("io.ktor:ktor-serialization-kotlinx-json:3.6.0")
-    implementation("com.github.MetrolistGroup.innertubex:innertubex:0.13.2")
+    // InnerTubeX v0.14.0 (2026-12-17, igual que BitChord: artefacto
+    // -android con prefijo v). Trae páginas parseadas, letras
+    // sincronizadas de YTM y arreglos SABR/player; la API que usa
+    // YoutubeDlRepository no cambió de firma.
+    implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.14.0")
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
     // Reproductor (fase 3): ExoPlayer + MediaSession, mismas versiones

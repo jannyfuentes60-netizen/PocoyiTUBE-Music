@@ -2680,7 +2680,7 @@ class YoutubeDlRepository(
         xClientVersion = "1.65.10"
     )
 
-    // InnerTubeX v0.13.2 (v1.9, GPL-3.0 — el repo ya es público): el
+    // InnerTubeX v0.14.0 (v1.9, GPL-3.0 — el repo ya es público): el
     // extractor que usa BitChord. Hace en proceso lo que el resolve a
     // mano no puede: elegir el cliente que sí da URL directa, descifrar
     // el player (QuackJS, sin motor JS en la app) y sacar los PO tokens.
