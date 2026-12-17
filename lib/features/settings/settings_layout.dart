@@ -355,8 +355,33 @@ class BitChordSettingsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = compact.clamp(0.0, 1.0);
+    // Misma trayectoria que Biblioteca: primero se corre a la
+    // derecha bajo el botón y después sube ya libre, para nunca
+    // quedar detrás de regresar.
+    final leftT = Curves.easeInOut.transform((t / 0.42).clamp(0.0, 1.0));
+    final topT = Curves.easeInOut.transform(
+      ((t - 0.28) / 0.72).clamp(0.0, 1.0),
+    );
     return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
       children: <Widget>[
+        Positioned(
+          left: 20 + 48 * leftT,
+          right: 20,
+          top: 62 - 50 * topT,
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 34 - 14 * t,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              height: 1.1,
+            ),
+          ),
+        ),
         Positioned(
           left: 12,
           top: 4,
@@ -371,22 +396,6 @@ class BitChordSettingsHeader extends StatelessWidget {
                 tooltip: 'Volver',
                 onPressed: onBack ?? () => Navigator.maybePop(context),
               ),
-            ),
-          ),
-        ),
-        Positioned(
-          left: 20 + 48 * t,
-          right: 20,
-          top: 62 - 50 * t,
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 34 - 14 * t,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              height: 1.1,
             ),
           ),
         ),
@@ -435,23 +444,28 @@ class _BitChordHeaderDelegate extends SliverPersistentHeaderDelegate {
   ) {
     final bg = Theme.of(context).scaffoldBackgroundColor;
     final compact = (shrinkOffset / 66).clamp(0.0, 1.0);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[
-            bg.withValues(alpha: 0.94 * compact),
-            bg.withValues(alpha: 0.55 * compact),
-            bg.withValues(alpha: 0),
-          ],
-          stops: const <double>[0, 0.75, 1],
+    // Altura exacta del extent actual, igual que Biblioteca: el
+    // hijo del sliver debe pintar todo lo que el sliver reserva.
+    return SizedBox(
+      height: maxExtent - shrinkOffset.clamp(0.0, maxExtent - minExtent),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              bg.withValues(alpha: 0.94 * compact),
+              bg.withValues(alpha: 0.55 * compact),
+              bg.withValues(alpha: 0),
+            ],
+            stops: const <double>[0, 0.75, 1],
+          ),
         ),
-      ),
-      child: BitChordSettingsHeader(
-        title: title,
-        onBack: onBack,
-        compact: compact,
+        child: BitChordSettingsHeader(
+          title: title,
+          onBack: onBack,
+          compact: compact,
+        ),
       ),
     );
   }

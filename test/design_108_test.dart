@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocoyitube_music/core/channels/host_channel.dart';
@@ -9,6 +11,7 @@ import 'package:pocoyitube_music/core/models/media.dart';
 import 'package:pocoyitube_music/core/providers/providers.dart';
 import 'package:pocoyitube_music/core/theme/mornye_tokens.dart';
 import 'package:pocoyitube_music/features/settings/settings_layout.dart';
+import 'package:pocoyitube_music/widgets/collection_chrome.dart';
 import 'package:pocoyitube_music/widgets/mornye_bottom_bar.dart';
 import 'package:pocoyitube_music/widgets/mornye_chrome.dart';
 import 'package:pocoyitube_music/widgets/pocoyi_pressable.dart';
@@ -37,6 +40,29 @@ DownloadEntity _download({int progress = 0, String title = 'Rola'}) =>
       status: 'DOWNLOADING',
       progress: progress,
     );
+
+Future<int> _brightPixelsIn(WidgetTester tester, Key key, Rect rect) async {
+  final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+  // El rect viene en coordenadas globales; la imagen, en locales.
+  rect = rect.shift(-boundary.localToGlobal(Offset.zero));
+  final image = await tester.runAsync(() => boundary.toImage(pixelRatio: 1));
+  final bytes = await tester.runAsync(
+    () => image!.toByteData(format: ui.ImageByteFormat.rawRgba),
+  );
+  var bright = 0;
+  for (var y = rect.top.floor(); y < rect.bottom.ceil(); y++) {
+    for (var x = rect.left.floor(); x < rect.right.ceil(); x++) {
+      if (x < 0 || y < 0 || x >= image!.width || y >= image.height) continue;
+      final offset = (y * image.width + x) * 4;
+      if (bytes!.getUint8(offset) > 180 &&
+          bytes.getUint8(offset + 1) > 180 &&
+          bytes.getUint8(offset + 2) > 180) {
+        bright++;
+      }
+    }
+  }
+  return bright;
+}
 
 void main() {
   test('morph: iconos convierten antes que la base, en ambos sentidos', () {
@@ -202,6 +228,146 @@ void main() {
       final title = tester.widget<Text>(find.text('Descargas'));
       expect(title.style?.fontSize, size);
       expect(find.byType(MornyeGlass), findsOneWidget);
+    }
+  });
+
+  testWidgets(
+    'título Biblioteca visible y nunca detrás de regresar/+ al colapsar',
+    (tester) async {
+      tester.view.physicalSize = const Size(720, 1600);
+      tester.view.devicePixelRatio = 2;
+      tester.view.padding = const FakeViewPadding(top: 48, bottom: 24);
+      addTearDown(tester.view.reset);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      const boundaryKey = ValueKey<String>('detail-header-boundary');
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: PocoyiTheme.dark,
+            home: Scaffold(
+              body: RepaintBoundary(
+                key: boundaryKey,
+                child: CustomScrollView(
+                  controller: controller,
+                  slivers: <Widget>[
+                    DetailTopBarSliver(
+                      title: 'Mis listas',
+                      action: GlassCircleButton(
+                        icon: CupertinoIcons.add,
+                        tooltip: 'Crear',
+                        onPressed: () {},
+                      ),
+                    ),
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
+                        child: Text('En tu cuenta de YouTube'),
+                      ),
+                    ),
+                    SliverList.builder(
+                      itemCount: 30,
+                      itemBuilder: (_, index) =>
+                          SizedBox(height: 72, child: Text('Lista $index')),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      for (final offset in <double>[0, 15, 29, 44, 58, 90]) {
+        controller.jumpTo(offset);
+        await tester.pump();
+        final titleRect = tester.getRect(find.text('Mis listas'));
+        final buttons = find.byType(GlassCircleButton);
+        expect(buttons, findsNWidgets(2));
+        for (var i = 0; i < 2; i++) {
+          final buttonRect = tester.getRect(buttons.at(i));
+          expect(
+            titleRect.overlaps(buttonRect),
+            isFalse,
+            reason: 'offset $offset: título $titleRect tras botón $buttonRect',
+          );
+        }
+        expect(titleRect.top, greaterThanOrEqualTo(24));
+        expect(titleRect.bottom, lessThan(180));
+        // No basta la geometría: el texto tiene que pintarse de
+        // verdad dentro de su rectángulo (sin clip de la capa).
+        expect(
+          await _brightPixelsIn(tester, boundaryKey, titleRect),
+          greaterThan(100),
+          reason: 'offset $offset: título recortado o invisible',
+        );
+        if (offset == 0) {
+          final sectionRect = tester.getRect(
+            find.text('En tu cuenta de YouTube'),
+          );
+          expect(titleRect.bottom, lessThan(sectionRect.top));
+          expect(sectionRect.top - titleRect.bottom, lessThan(48));
+        }
+      }
+    },
+  );
+
+  testWidgets('título Ajustes visible y nunca detrás de regresar al colapsar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(720, 1600);
+    tester.view.devicePixelRatio = 2;
+    tester.view.padding = const FakeViewPadding(top: 48, bottom: 24);
+    addTearDown(tester.view.reset);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    const boundaryKey = ValueKey<String>('settings-header-boundary');
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: PocoyiTheme.dark,
+          home: Scaffold(
+            body: SafeArea(
+              bottom: false,
+              child: RepaintBoundary(
+                key: boundaryKey,
+                child: CustomScrollView(
+                  controller: controller,
+                  slivers: <Widget>[
+                    const BitChordSettingsHeaderSliver(title: 'Descargas'),
+                    SliverList.builder(
+                      itemCount: 30,
+                      itemBuilder: (_, index) =>
+                          SizedBox(height: 72, child: Text('Fila $index')),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    for (final offset in <double>[0, 18, 33, 50, 66, 100]) {
+      controller.jumpTo(offset);
+      await tester.pump();
+      final titleRect = tester.getRect(find.text('Descargas'));
+      final backRect = tester.getRect(find.byType(MornyeGlass).first);
+      expect(
+        titleRect.overlaps(backRect),
+        isFalse,
+        reason: 'offset $offset: título $titleRect tras botón $backRect',
+      );
+      expect(
+        await _brightPixelsIn(tester, boundaryKey, titleRect),
+        // Colapsado el título va a 20 sp: menos píxeles que el
+        // grande, pero muy por encima de un título recortado.
+        greaterThan(50),
+        reason: 'offset $offset: título recortado o invisible',
+      );
     }
   });
 

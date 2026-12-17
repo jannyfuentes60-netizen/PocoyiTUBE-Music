@@ -338,10 +338,9 @@ class _CollectionTopBarDelegate extends SliverPersistentHeaderDelegate {
   final VoidCallback onShare;
   final void Function(Offset anchor) onMenu;
 
-  // Aire de la barra de estado + 8 + botón 44 + 8, igual que el
-  // padding que traía la barra cuando viajaba con el contenido.
+  // Aire de la barra de estado + 8 + botón 48 + 8.
   @override
-  double get minExtent => topPadding + 60;
+  double get minExtent => topPadding + 64;
 
   @override
   double get maxExtent => topPadding + 118;
@@ -352,7 +351,16 @@ class _CollectionTopBarDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return CollectionTopBar(onShare: onShare, onMenu: onMenu);
+    // El hijo debe medir el extent actual completo: si solo mide
+    // la fila de botones, el sliver reserva maxExtent pero pinta
+    // menos (geometría inválida, hueco y recorte del título).
+    return SizedBox(
+      height: maxExtent - shrinkOffset.clamp(0.0, maxExtent - minExtent),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: CollectionTopBar(onShare: onShare, onMenu: onMenu),
+      ),
+    );
   }
 
   @override
@@ -417,8 +425,10 @@ class _DetailTopBarDelegate extends SliverPersistentHeaderDelegate {
   final Widget? action;
   final VoidCallback? onBack;
 
+  // Barra de estado + 8 + botón 48 + 8 al colapsar; al inicio se
+  // suma el renglón del título grande bajo los botones.
   @override
-  double get minExtent => topPadding + 60;
+  double get minExtent => topPadding + 64;
 
   @override
   double get maxExtent => topPadding + 118;
@@ -429,12 +439,20 @@ class _DetailTopBarDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return _DetailTopBar(
-      title: title,
-      action: action,
-      onBack: onBack,
-      overlapsContent: overlapsContent,
-      shrinkOffset: shrinkOffset,
+    // Altura exacta del extent actual. Antes el Stack medía solo
+    // la fila de botones (topPadding + 64) aunque el sliver
+    // reservaba topPadding + 118: el título, posicionado bajo los
+    // botones, quedaba fuera del Stack y se recortaba (hueco negro
+    // al inicio) y al subir aparecía detrás de regresar/+.
+    return SizedBox(
+      height: maxExtent - shrinkOffset.clamp(0.0, maxExtent - minExtent),
+      child: _DetailTopBar(
+        title: title,
+        action: action,
+        onBack: onBack,
+        overlapsContent: overlapsContent,
+        shrinkOffset: shrinkOffset,
+      ),
     );
   }
 
@@ -461,11 +479,24 @@ class _DetailTopBar extends ConsumerWidget {
   final bool overlapsContent;
   final double shrinkOffset;
 
-  double get _compact => (shrinkOffset / 58).clamp(0.0, 1.0);
+  double get _compact => (shrinkOffset / 54).clamp(0.0, 1.0);
+
+  // Trayectoria alrededor del botón de regresar, sin cambiar el
+  // movimiento que ya gustó: primero el título se corre a la
+  // derecha (mientras sigue bajo los botones) y después sube ya
+  // libre, hasta quedar junto a regresar. Nunca pasa detrás de
+  // regresar ni del +/buscar de la derecha (right fijo en 76).
+  double get _leftT =>
+      Curves.easeInOut.transform((_compact / 0.42).clamp(0.0, 1.0));
+
+  double get _topT =>
+      Curves.easeInOut.transform(((_compact - 0.28) / 0.72).clamp(0.0, 1.0));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
       children: <Widget>[
         // Sin cuadro rectangular: fondo continuo de la app y solo
         // un desvanecido suave cuando el contenido pasa debajo de
@@ -496,13 +527,29 @@ class _DetailTopBar extends ConsumerWidget {
             ),
           ),
         ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            MediaQuery.paddingOf(context).top + 8,
-            16,
-            8,
+        // Título sobre el degradado y bajo los botones en z-order,
+        // pero su trayectoria nunca se mete bajo ningún botón.
+        Positioned(
+          left: 20 + 56 * _leftT,
+          right: 76,
+          top: MediaQuery.paddingOf(context).top + 66 - 46 * _topT,
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 34 - 12 * _compact,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              height: 1.1,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
           ),
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          top: MediaQuery.paddingOf(context).top + 8,
           child: Row(
             children: <Widget>[
               GlassCircleButton(
@@ -518,23 +565,6 @@ class _DetailTopBar extends ConsumerWidget {
                   child: action!,
                 ),
             ],
-          ),
-        ),
-        Positioned(
-          left: 20 + 56 * _compact,
-          right: 76,
-          top: MediaQuery.paddingOf(context).top + 66 - 46 * _compact,
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 34 - 12 * _compact,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              height: 1.1,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
           ),
         ),
       ],
