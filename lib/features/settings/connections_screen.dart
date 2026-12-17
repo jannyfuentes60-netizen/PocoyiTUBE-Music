@@ -198,13 +198,18 @@ class _ProfileInfoSection extends ConsumerWidget {
     final theme = Theme.of(context);
     final account = ref.watch(youTubeAccountProvider);
     final localName = ref.watch(profileNameProvider);
-    final downloads = ref.watch(downloadsProvider).value ?? const [];
-    final completed = downloads.where((d) => d.status == 'COMPLETED').length;
-    final artists = downloads
-        .where((d) => d.status == 'COMPLETED')
-        .map((d) => d.channel)
-        .toSet()
-        .length;
+    final counts = ref.watch(
+      downloadsProvider.select((async) {
+        final downloads = async.value ?? const [];
+        final done = downloads.where((d) => d.status == 'COMPLETED');
+        return (
+          completed: done.length,
+          artists: done.map((d) => d.channel).toSet().length,
+        );
+      }),
+    );
+    final completed = counts.completed;
+    final artists = counts.artists;
     final name = account.connected && (account.name?.trim().isNotEmpty ?? false)
         ? account.name!.trim()
         : localName;
@@ -486,7 +491,7 @@ class _YouTubeLoginPageState extends ConsumerState<_YouTubeLoginPage> {
                         ? const SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CupertinoActivityIndicator(radius: 9),
                           )
                         : Text(s.done),
                   ),
@@ -605,7 +610,7 @@ class _DiscordLoginPageState extends ConsumerState<_DiscordLoginPage> {
                         ? const SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CupertinoActivityIndicator(radius: 9),
                           )
                         : Text(s.done),
                   ),

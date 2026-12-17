@@ -26,6 +26,16 @@ import 'synced_lyrics_view.dart';
 import 'thin_slider.dart';
 import 'up_next_sheet.dart';
 
+/// Fade sin capa en los extremos: en 1 pinta directo y en 0 el panel
+/// queda Offstage (conserva estado/scroll, no pinta ni rasteriza).
+/// Solo durante el crossfade existe Opacity.
+Widget _fadePanel({required double opacity, required Widget child}) {
+  final value = opacity.clamp(0.0, 1.0);
+  if (value >= 0.999) return child;
+  if (value <= 0.001) return Offstage(child: child);
+  return Opacity(opacity: value, child: child);
+}
+
 /// Reproductor completo — PORT FIEL de Mornye, fase 3.4.
 ///
 /// Medido fotograma por fotograma contra el vídeo de Mornye original
@@ -444,14 +454,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                   ? 0
                                   : double.infinity,
                             ),
-                            child: ClipRect(
-                              child: Consumer(
-                                builder: (context, ref, _) =>
-                                    _buildBottomCluster(
-                                      player: ref.watch(playerStateProvider),
-                                    ),
-                              ),
-                            ),
+                            child: ClipRect(child: _buildBottomClusterLive()),
                           ),
                         ),
                     ],
@@ -639,7 +642,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   bottom: 0,
                   child: IgnorePointer(
                     ignoring: p < 0.5,
-                    child: Opacity(
+                    child: _fadePanel(
                       // 5.6: el panel entra con retraso suave para
                       // no encimarse con el título/artista mientras
                       // el header todavía viaja a su sitio compacto
@@ -650,7 +653,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         offset: Offset(0, 24 * (1 - morph)),
                         child: Stack(
                           children: <Widget>[
-                            Opacity(
+                            _fadePanel(
                               opacity: 1 - (p - 1).clamp(0.0, 1.0),
                               child: IgnorePointer(
                                 ignoring: p >= 1.5,
@@ -665,7 +668,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                 ),
                               ),
                             ),
-                            Opacity(
+                            _fadePanel(
                               opacity: (p - 1).clamp(0.0, 1.0),
                               child: IgnorePointer(
                                 ignoring: p < 1.5,
@@ -719,7 +722,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         builder: (context, scale, child) {
                           return Transform.scale(scale: scale, child: child);
                         },
-                        child: Opacity(
+                        child: _fadePanel(
                           // En portada manda el fondo a pantalla
                           // completa; el cuadrado solo aparece al
                           // morphar a header compacto.
@@ -895,12 +898,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         const SizedBox(height: 24),
                         _buildHeader(player: player, lyrics: null, progress: 0),
                         const SizedBox(height: 12),
-                        Consumer(
-                          builder: (context, ref, _) => _buildBottomCluster(
-                            player: ref.watch(playerStateProvider),
-                            desktop: true,
-                          ),
-                        ),
+                        _buildBottomClusterLive(desktop: true),
                       ],
                     ),
                   ),
@@ -944,7 +942,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       Expanded(
                         child: Stack(
                           children: <Widget>[
-                            Opacity(
+                            _fadePanel(
                               opacity: showQueue ? 0.0 : 1.0,
                               child: IgnorePointer(
                                 ignoring: showQueue,
@@ -959,7 +957,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                 ),
                               ),
                             ),
-                            Opacity(
+                            _fadePanel(
                               opacity: showQueue ? 1.0 : 0.0,
                               child: IgnorePointer(
                                 ignoring: !showQueue,
@@ -1094,7 +1092,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       key: const ValueKey('landscape-player-panel'),
                       child: Stack(
                         children: <Widget>[
-                          Opacity(
+                          _fadePanel(
                             opacity: _page >= 0.5 && _page < 1.5 ? 1.0 : 0.0,
                             child: IgnorePointer(
                               ignoring: _page < 0.5 || _page >= 1.5,
@@ -1109,7 +1107,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               ),
                             ),
                           ),
-                          Opacity(
+                          _fadePanel(
                             opacity: _page >= 1.5 ? 1.0 : 0.0,
                             child: IgnorePointer(
                               ignoring: _page < 1.5,
@@ -1127,14 +1125,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         ],
                       ),
                     ),
-                    Consumer(
-                      builder: (context, ref, _) => KeyedSubtree(
-                        key: const ValueKey('landscape-player-controls'),
-                        child: _buildBottomCluster(
-                          player: ref.watch(playerStateProvider),
-                          compact: true,
-                        ),
-                      ),
+                    KeyedSubtree(
+                      key: const ValueKey('landscape-player-controls'),
+                      child: _buildBottomClusterLive(compact: true),
                     ),
                   ],
                 ),
@@ -1368,6 +1361,37 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// inferior de `now_playing_screen.dart`): seek + tiempos con
   /// pastilla, transporte, volumen, fila inferior y "Playing on".
   /// Se auto-oculta a los 5 s en letra/cola.
+  /// Cluster vivo sin reconstruir todo por tick de posición: el
+  /// exterior solo observa campos que cambian de verdad; la posición
+  /// la observa únicamente la franja de seek/tiempos de adentro.
+  Widget _buildBottomClusterLive({bool desktop = false, bool compact = false}) {
+    return Consumer(
+      builder: (context, ref, _) {
+        ref.watch(
+          playerStateProvider.select(
+            (s) => (
+              s.videoId,
+              s.durationMs,
+              s.isPlaying,
+              s.isLoadingStream,
+              s.isMixing,
+              s.mixingNextTitle,
+              s.isSeeking,
+              s.formatInfo?.qualityLabel,
+              s.playbackSpeed,
+              s.volume,
+            ),
+          ),
+        );
+        return _buildBottomCluster(
+          player: ref.read(playerStateProvider),
+          desktop: desktop,
+          compact: compact,
+        );
+      },
+    );
+  }
+
   Widget _buildBottomCluster({
     required PlayerState player,
     bool desktop = false,
@@ -1375,15 +1399,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }) {
     final host = ref.read(hostChannelProvider);
     final screenHeight = MediaQuery.sizeOf(context).height;
-    final sliderValue = _seeking
-        ? _seekValue
-        : (player.durationMs > 0
-              ? (player.positionMs / player.durationMs).clamp(0.0, 1.0)
-              : 0.0);
-    final remainingMs = (player.durationMs - player.positionMs).clamp(
-      0,
-      1 << 31,
-    );
     final onLyricsPage = _page >= 0.5;
     final qualityLabel = player.formatInfo?.qualityLabel ?? '';
     final showTempoBadge = player.playbackSpeed != 1.0;
@@ -1402,94 +1417,114 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            // Seek + tiempos con pastilla de formato.
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: MornyePlayer.timelinePadding,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  MornyeSeekSlider(
-                    value: sliderValue,
-                    onChangeStart: (_) {
-                      if (!_seeking) setState(() => _seeking = true);
-                    },
-                    onChanged: (value) => setState(() => _seekValue = value),
-                    onChangeEnd: (value) {
-                      setState(() => _seeking = false);
-                      host.seekTo((value * player.durationMs).toInt());
-                    },
+            // Seek + tiempos con pastilla de formato. Solo esta
+            // franja observa la posición (tick ~250 ms).
+            Consumer(
+              builder: (context, ref, _) {
+                final positionMs = ref.watch(
+                  playerStateProvider.select((s) => s.positionMs),
+                );
+                final sliderValue = _seeking
+                    ? _seekValue
+                    : (player.durationMs > 0
+                          ? (positionMs / player.durationMs).clamp(0.0, 1.0)
+                          : 0.0);
+                final remainingMs = (player.durationMs - positionMs).clamp(
+                  0,
+                  1 << 31,
+                );
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: MornyePlayer.timelinePadding,
                   ),
-                  // Tiempos levantados -12 dp bajo la pista, con la
-                  // pastilla de formato en el centro.
-                  Transform.translate(
-                    offset: const Offset(0, -MornyePlayer.timelineLineLift),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            _formatDuration(
-                              _seeking
-                                  ? (_seekValue * player.durationMs).toInt()
-                                  : player.positionMs,
-                            ),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
-                          ),
-                          Expanded(
-                            child: Center(
-                              child: player.isMixing
-                                  ? _MixingBadge(
-                                      label: context.s.mixing,
-                                      nextTitle: player.mixingNextTitle,
-                                    )
-                                  : player.isSeeking
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: <Widget>[
-                                        if (qualityLabel.isNotEmpty)
-                                          _QualityBadge(label: qualityLabel),
-                                        if (showTempoBadge) ...<Widget>[
-                                          if (qualityLabel.isNotEmpty)
-                                            const SizedBox(width: 6),
-                                          _TempoBadge(
-                                            speed: player.playbackSpeed,
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                            ),
-                          ),
-                          Text(
-                            '-${_formatDuration(remainingMs)}',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
-                          ),
-                        ],
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      MornyeSeekSlider(
+                        value: sliderValue,
+                        onChangeStart: (_) {
+                          if (!_seeking) setState(() => _seeking = true);
+                        },
+                        onChanged: (value) =>
+                            setState(() => _seekValue = value),
+                        onChangeEnd: (value) {
+                          setState(() => _seeking = false);
+                          host.seekTo((value * player.durationMs).toInt());
+                        },
                       ),
-                    ),
+                      // Tiempos levantados -12 dp bajo la pista, con la
+                      // pastilla de formato en el centro.
+                      Transform.translate(
+                        offset: const Offset(0, -MornyePlayer.timelineLineLift),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                _formatDuration(
+                                  _seeking
+                                      ? (_seekValue * player.durationMs).toInt()
+                                      : positionMs,
+                                ),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                              ),
+                              Expanded(
+                                child: Center(
+                                  child: player.isMixing
+                                      ? _MixingBadge(
+                                          label: context.s.mixing,
+                                          nextTitle: player.mixingNextTitle,
+                                        )
+                                      : player.isSeeking
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CupertinoActivityIndicator(
+                                            radius: 7,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: <Widget>[
+                                            if (qualityLabel.isNotEmpty)
+                                              _QualityBadge(
+                                                label: qualityLabel,
+                                              ),
+                                            if (showTempoBadge) ...<Widget>[
+                                              if (qualityLabel.isNotEmpty)
+                                                const SizedBox(width: 6),
+                                              _TempoBadge(
+                                                speed: player.playbackSpeed,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                ),
+                              ),
+                              Text(
+                                '-${_formatDuration(remainingMs)}',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                );
+              },
             ),
             // Transporte (Mornye `player_playback_controls.dart`):
             // en teléfono SOLO anterior / play-pausa / siguiente,
@@ -1521,8 +1556,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           ? const SizedBox(
                               width: 32,
                               height: 32,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 3,
+                              child: CupertinoActivityIndicator(
+                                radius: 14,
                                 color: Colors.white,
                               ),
                             )

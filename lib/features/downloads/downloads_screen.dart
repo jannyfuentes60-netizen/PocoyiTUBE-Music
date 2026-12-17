@@ -20,6 +20,7 @@ import '../../widgets/mornye_menu.dart';
 import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
+import '../../widgets/pocoyi_pressable.dart';
 
 /// Biblioteca (raíz de la pestaña, ruta `/library`): filas de
 /// sección reales + "Agregados recientemente". La lista de
@@ -111,7 +112,7 @@ class DownloadsScreen extends ConsumerWidget {
               'loading' => const SliverToBoxAdapter(
                 child: SizedBox(
                   height: 240,
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: CupertinoActivityIndicator(radius: 13)),
                 ),
               ),
               'error' => SliverToBoxAdapter(
@@ -208,13 +209,14 @@ class _LibraryOverviewRowsState extends ConsumerState<_LibraryOverviewRows>
     with SingleTickerProviderStateMixin {
   late final AnimationController _enter;
   bool _wasVisible = false;
+  bool _entered = false;
 
   @override
   void initState() {
     super.initState();
     _enter = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 620),
+      duration: const Duration(milliseconds: 380),
     );
   }
 
@@ -223,7 +225,8 @@ class _LibraryOverviewRowsState extends ConsumerState<_LibraryOverviewRows>
     super.didChangeDependencies();
     // TickerMode apagado = otra pestaña visible (IndexedStack).
     final visible = TickerMode.valuesOf(context).enabled;
-    if (visible && !_wasVisible) {
+    if (visible && !_wasVisible && !_entered) {
+      _entered = true;
       if (MediaQuery.disableAnimationsOf(context)) {
         _enter.value = 1;
       } else {
@@ -365,67 +368,73 @@ class _LibrarySectionRow extends StatelessWidget {
     final theme = Theme.of(context);
     return Material(
       color: Colors.transparent,
-      child: InkWell(
-        onTap: onOpen,
-        child: Container(
-          height: 51,
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
-                width: 0.5,
+      child: PocoyiPressable(
+        visualOnly: true,
+        pressedScale: 0.99,
+        highlightAlpha: 0.04,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onOpen,
+          child: Container(
+            height: 51,
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
+                  width: 0.5,
+                ),
               ),
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: <Widget>[
-                Icon(icon, size: 26, color: theme.colorScheme.onSurface),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 17),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: <Widget>[
+                  Icon(icon, size: 26, color: theme.colorScheme.onSurface),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 17),
+                    ),
                   ),
-                ),
-                if (badge > 0) ...<Widget>[
-                  Container(
-                    constraints: const BoxConstraints(
-                      minWidth: 20,
-                      minHeight: 20,
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: const BoxDecoration(
-                      color: PocoyiDesign.badgeBackground,
-                      borderRadius: BorderRadius.all(Radius.circular(10)),
-                    ),
-                    child: Center(
-                      widthFactor: 1,
-                      heightFactor: 1,
-                      child: Text(
-                        '$badge',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: PocoyiDesign.badgeForeground,
-                          height: 1,
+                  if (badge > 0) ...<Widget>[
+                    Container(
+                      constraints: const BoxConstraints(
+                        minWidth: 20,
+                        minHeight: 20,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: const BoxDecoration(
+                        color: PocoyiDesign.badgeBackground,
+                        borderRadius: BorderRadius.all(Radius.circular(10)),
+                      ),
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Text(
+                          '$badge',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: PocoyiDesign.badgeForeground,
+                            height: 1,
+                          ),
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
+                  ],
+                  Icon(
+                    CupertinoIcons.chevron_right,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.6,
+                    ),
                   ),
-                  const SizedBox(width: 8),
                 ],
-                Icon(
-                  CupertinoIcons.chevron_right,
-                  size: 18,
-                  color: theme.colorScheme.onSurfaceVariant.withValues(
-                    alpha: 0.6,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -599,65 +608,71 @@ class _RecentlyAddedTile extends StatelessWidget {
     final theme = Theme.of(context);
     return Material(
       color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  // Sin boundary de portada: la celda ya va en el del
-                  // delegate del grid (1.0.3). Decode exacto al ancho
-                  // de la celda, como Mornye.
-                  CoverHero(
-                    tag: heroTag,
-                    radius: PocoyiDesign.coverRadius,
-                    otherRadius: PocoyiDesign.detailCoverRadius,
-                    imageUrl: item.thumbnailUrl,
-                    child: CoverImage(
-                      url: item.thumbnailUrl,
-                      decodeLogicalSize: tileWidth,
-                      borderRadius: BorderRadius.circular(
-                        PocoyiDesign.coverRadius,
+      child: PocoyiPressable(
+        visualOnly: true,
+        pressedScale: 0.99,
+        highlightAlpha: 0.04,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    // Sin boundary de portada: la celda ya va en el del
+                    // delegate del grid (1.0.3). Decode exacto al ancho
+                    // de la celda, como Mornye.
+                    CoverHero(
+                      tag: heroTag,
+                      radius: PocoyiDesign.coverRadius,
+                      otherRadius: PocoyiDesign.detailCoverRadius,
+                      imageUrl: item.thumbnailUrl,
+                      child: CoverImage(
+                        url: item.thumbnailUrl,
+                        decodeLogicalSize: tileWidth,
+                        borderRadius: BorderRadius.circular(
+                          PocoyiDesign.coverRadius,
+                        ),
                       ),
                     ),
-                  ),
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: SongMenuButton(
-                      item: item.toMediaItem(),
-                      glass: true,
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: SongMenuButton(
+                        item: item.toMediaItem(),
+                        glass: true,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            ExplicitTitle(
-              title: item.title,
-              explicit: item.explicit,
-              maxLines: 2,
-              style: const TextStyle(
-                fontSize: 16.5,
-                fontWeight: FontWeight.w500,
+              const SizedBox(height: 8),
+              ExplicitTitle(
+                title: item.title,
+                explicit: item.explicit,
+                maxLines: 2,
+                style: const TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            ),
-            Text(
-              item.channel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14.5,
-                color: theme.colorScheme.onSurfaceVariant,
+              Text(
+                item.channel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -738,7 +753,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
         if (_loading)
           const SliverFillRemaining(
             hasScrollBody: false,
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: CupertinoActivityIndicator(radius: 13)),
           )
         else if (_error)
           SliverFillRemaining(
@@ -1086,14 +1101,18 @@ class _DownloadRowState extends ConsumerState<_DownloadRow> {
           unawaited(_showMenu(details.globalPosition)),
       child: Material(
         color: Colors.transparent,
-        child: InkWell(
-          onTap: _playable ? _openDetail : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-            child: Row(
-              children: <Widget>[
-                RepaintBoundary(
-                  child: ClipRRect(
+        child: PocoyiPressable(
+          visualOnly: true,
+          pressedScale: 0.99,
+          highlightAlpha: 0.04,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            onTap: _playable ? _openDetail : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+              child: Row(
+                children: <Widget>[
+                  ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: SizedBox(
                       width: 48,
@@ -1153,71 +1172,77 @@ class _DownloadRowState extends ConsumerState<_DownloadRow> {
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      ExplicitTitle(
-                        title: _item.title,
-                        explicit: _item.explicit,
-                        style: const TextStyle(fontSize: 16),
-                      ),
-                      Text(
-                        _item.channel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        ExplicitTitle(
+                          title: _item.title,
+                          explicit: _item.explicit,
+                          style: const TextStyle(fontSize: 16),
                         ),
-                      ),
-                      if (_statusLine(context) != null)
                         Text(
-                          _statusLine(context)!,
-                          maxLines: 2,
+                          _item.channel,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 13,
-                            color:
-                                _item.status == 'DOWNLOADING' ||
-                                    _item.status == 'QUEUED' ||
-                                    _item.status == 'FAILED' ||
-                                    _item.status == 'ERROR'
-                                ? red
-                                : theme.colorScheme.onSurfaceVariant,
+                            fontSize: 14.5,
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
-                    ],
-                  ),
-                ),
-                if (_active)
-                  _StopButton(onPressed: _stop)
-                else ...<Widget>[
-                  if (_item.status == 'FAILED' ||
-                      _item.status == 'ERROR' ||
-                      _item.status == 'CANCELLED')
-                    IconButton(
-                      icon: const Icon(CupertinoIcons.arrow_clockwise),
-                      tooltip: context.s.retry,
-                      onPressed: _retry,
+                        if (_statusLine(context) != null)
+                          Text(
+                            _statusLine(context)!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color:
+                                  _item.status == 'DOWNLOADING' ||
+                                      _item.status == 'QUEUED' ||
+                                      _item.status == 'FAILED' ||
+                                      _item.status == 'ERROR'
+                                  ? red
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
                     ),
-                  IconButton(
-                    icon: const Icon(CupertinoIcons.ellipsis, size: 22),
-                    tooltip: context.s.options,
-                    onPressed: () {
-                      final box = context.findRenderObject();
-                      final anchor = box is RenderBox
-                          ? box.localToGlobal(
-                              Offset(box.size.width - 24, box.size.height / 2),
-                            )
-                          : Offset(MediaQuery.sizeOf(context).width - 32, 100);
-                      unawaited(_showMenu(anchor));
-                    },
                   ),
+                  if (_active)
+                    _StopButton(onPressed: _stop)
+                  else ...<Widget>[
+                    if (_item.status == 'FAILED' ||
+                        _item.status == 'ERROR' ||
+                        _item.status == 'CANCELLED')
+                      IconButton(
+                        icon: const Icon(CupertinoIcons.arrow_clockwise),
+                        tooltip: context.s.retry,
+                        onPressed: _retry,
+                      ),
+                    IconButton(
+                      icon: const Icon(CupertinoIcons.ellipsis, size: 22),
+                      tooltip: context.s.options,
+                      onPressed: () {
+                        final box = context.findRenderObject();
+                        final anchor = box is RenderBox
+                            ? box.localToGlobal(
+                                Offset(
+                                  box.size.width - 24,
+                                  box.size.height / 2,
+                                ),
+                              )
+                            : Offset(
+                                MediaQuery.sizeOf(context).width - 32,
+                                100,
+                              );
+                        unawaited(_showMenu(anchor));
+                      },
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -1244,16 +1269,22 @@ class _StopButton extends StatelessWidget {
         color: red,
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onPressed();
-          },
-          child: const Center(
-            child: Icon(
-              CupertinoIcons.stop_fill,
-              size: 14,
-              color: Colors.white,
+        child: PocoyiPressable(
+          visualOnly: true,
+          pressedScale: 0.99,
+          highlightAlpha: 0.04,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onPressed();
+            },
+            child: const Center(
+              child: Icon(
+                CupertinoIcons.stop_fill,
+                size: 14,
+                color: Colors.white,
+              ),
             ),
           ),
         ),

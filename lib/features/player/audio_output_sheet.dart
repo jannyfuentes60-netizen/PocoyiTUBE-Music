@@ -9,6 +9,7 @@ import '../../core/models/media.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/mornye_sheet.dart';
+import '../../widgets/pocoyi_pressable.dart';
 
 /// Hoja de salida de audio dentro de la app (fase 4.0).
 ///
@@ -132,7 +133,7 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
             if (_loading)
               const Padding(
                 padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(child: CupertinoActivityIndicator(radius: 13)),
               )
             else if (_error != null)
               Padding(
@@ -282,50 +283,60 @@ class _RouteRow extends StatelessWidget {
     final theme = Theme.of(context);
     return Material(
       color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          HapticFeedback.lightImpact();
-          onTap();
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: <Widget>[
-              SizedBox(
-                width: 24,
-                child: Icon(_icon, color: theme.colorScheme.primary, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      route.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _subtitle(context),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+      child: PocoyiPressable(
+        visualOnly: true,
+        pressedScale: 0.99,
+        highlightAlpha: 0.04,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.lightImpact();
+            onTap();
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 24,
+                  child: Icon(
+                    _icon,
+                    color: theme.colorScheme.primary,
+                    size: 22,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              if (isCurrent)
-                Icon(
-                  CupertinoIcons.checkmark,
-                  size: 18,
-                  color: theme.colorScheme.primary,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        route.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _subtitle(context),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-            ],
+                const SizedBox(width: 12),
+                if (isCurrent)
+                  Icon(
+                    CupertinoIcons.checkmark,
+                    size: 18,
+                    color: theme.colorScheme.primary,
+                  ),
+              ],
+            ),
           ),
         ),
       ),

@@ -13,6 +13,7 @@ import '../../widgets/bottom_clearance.dart';
 import '../../widgets/collection_chrome.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
+import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 
@@ -182,10 +183,13 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
     final library = ref.watch(userLibraryProvider);
     return _LibraryPageScaffold(
       title: context.s.myPlaylists,
-      action: GlassCircleButton(
-        icon: CupertinoIcons.add,
-        tooltip: context.s.createPlaylist,
-        onPressed: _creating ? null : _createInAccount,
+      action: MorphingTopActionsFace(
+        icons: const <IconData>[CupertinoIcons.add],
+        child: GlassCircleButton(
+          icon: CupertinoIcons.add,
+          tooltip: context.s.createPlaylist,
+          onPressed: _creating ? null : _createInAccount,
+        ),
       ),
       children: <Widget>[
         SliverToBoxAdapter(child: _sectionHeader(context.s.playlistsInAccount)),
@@ -455,6 +459,7 @@ class _RecommendedPickerState extends State<_RecommendedPicker> {
             Expanded(
               child: ListView.builder(
                 addAutomaticKeepAlives: false,
+                itemExtent: 72,
                 itemCount: widget.songs.length,
                 itemBuilder: (context, index) {
                   final song = widget.songs[index];
@@ -588,8 +593,7 @@ class LibraryArtistsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final library = ref.watch(userLibraryProvider);
-    final downloads =
-        ref.watch(downloadsProvider).value ?? const <DownloadEntity>[];
+    final downloads = ref.watch(downloadCatalogProvider);
     final byName = <String, MediaItem>{};
     for (final item in <MediaItem>[...library.favorites, ...library.wishlist]) {
       if (item.isArtist) byName[item.title.toLowerCase()] = item;
@@ -671,8 +675,7 @@ class LibraryAlbumsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final library = ref.watch(userLibraryProvider);
-    final downloads =
-        ref.watch(downloadsProvider).value ?? const <DownloadEntity>[];
+    final downloads = ref.watch(downloadCatalogProvider);
     final byKey = <String, MediaItem>{};
     for (final item in <MediaItem>[...library.favorites, ...library.wishlist]) {
       if (item.isAlbum) byKey[item.browseId ?? item.id] = item;
@@ -753,10 +756,9 @@ class LibrarySongsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final downloads =
-        (ref.watch(downloadsProvider).value ?? const <DownloadEntity>[])
-            .where((d) => d.status == 'COMPLETED')
-            .toList();
+    final downloads = (ref.watch(downloadCatalogProvider))
+        .where((d) => d.status == 'COMPLETED')
+        .toList();
     return _LibraryPageScaffold(
       title: context.s.songs,
       children: <Widget>[

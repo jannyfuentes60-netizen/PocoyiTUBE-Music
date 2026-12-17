@@ -16,6 +16,7 @@ import '../../widgets/cover_image.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
+import '../../widgets/pocoyi_pressable.dart';
 
 /// Perfil de artista (5.5), como el video del usuario: foto grande
 /// de cabecera, botones liquid glass arriba, nombre centrado,
@@ -275,7 +276,7 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                     padding: const EdgeInsets.symmetric(vertical: 36),
                     child: Column(
                       children: <Widget>[
-                        const CircularProgressIndicator(),
+                        const CupertinoActivityIndicator(radius: 13),
                         const SizedBox(height: 12),
                         Text(context.s.loadingArtist),
                       ],
@@ -329,80 +330,86 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                         color: theme.colorScheme.surfaceContainerHigh
                             .withValues(alpha: 0.55),
                         borderRadius: BorderRadius.circular(18),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(18),
-                          onTap: () => openMediaItem(
-                            context,
-                            ref,
-                            latest,
-                            heroTag: coverHeroTag('artist-latest', latest),
-                            heroFromRadius: 12,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Row(
-                              children: <Widget>[
-                                CoverHero(
-                                  tag: latest.browseId == null
-                                      ? null
-                                      : coverHeroTag('artist-latest', latest),
-                                  radius: 12,
-                                  otherRadius: 16,
-                                  imageUrl: latest.thumbnailUrl,
-                                  child: CoverImage.forItem(
-                                    latest,
-                                    width: 82,
-                                    height: 82,
-                                    borderRadius: BorderRadius.circular(12),
+                        child: PocoyiPressable(
+                          visualOnly: true,
+                          pressedScale: 0.99,
+                          highlightAlpha: 0.04,
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => openMediaItem(
+                              context,
+                              ref,
+                              latest,
+                              heroTag: coverHeroTag('artist-latest', latest),
+                              heroFromRadius: 12,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                children: <Widget>[
+                                  CoverHero(
+                                    tag: latest.browseId == null
+                                        ? null
+                                        : coverHeroTag('artist-latest', latest),
+                                    radius: 12,
+                                    otherRadius: 16,
+                                    imageUrl: latest.thumbnailUrl,
+                                    child: CoverImage.forItem(
+                                      latest,
+                                      width: 82,
+                                      height: 82,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: <Widget>[
-                                      ExplicitTitle(
-                                        title: latest.title,
-                                        explicit: latest.explicit,
-                                        maxLines: 2,
-                                        style: const TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w700,
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        ExplicitTitle(
+                                          title: latest.title,
+                                          explicit: latest.explicit,
+                                          maxLines: 2,
+                                          style: const TextStyle(
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        <String>[
-                                          if (latest.year != null)
-                                            '${latest.year}',
-                                          if (latest.kind == 'single')
-                                            context.s.single
-                                          else if (latest.isAlbum)
-                                            context.s.album,
-                                          if (latest.channel.isNotEmpty)
-                                            latest.channel,
-                                        ].join(' • '),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: theme
-                                              .colorScheme
-                                              .onSurfaceVariant,
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          <String>[
+                                            if (latest.year != null)
+                                              '${latest.year}',
+                                            if (latest.kind == 'single')
+                                              context.s.single
+                                            else if (latest.isAlbum)
+                                              context.s.album,
+                                            if (latest.channel.isNotEmpty)
+                                              latest.channel,
+                                          ].join(' • '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(
-                                    CupertinoIcons.arrow_down_circle,
+                                  IconButton(
+                                    icon: const Icon(
+                                      CupertinoIcons.arrow_down_circle,
+                                    ),
+                                    tooltip: context.s.download,
+                                    onPressed: () =>
+                                        unawaited(_downloadLatest(latest)),
                                   ),
-                                  tooltip: context.s.download,
-                                  onPressed: () =>
-                                      unawaited(_downloadLatest(latest)),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -482,21 +489,25 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                             )
                           : SizedBox(
                               height: 176,
-                              child: ListView.separated(
+                              child: ListView.builder(
                                 addAutomaticKeepAlives: false,
                                 scrollDirection: Axis.horizontal,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 20,
                                 ),
+                                // Tarjeta 132 + hueco 14: extent fijo,
+                                // el scroll no mide cada tarjeta.
+                                itemExtent: 146,
                                 itemCount: section.items.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(width: 14),
                                 itemBuilder: (context, index) {
                                   final entry = section.items[index];
-                                  return _ArtistShelfCard(
-                                    item: entry,
-                                    origin:
-                                        'artist-shelf-${identityHashCode(section)}:$index',
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 14),
+                                    child: _ArtistShelfCard(
+                                      item: entry,
+                                      origin:
+                                          'artist-shelf-${identityHashCode(section)}:$index',
+                                    ),
                                   );
                                 },
                               ),
@@ -617,81 +628,90 @@ class _ArtistShelfCard extends ConsumerWidget {
     final theme = Theme.of(context);
     return SizedBox(
       width: 132,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => openMediaItem(
-          context,
-          ref,
-          item,
-          heroTag: coverHeroTag(origin, item),
-          heroFromRadius: item.isArtist ? 66 : 12,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Stack(
-              children: <Widget>[
-                CoverHero(
-                  tag: item.browseId == null
-                      ? null
-                      : coverHeroTag(origin, item),
-                  radius: item.isArtist ? 66 : 12,
-                  otherRadius: item.isArtist ? 0 : 16,
-                  imageUrl: item.thumbnailUrl,
-                  child: CoverImage.forItem(
-                    item,
-                    width: 132,
-                    height: 132,
-                    borderRadius: BorderRadius.circular(
-                      item.isArtist ? 66 : 12,
+      child: PocoyiPressable(
+        visualOnly: true,
+        pressedScale: 0.99,
+        highlightAlpha: 0.04,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => openMediaItem(
+            context,
+            ref,
+            item,
+            heroTag: coverHeroTag(origin, item),
+            heroFromRadius: item.isArtist ? 66 : 12,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Stack(
+                children: <Widget>[
+                  CoverHero(
+                    tag: item.browseId == null
+                        ? null
+                        : coverHeroTag(origin, item),
+                    radius: item.isArtist ? 66 : 12,
+                    otherRadius: item.isArtist ? 0 : 16,
+                    imageUrl: item.thumbnailUrl,
+                    child: CoverImage.forItem(
+                      item,
+                      width: 132,
+                      height: 132,
+                      borderRadius: BorderRadius.circular(
+                        item.isArtist ? 66 : 12,
+                      ),
                     ),
                   ),
-                ),
-                Positioned(
-                  top: 4,
-                  right: 4,
-                  child: item.browseId == null
-                      ? SongMenuButton(item: item, glass: true)
-                      : Builder(
-                          builder: (buttonContext) => GlassCircleButton(
-                            icon: CupertinoIcons.ellipsis,
-                            tooltip: context.s.moreOptions,
-                            onPressed: () {
-                              final box = buttonContext.findRenderObject();
-                              final anchor = box is RenderBox
-                                  ? box.localToGlobal(
-                                      box.size.center(Offset.zero),
-                                    )
-                                  : const Offset(320, 300);
-                              showCollectionContextMenu(
-                                context,
-                                ref,
-                                item,
-                                anchor: anchor,
-                              );
-                            },
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: item.browseId == null
+                        ? SongMenuButton(item: item, glass: true)
+                        : Builder(
+                            builder: (buttonContext) => GlassCircleButton(
+                              icon: CupertinoIcons.ellipsis,
+                              tooltip: context.s.moreOptions,
+                              onPressed: () {
+                                final box = buttonContext.findRenderObject();
+                                final anchor = box is RenderBox
+                                    ? box.localToGlobal(
+                                        box.size.center(Offset.zero),
+                                      )
+                                    : const Offset(320, 300);
+                                showCollectionContextMenu(
+                                  context,
+                                  ref,
+                                  item,
+                                  anchor: anchor,
+                                );
+                              },
+                            ),
                           ),
-                        ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 7),
-            ExplicitTitle(
-              title: item.title,
-              explicit: item.explicit,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-            ),
-            Text(
-              item.subtitle ??
-                  (item.year != null ? '${item.year}' : item.channel),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 7),
+              ExplicitTitle(
+                title: item.title,
+                explicit: item.explicit,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                item.subtitle ??
+                    (item.year != null ? '${item.year}' : item.channel),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

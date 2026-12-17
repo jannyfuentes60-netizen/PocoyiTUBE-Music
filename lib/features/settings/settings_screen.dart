@@ -20,6 +20,7 @@ import 'connections_screen.dart';
 import 'lossless_screen.dart';
 import 'settings_controls.dart';
 import 'settings_layout.dart';
+import '../../widgets/pocoyi_pressable.dart';
 
 /// Ajustes estilo Mornye (fase 3.5, frente 4).
 ///
@@ -149,19 +150,25 @@ class SettingsSheet extends ConsumerWidget {
                         ),
                       ),
                       clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          Navigator.of(
-                            routeContext,
-                            rootNavigator: true,
-                          ).maybePop();
-                        },
-                        child: Tooltip(
-                          message: routeContext.s.close,
-                          child: SizedBox.square(
-                            dimension: 36,
-                            child: Icon(CupertinoIcons.xmark, size: 17),
+                      child: PocoyiPressable(
+                        visualOnly: true,
+                        pressedScale: 0.99,
+                        highlightAlpha: 0.04,
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            Navigator.of(
+                              routeContext,
+                              rootNavigator: true,
+                            ).maybePop();
+                          },
+                          child: Tooltip(
+                            message: routeContext.s.close,
+                            child: SizedBox.square(
+                              dimension: 36,
+                              child: Icon(CupertinoIcons.xmark, size: 17),
+                            ),
                           ),
                         ),
                       ),
@@ -189,21 +196,41 @@ void _openSettingsPage(BuildContext context, Widget page) {
   unawaited(
     Navigator.of(context).push<void>(
       SteadyPageRoute<void>(
-        transitionDuration: const Duration(milliseconds: 300),
-        reverseTransitionDuration: const Duration(milliseconds: 250),
+        transitionDuration: MornyeMotion.standardCurve.duration,
+        reverseTransitionDuration: MornyeMotion.fastCurve.duration,
         pageBuilder: (context, animation, secondaryAnimation) => page,
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           final curved = CurvedAnimation(
             parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeIn,
+            curve: MornyeMotion.standardCurve,
+            reverseCurve: MornyeMotion.fastCurve,
           );
+          // Entrada tipo BitChord/iOS: desplazamiento corto con
+          // fade, no una página entera cruzando la pantalla; la
+          // página de abajo se retira un poco (parallax) cuando
+          // otra subpágina entra encima.
           return SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(1, 0),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
+            position:
+                Tween<Offset>(
+                  begin: Offset.zero,
+                  end: const Offset(-0.03, 0),
+                ).animate(
+                  CurvedAnimation(
+                    parent: secondaryAnimation,
+                    curve: MornyeMotion.standardCurve,
+                    reverseCurve: MornyeMotion.fastCurve,
+                  ),
+                ),
+            child: FadeTransition(
+              opacity: Tween<double>(begin: 0.55, end: 1).animate(curved),
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0.08, 0),
+                  end: Offset.zero,
+                ).animate(curved),
+                child: child,
+              ),
+            ),
           );
         },
       ),
@@ -296,7 +323,6 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final glassEnabled = ref.watch(glassActuallyEnabledProvider);
     final updateState = ref.watch(updateControllerProvider);
     final profileName = ref.watch(profileNameProvider);
     final youTubeAccount = ref.watch(youTubeAccountProvider);
@@ -314,10 +340,12 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
         ? context.s.addonDown
         : context.s.addonChecking;
     final language = ref.watch(appLanguageProvider);
-    final downloads = ref.watch(downloadsProvider).value ?? const [];
-    final completedCount = downloads
-        .where((d) => d.status == 'COMPLETED')
-        .length;
+    final completedCount = ref.watch(
+      downloadsProvider.select(
+        (async) =>
+            async.value?.where((d) => d.status == 'COMPLETED').length ?? 0,
+      ),
+    );
     // La revisión es solo al entrar a la app (1.0.1): aquí no se
     // busca nada a mano; la hoja de actualización la muestra el
     // shell cuando hay versión nueva.
@@ -494,11 +522,15 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
             SettingsLayout.pageMargin,
             20,
           ),
-          child: MornyeGlass.navigation(
-            radius: 28,
-            blurEnabled: glassEnabled,
+          // Buscador plano tipo BitChord: cero vidrio/blur dentro de
+          // Ajustes, la lista no paga backdrop al deslizar.
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(14),
+            ),
             child: SizedBox(
-              height: 44,
+              height: 46,
               child: TextField(
                 controller: _searchController,
                 focusNode: _searchFocus,
@@ -517,8 +549,8 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                     color: scheme.onSurfaceVariant,
                   ),
                   prefixIconConstraints: const BoxConstraints.tightFor(
-                    width: 48,
-                    height: 44,
+                    width: 44,
+                    height: 46,
                   ),
                   suffixIcon: _searchController.text.isEmpty
                       ? null
@@ -528,19 +560,19 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                           onPressed: _searchController.clear,
                         ),
                   suffixIconConstraints: const BoxConstraints.tightFor(
-                    width: 48,
-                    height: 44,
+                    width: 44,
+                    height: 46,
                   ),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(28),
+                    borderRadius: BorderRadius.circular(14),
                     borderSide: BorderSide.none,
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(28),
+                    borderRadius: BorderRadius.circular(14),
                     borderSide: BorderSide.none,
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(28),
+                    borderRadius: BorderRadius.circular(14),
                     borderSide: BorderSide.none,
                   ),
                   filled: true,
@@ -567,66 +599,75 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
               color: scheme.surfaceContainer,
               borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
               clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => _openSettingsPage(
-                  context,
-                  const AccountIntegrationsScreen(),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 16,
+              child: PocoyiPressable(
+                visualOnly: true,
+                pressedScale: 0.99,
+                highlightAlpha: 0.04,
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
+                  onTap: () => _openSettingsPage(
+                    context,
+                    const AccountIntegrationsScreen(),
                   ),
-                  child: Row(
-                    children: <Widget>[
-                      // Como en la captura del Mornye original: círculo
-                      // oscuro con la personita en rojo. Sin foto real
-                      // que mostrar (no hay selector de foto en la app).
-                      AccountAvatar(
-                        photoUrl: youTubeAccount.photoUrl,
-                        size: 64,
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              'Cuenta y integraciones',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                fontSize: 20,
-                                letterSpacing: -0.4,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              youTubeAccount.connected &&
-                                      (youTubeAccount.name?.isNotEmpty ?? false)
-                                  ? youTubeAccount.name!
-                                  : profileName.isNotEmpty
-                                  ? profileName
-                                  : completedCount > 0
-                                  ? context.s.downloadedCount(completedCount)
-                                  : 'Perfil, YouTube y Discord',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 13,
-                                letterSpacing: -0.2,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        // Como en la captura del Mornye original: círculo
+                        // oscuro con la personita en rojo. Sin foto real
+                        // que mostrar (no hay selector de foto en la app).
+                        AccountAvatar(
+                          photoUrl: youTubeAccount.photoUrl,
+                          size: 56,
                         ),
-                      ),
-                      Icon(
-                        CupertinoIcons.forward,
-                        size: SettingsLayout.chevronSize,
-                        color: scheme.onSurfaceVariant.withValues(alpha: 0.45),
-                      ),
-                    ],
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                'Cuenta y integraciones',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontSize: 20,
+                                  letterSpacing: -0.4,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                youTubeAccount.connected &&
+                                        (youTubeAccount.name?.isNotEmpty ??
+                                            false)
+                                    ? youTubeAccount.name!
+                                    : profileName.isNotEmpty
+                                    ? profileName
+                                    : completedCount > 0
+                                    ? context.s.downloadedCount(completedCount)
+                                    : 'Perfil, YouTube y Discord',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontSize: 14,
+                                  letterSpacing: -0.2,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          CupertinoIcons.forward,
+                          size: SettingsLayout.chevronSize,
+                          color: scheme.onSurfaceVariant.withValues(
+                            alpha: 0.45,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -846,7 +887,7 @@ class _UpdatesSettingsPage extends ConsumerWidget {
                   ? const SizedBox(
                       width: 24,
                       height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CupertinoActivityIndicator(radius: 9),
                     )
                   : const Icon(CupertinoIcons.forward, size: 20),
             ),
@@ -864,7 +905,17 @@ class _PlaybackSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final player = ref.watch(playerStateProvider);
+    final player = ref.watch(
+      playerStateProvider.select(
+        (state) => (
+          hasTrack: state.hasTrack,
+          repeatMode: state.repeatMode,
+          shuffle: state.shuffle,
+          playbackSpeed: state.playbackSpeed,
+          volume: state.volume,
+        ),
+      ),
+    );
     final autoMix = ref.watch(autoMixProvider);
     final repeat = switch (player.repeatMode) {
       1 => context.s.repeatAll,
@@ -1019,14 +1070,23 @@ class _DownloadSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final downloads = ref.watch(downloadsProvider).value ?? const [];
-    final completed = downloads.where((d) => d.status == 'COMPLETED').length;
-    final inProgress = downloads
-        .where((d) => d.status == 'DOWNLOADING' || d.status == 'QUEUED')
-        .length;
-    final failed = downloads
-        .where((d) => d.status == 'FAILED' || d.status == 'ERROR')
-        .length;
+    final counts = ref.watch(
+      downloadsProvider.select((async) {
+        final downloads = async.value ?? const [];
+        return (
+          completed: downloads.where((d) => d.status == 'COMPLETED').length,
+          inProgress: downloads
+              .where((d) => d.status == 'DOWNLOADING' || d.status == 'QUEUED')
+              .length,
+          failed: downloads
+              .where((d) => d.status == 'FAILED' || d.status == 'ERROR')
+              .length,
+        );
+      }),
+    );
+    final completed = counts.completed;
+    final inProgress = counts.inProgress;
+    final failed = counts.failed;
     return _SubPage(
       title: context.s.downloads,
       children: <Widget>[
@@ -1055,14 +1115,23 @@ class _StorageSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final downloads = ref.watch(downloadsProvider).value ?? const [];
-    final completed = downloads.where((d) => d.status == 'COMPLETED').length;
-    final inProgress = downloads
-        .where((d) => d.status == 'DOWNLOADING' || d.status == 'QUEUED')
-        .length;
-    final failed = downloads
-        .where((d) => d.status == 'FAILED' || d.status == 'ERROR')
-        .length;
+    final counts = ref.watch(
+      downloadsProvider.select((async) {
+        final downloads = async.value ?? const [];
+        return (
+          completed: downloads.where((d) => d.status == 'COMPLETED').length,
+          inProgress: downloads
+              .where((d) => d.status == 'DOWNLOADING' || d.status == 'QUEUED')
+              .length,
+          failed: downloads
+              .where((d) => d.status == 'FAILED' || d.status == 'ERROR')
+              .length,
+        );
+      }),
+    );
+    final completed = counts.completed;
+    final inProgress = counts.inProgress;
+    final failed = counts.failed;
     return _SubPage(
       title: context.s.storageAndCache,
       children: <Widget>[

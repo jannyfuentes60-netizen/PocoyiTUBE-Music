@@ -22,10 +22,10 @@ class AppearanceScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = context.s;
     final glassMode = ref.watch(glassModeProvider);
-    final options = <(GlassMode, String, String)>[
-      (GlassMode.full, 'FULL', s.glassFullSubtitle),
-      (GlassMode.frost, 'FROST', s.glassFrostSubtitle),
-      (GlassMode.off, 'OFF', s.glassOffSubtitle),
+    final options = <(GlassMode, String, String, Color)>[
+      (GlassMode.full, 'FULL', s.glassFullSubtitle, Colors.purple),
+      (GlassMode.frost, 'FROST', s.glassFrostSubtitle, Colors.cyan),
+      (GlassMode.off, 'OFF', s.glassOffSubtitle, Colors.grey),
     ];
     return Scaffold(
       body: CustomScrollView(
@@ -36,9 +36,10 @@ class AppearanceScreen extends ConsumerWidget {
           SliverToBoxAdapter(
             child: SettingsGroupCard(
               children: <Widget>[
-                for (final (mode, title, subtitle) in options)
+                for (final (mode, title, subtitle, color) in options)
                   SettingsRow(
                     icon: CupertinoIcons.sparkles,
+                    iconColor: color,
                     title: title,
                     subtitle: subtitle,
                     trailing: glassMode == mode

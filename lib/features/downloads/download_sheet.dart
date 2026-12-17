@@ -12,6 +12,7 @@ import '../../core/providers/providers.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/song_row.dart';
+import '../../widgets/pocoyi_pressable.dart';
 
 /// Hoja de descarga estilo Mornye (`DownloadServicePicker`,
 /// `download_service_picker.dart` en el clon de Mornye).
@@ -327,7 +328,7 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
                       const SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CupertinoActivityIndicator(radius: 9),
                       ),
                       const SizedBox(width: 12),
                       Expanded(child: Text(context.s.findingSong)),
@@ -561,39 +562,45 @@ class _ServiceChip extends StatelessWidget {
       selected: isSelected,
       child: Material(
         color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap == null
-              ? null
-              : () {
-                  HapticFeedback.lightImpact();
-                  onTap!();
-                },
-          borderRadius: BorderRadius.circular(24),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? theme.colorScheme.primary.withValues(alpha: 0.14)
-                  : theme.colorScheme.onSurface.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (isSelected) ...<Widget>[
-                  Icon(CupertinoIcons.checkmark, color: foreground, size: 18),
-                  const SizedBox(width: 8),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: foreground,
-                      fontWeight: FontWeight.w600,
+        child: PocoyiPressable(
+          visualOnly: true,
+          pressedScale: 0.99,
+          highlightAlpha: 0.04,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            onTap: onTap == null
+                ? null
+                : () {
+                    HapticFeedback.lightImpact();
+                    onTap!();
+                  },
+            borderRadius: BorderRadius.circular(24),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? theme.colorScheme.primary.withValues(alpha: 0.14)
+                    : theme.colorScheme.onSurface.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (isSelected) ...<Widget>[
+                    Icon(CupertinoIcons.checkmark, color: foreground, size: 18),
+                    const SizedBox(width: 8),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: foreground,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -631,53 +638,63 @@ class _QualityOption extends StatelessWidget {
       label: title,
       child: Material(
         color: Colors.transparent,
-        child: InkWell(
-          onTap: enabled
-              ? () {
-                  HapticFeedback.lightImpact();
-                  onTap();
-                }
-              : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: <Widget>[
-                SizedBox(
-                  width: 24,
-                  child: Icon(icon, color: theme.colorScheme.primary, size: 22),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        title,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+        child: PocoyiPressable(
+          visualOnly: true,
+          pressedScale: 0.99,
+          highlightAlpha: 0.04,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            onTap: enabled
+                ? () {
+                    HapticFeedback.lightImpact();
+                    onTap();
+                  }
+                : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: <Widget>[
+                  SizedBox(
+                    width: 24,
+                    child: Icon(
+                      icon,
+                      color: theme.colorScheme.primary,
+                      size: 22,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Icon(
-                  isSelected
-                      ? CupertinoIcons.checkmark_circle_fill
-                      : CupertinoIcons.chevron_right,
-                  size: isSelected ? 22 : 14,
-                  color: isSelected
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.onSurfaceVariant,
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          title,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitle,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Icon(
+                    isSelected
+                        ? CupertinoIcons.checkmark_circle_fill
+                        : CupertinoIcons.chevron_right,
+                    size: isSelected ? 22 : 14,
+                    color: isSelected
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -493,13 +493,14 @@ class AppStrings {
   // Apariencia / vidrio.
   String get glassMode => _t('Modo de vidrio', 'Glass mode');
   String get glassFullSubtitle =>
-      _t('Vidrio líquido completo.', 'Full liquid glass.');
+      _t('Calidad máxima, recomendado.', 'Maximum quality, recommended.');
   String get glassFrostSubtitle =>
-      _t('Solo escarcha, sin lente.', 'Frost only, no lens.');
-  String get glassOffSubtitle => _t('Sin vidrio.', 'No glass.');
+      _t('Vidrio esmerilado, sin lente.', 'Frosted glass, no lens.');
+  String get glassOffSubtitle =>
+      _t('Superficies sólidas, sin vidrio.', 'Solid surfaces, no glass.');
   String get glassNote => _t(
-    'El modo se aplica al momento y se guarda. En teléfonos de gama baja, FROST u OFF se siente más fluido.',
-    'The mode applies immediately and is saved. On low-end phones, FROST or OFF feels smoother.',
+    'El modo se aplica al momento y se guarda. FULL es la calidad completa; FROST y OFF quedan como preferencia personal.',
+    'The mode applies immediately and is saved. FULL is the complete quality; FROST and OFF remain personal preferences.',
   );
 
   // Reproducción / letra / almacenamiento / registros / acerca.

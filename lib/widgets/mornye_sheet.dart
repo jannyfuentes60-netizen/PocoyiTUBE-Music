@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../core/theme/mornye_motion.dart';
 import '../core/l10n/app_strings.dart';
 import 'mornye_chrome.dart';
+import 'pocoyi_pressable.dart';
 
 /// Hoja inferior estilo Mornye (`showAppBottomSheet`).
 ///
@@ -88,16 +89,12 @@ Future<T?> showMornyeSheet<T>(
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(28),
               ),
-              child: MornyeGlass.navigation(
-                radius: 0,
-                refracts: false,
-                tintOpacity: 0.45,
-                darkVeil: 0.12,
-                blurEnabled: glassEnabled,
-                child: Material(
-                  color: Colors.transparent,
-                  child: SafeArea(top: false, child: child),
-                ),
+              // Ajustes tipo BitChord: superficie sólida, cero blur
+              // de pantalla completa compitiendo con el scroll. El
+              // vidrio vive en barras/controles, no en esta lista.
+              child: Material(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                child: SafeArea(top: false, child: child),
               ),
             ),
           ),
@@ -193,20 +190,26 @@ class MornyeSheetPageHeader extends StatelessWidget {
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             shape: const CircleBorder(),
             clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                if (onBack != null) {
-                  onBack!();
-                } else {
-                  Navigator.maybePop(context);
-                }
-              },
-              child: Tooltip(
-                message: context.s.back,
-                child: SizedBox.square(
-                  dimension: 44,
-                  child: Icon(CupertinoIcons.chevron_left, size: 22),
+            child: PocoyiPressable(
+              visualOnly: true,
+              pressedScale: 0.99,
+              highlightAlpha: 0.04,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  if (onBack != null) {
+                    onBack!();
+                  } else {
+                    Navigator.maybePop(context);
+                  }
+                },
+                child: Tooltip(
+                  message: context.s.back,
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: Icon(CupertinoIcons.chevron_left, size: 22),
+                  ),
                 ),
               ),
             ),
@@ -261,45 +264,51 @@ class MornyeMenuRow extends StatelessWidget {
     final color = selected ? theme.colorScheme.primary : Colors.white;
     return Material(
       color: Colors.transparent,
-      child: InkWell(
+      child: PocoyiPressable(
+        visualOnly: true,
+        pressedScale: 0.99,
+        highlightAlpha: 0.04,
         borderRadius: BorderRadius.circular(14),
-        splashColor: Colors.white.withValues(alpha: 0.10),
-        onTap: () {
-          HapticFeedback.lightImpact();
-          onTap();
-        },
-        child: SizedBox(
-          height: 44,
-          child: Row(
-            children: <Widget>[
-              SizedBox(
-                width: 28,
-                child: Center(child: Icon(icon, size: 21, color: color)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 17,
-                    height: 21 / 17,
-                    letterSpacing: -0.3,
-                    color: color,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          splashColor: Colors.white.withValues(alpha: 0.10),
+          onTap: () {
+            HapticFeedback.lightImpact();
+            onTap();
+          },
+          child: SizedBox(
+            height: 44,
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 28,
+                  child: Center(child: Icon(icon, size: 21, color: color)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 17,
+                      height: 21 / 17,
+                      letterSpacing: -0.3,
+                      color: color,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    ),
                   ),
                 ),
-              ),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.55),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.55),
+                    ),
                   ),
-                ),
-              const SizedBox(width: 12),
-            ],
+                const SizedBox(width: 12),
+              ],
+            ),
           ),
         ),
       ),

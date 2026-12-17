@@ -18,6 +18,7 @@ import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
+import '../../widgets/pocoyi_pressable.dart';
 
 /// Buscar de Mornye (verificado contra mornyeapp/Mornye, clon fresco
 /// 2026-12-09, `lib/screens/home_tab_search_results.dart` +
@@ -242,6 +243,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               item: item,
               queue: _songs,
               onTap: () => _open(item),
+              showDownload: true,
               onDownload: (downloadItem) =>
                   showDownloadSheet(context, ref, track: downloadItem),
             );
@@ -341,6 +343,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       child: MornyeGlass.navigation(
                         radius: 26,
                         blurEnabled: glassEnabled,
+                        // Dentro del contenido, sobre fondo uniforme:
+                        // mismo material sin gastar una pasada de
+                        // backdrop/lente por frame de scroll.
+                        samplesBackdrop: false,
                         child: SizedBox(
                           height: 56,
                           child: TextField(
@@ -652,6 +658,7 @@ class _RecentsCard extends StatelessWidget {
       child: MornyeGlass.navigation(
         radius: 26,
         blurEnabled: glassEnabled,
+        samplesBackdrop: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -664,49 +671,55 @@ class _RecentsCard extends StatelessWidget {
                 ),
               Material(
                 color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    onPick(recents[i]);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-                    child: Row(
-                      children: <Widget>[
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: theme.colorScheme.primary.withValues(
-                              alpha: 0.14,
+                child: PocoyiPressable(
+                  visualOnly: true,
+                  pressedScale: 0.99,
+                  highlightAlpha: 0.04,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onPick(recents[i]);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.14,
+                              ),
+                            ),
+                            child: Icon(
+                              CupertinoIcons.search,
+                              size: 17,
+                              color: theme.colorScheme.primary,
                             ),
                           ),
-                          child: Icon(
-                            CupertinoIcons.search,
-                            size: 17,
-                            color: theme.colorScheme.primary,
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              recents[i],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 17),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            recents[i],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 17),
+                          IconButton(
+                            icon: const Icon(CupertinoIcons.xmark, size: 16),
+                            color: theme.colorScheme.onSurfaceVariant,
+                            tooltip: context.s.removeRecent,
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              onDelete(recents[i]);
+                            },
                           ),
-                        ),
-                        IconButton(
-                          icon: const Icon(CupertinoIcons.xmark, size: 16),
-                          color: theme.colorScheme.onSurfaceVariant,
-                          tooltip: context.s.removeRecent,
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            onDelete(recents[i]);
-                          },
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -921,76 +934,85 @@ class _CollectionSearchRow extends ConsumerWidget {
       ),
       child: Material(
         color: Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
-            child: Row(
-              children: <Widget>[
-                // Sin boundary de portada: la fila ya va en el del
-                // delegate (1.0.3, capas duplicadas fuera).
-                CoverHero(
-                  tag: heroTag,
-                  radius: item.isArtist ? 28 : 10,
-                  otherRadius: item.isArtist ? 0 : 18,
-                  imageUrl: item.thumbnailUrl,
-                  child: CoverImage.forItem(
-                    item,
-                    width: 56,
-                    height: 56,
-                    borderRadius: BorderRadius.circular(
-                      item.isArtist ? 28 : 10,
+        child: PocoyiPressable(
+          visualOnly: true,
+          pressedScale: 0.99,
+          highlightAlpha: 0.04,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+              child: Row(
+                children: <Widget>[
+                  // Sin boundary de portada: la fila ya va en el del
+                  // delegate (1.0.3, capas duplicadas fuera).
+                  CoverHero(
+                    tag: heroTag,
+                    radius: item.isArtist ? 28 : 10,
+                    otherRadius: item.isArtist ? 0 : 18,
+                    imageUrl: item.thumbnailUrl,
+                    child: CoverImage.forItem(
+                      item,
+                      width: 56,
+                      height: 56,
+                      borderRadius: BorderRadius.circular(
+                        item.isArtist ? 28 : 10,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      ExplicitTitle(
-                        title: item.title,
-                        explicit: item.explicit,
-                        style: const TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w500,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        ExplicitTitle(
+                          title: item.title,
+                          explicit: item.explicit,
+                          style: const TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                      ),
-                      Text(
-                        _subtitle(context),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          color: theme.colorScheme.onSurfaceVariant,
+                        Text(
+                          _subtitle(context),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                Builder(
-                  builder: (buttonContext) => IconButton(
-                    icon: const Icon(CupertinoIcons.ellipsis, size: 23),
-                    tooltip: context.s.moreOptions,
-                    onPressed: () {
-                      final box = buttonContext.findRenderObject();
-                      final anchor = box is RenderBox
-                          ? box.localToGlobal(box.size.center(Offset.zero))
-                          : Offset(MediaQuery.sizeOf(context).width - 32, 160);
-                      showCollectionContextMenu(
-                        context,
-                        ref,
-                        item,
-                        anchor: anchor,
-                      );
-                    },
+                  Builder(
+                    builder: (buttonContext) => IconButton(
+                      icon: const Icon(CupertinoIcons.ellipsis, size: 23),
+                      tooltip: context.s.moreOptions,
+                      onPressed: () {
+                        final box = buttonContext.findRenderObject();
+                        final anchor = box is RenderBox
+                            ? box.localToGlobal(box.size.center(Offset.zero))
+                            : Offset(
+                                MediaQuery.sizeOf(context).width - 32,
+                                160,
+                              );
+                        showCollectionContextMenu(
+                          context,
+                          ref,
+                          item,
+                          anchor: anchor,
+                        );
+                      },
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1031,6 +1053,7 @@ class _SuggestionsCard extends StatelessWidget {
       child: MornyeGlass.navigation(
         radius: 26,
         blurEnabled: glassEnabled,
+        samplesBackdrop: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -1043,42 +1066,48 @@ class _SuggestionsCard extends StatelessWidget {
                 ),
               Material(
                 color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    onPick(suggestions[i]);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-                    child: Row(
-                      children: <Widget>[
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: theme.colorScheme.primary.withValues(
-                              alpha: 0.14,
+                child: PocoyiPressable(
+                  visualOnly: true,
+                  pressedScale: 0.99,
+                  highlightAlpha: 0.04,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onPick(suggestions[i]);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.14,
+                              ),
+                            ),
+                            child: Icon(
+                              CupertinoIcons.search,
+                              size: 17,
+                              color: theme.colorScheme.primary,
                             ),
                           ),
-                          child: Icon(
-                            CupertinoIcons.search,
-                            size: 17,
-                            color: theme.colorScheme.primary,
+                          const SizedBox(width: 14),
+                          Expanded(child: _highlight(context, suggestions[i])),
+                          IconButton(
+                            icon: const Icon(
+                              CupertinoIcons.arrow_up_left,
+                              size: 19,
+                            ),
+                            color: theme.colorScheme.onSurfaceVariant,
+                            tooltip: suggestions[i],
+                            onPressed: () => onFill(suggestions[i]),
                           ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(child: _highlight(context, suggestions[i])),
-                        IconButton(
-                          icon: const Icon(
-                            CupertinoIcons.arrow_up_left,
-                            size: 19,
-                          ),
-                          color: theme.colorScheme.onSurfaceVariant,
-                          tooltip: suggestions[i],
-                          onPressed: () => onFill(suggestions[i]),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1135,6 +1164,7 @@ class _IosLoadingPill extends StatelessWidget {
       child: MornyeGlass.navigation(
         radius: 28,
         blurEnabled: glassEnabled,
+        samplesBackdrop: false,
         child: const Padding(
           padding: EdgeInsets.all(16),
           child: CupertinoActivityIndicator(radius: 14),

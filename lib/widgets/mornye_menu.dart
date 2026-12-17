@@ -76,84 +76,79 @@ class MornyeContextMenu extends StatelessWidget {
     // escala en cada tick; sin esto cada tick repintaba también la
     // página de atrás. El panel de vidrio es lo pesado (desenfoque)
     // y queda aislado en su propia capa.
-    return RepaintBoundary(
-      child: MornyeGlassPanel.overlay(
-        radius: 28,
-        // El vidrio y las opciones grandes de arriba quedan fijos:
-        // solo se desliza la lista de opciones en fila, dentro del
-        // panel. Antes todo el menú iba en un solo scroll y al
-        // deslizar se arrastraba el vidrio completo con sus opciones.
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (quickActions.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    // Con 3 atajos o menos ocupan todo el ancho, como
-                    // siempre; si algún menú trae más, la tira se
-                    // desliza en horizontal sin mover el resto.
-                    final itemWidth = quickActions.length <= 3
-                        ? constraints.maxWidth / quickActions.length
-                        : 96.0;
-                    return SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          for (final action in quickActions)
-                            SizedBox(
-                              width: itemWidth,
-                              child: _QuickAction(action: action, dense: dense),
-                            ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
+    // Sin boundary propio: el vertido ya aísla el menú completo.
+    return MornyeGlassPanel.overlay(
+      radius: 28,
+      // El vidrio y las opciones grandes de arriba quedan fijos:
+      // solo se desliza la lista de opciones en fila, dentro del
+      // panel. Antes todo el menú iba en un solo scroll y al
+      // deslizar se arrastraba el vidrio completo con sus opciones.
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (quickActions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // Con 3 atajos o menos ocupan todo el ancho, como
+                  // siempre; si algún menú trae más, la tira se
+                  // desliza en horizontal sin mover el resto.
+                  final itemWidth = quickActions.length <= 3
+                      ? constraints.maxWidth / quickActions.length
+                      : 96.0;
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        for (final action in quickActions)
+                          SizedBox(
+                            width: itemWidth,
+                            child: _QuickAction(action: action, dense: dense),
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(0, 10, 0, 24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      for (
-                        var i = 0;
-                        i < visibleGroups.length;
-                        i++
-                      ) ...<Widget>[
-                        if (i > 0 || quickActions.isNotEmpty)
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: i == 0
-                                  ? 0
-                                  : dense
-                                  ? 4
-                                  : 8,
-                            ),
-                            child: Divider(
-                              height: 0.5,
-                              thickness: 0.5,
-                              indent: 16,
-                              endIndent: 16,
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: dark ? 0.18 : 0.12,
-                              ),
+            ),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 10, 0, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    for (var i = 0; i < visibleGroups.length; i++) ...<Widget>[
+                      if (i > 0 || quickActions.isNotEmpty)
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            vertical: i == 0
+                                ? 0
+                                : dense
+                                ? 4
+                                : 8,
+                          ),
+                          child: Divider(
+                            height: 0.5,
+                            thickness: 0.5,
+                            indent: 16,
+                            endIndent: 16,
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: dark ? 0.18 : 0.12,
                             ),
                           ),
-                        for (final action in visibleGroups[i])
-                          _MenuRow(action: action, dense: dense),
-                      ],
+                        ),
+                      for (final action in visibleGroups[i])
+                        _MenuRow(action: action, dense: dense),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

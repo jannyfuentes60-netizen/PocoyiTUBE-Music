@@ -84,14 +84,39 @@ class MornyeChrome {
   }
 }
 
-/// La pestaña se desvanece en el primer 45% del pliegue (Mornye
-/// `_TabOpacity`): el vidrio ya se estrechó hacia el círculo cuando el
-/// primer plano termina de irse.
+/// Fases del morph de la barra (pedido 2026-12-17): primero se
+/// convierten/viajan los iconos y después se estira/desestira la
+/// base de vidrio. En reversa igual: el progreso se mide hacia el
+/// destino, así los iconos vuelven primero y la base se abre después.
+/// Devuelve compacidad de iconos y de base (0 expandido, 1 compacto).
+@visibleForTesting
+({double icon, double base}) mornyeBarMorphPhases(
+  double amount,
+  double target,
+) {
+  final a = amount.clamp(0.0, 1.0);
+  if (target >= 0.5) {
+    return (
+      icon: (a / 0.36).clamp(0.0, 1.0),
+      base: ((a - 0.36) / 0.64).clamp(0.0, 1.0),
+    );
+  }
+  final progress = 1 - a;
+  return (
+    icon: 1 - (progress / 0.36).clamp(0.0, 1.0),
+    base: 1 - ((progress - 0.36) / 0.64).clamp(0.0, 1.0),
+  );
+}
+
+/// El primer plano de pestañas se desvanece durante la fase de
+/// iconos, antes de que la base empiece a estrecharse.
 class _TabOpacity extends Animatable<double> {
-  const _TabOpacity();
+  const _TabOpacity(this.target);
+
+  final double Function() target;
 
   @override
-  double transform(double t) => (1 - t / 0.45).clamp(0.0, 1.0);
+  double transform(double t) => 1 - mornyeBarMorphPhases(t, target()).icon;
 }
 
 /// Barra inferior de Mornye (`mornye_bottom_bar.dart`, head 70418916).
@@ -162,7 +187,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     value: widget.collapsed ? 1 : 0,
   );
   late double _target = widget.collapsed ? 1 : 0;
-  late final _tabOpacity = _controller.drive(const _TabOpacity());
+  late final _tabOpacity = _controller.drive(_TabOpacity(() => _target));
   static const double _compactSize = MornyeBarSizes.compactCircle;
   // Las cápsulas laterales se mueven entre lotes de fondo; sus lentes
   // se mantienen montadas con estas claves.
@@ -531,10 +556,13 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                 : clamped < 0.005
                 ? 0.0
                 : clamped;
+            final phases = mornyeBarMorphPhases(amount, _target);
+            final iconAmount = phases.icon;
+            final baseAmount = phases.base;
             // Una cápsula crece rápido fuera de la barra y se estira
             // según su velocidad, como una gota de vidrio.
             final grown =
-                math.pow(clamped, 0.6) * (1 + (fold - clamped).abs() * 2);
+                math.pow(baseAmount, 0.6) * (1 + (fold - clamped).abs() * 2);
             final stretch = (_controller.velocity.abs() * 0.045).clamp(
               0.0,
               0.28,
@@ -552,19 +580,20 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
               final origin = fullIconStart(index);
               final offset =
                   ((leading ? origin : constraints.maxWidth - origin) - 27) *
-                  (1 - amount);
+                  (1 - iconAmount);
               const size = _compactSize;
-              final shown = amount != 0;
+              final shown = iconAmount != 0;
               return PositionedDirectional(
                 start: leading ? offset : null,
                 end: leading ? null : offset,
-                bottom: fullIconBottom * (1 - amount) + 27 * amount - 27,
+                bottom:
+                    fullIconBottom * (1 - iconAmount) + 27 * iconAmount - 27,
                 width: size,
                 height: size,
                 child: IgnorePointer(
-                  ignoring: amount < 0.5,
+                  ignoring: iconAmount < 0.5,
                   child: ExcludeSemantics(
-                    excluding: amount < 0.5,
+                    excluding: iconAmount < 0.5,
                     child: MornyeGlassPress(
                       radius: size / 2,
                       child: Stack(
@@ -576,14 +605,16 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                               // círculo izquierdo y cede solo cuando ya
                               // lo es; el derecho lleva su superficie
                               // desde que empieza el pliegue.
-                              offstage: leading ? amount < 1 : amount == 0,
+                              offstage: leading
+                                  ? baseAmount < 1
+                                  : baseAmount == 0,
                               child: Transform(
                                 alignment: Alignment.center,
                                 transform: drop,
                                 transformHitTests: false,
                                 // Al plegar, una cápsula cruza la barra
                                 // y necesita su propio muestreo de fondo.
-                                child: amount == 1
+                                child: baseAmount == 1
                                     ? BackdropGroup(
                                         backdropKey: _frostedBackdropKey,
                                         child: surface,
@@ -616,17 +647,17 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                     width: lerpDouble(
                       constraints.maxWidth,
                       _compactSize,
-                      amount,
+                      baseAmount,
                     ),
                     height: lerpDouble(
                       MornyeBarSizes.tabBarHeight,
                       _compactSize,
-                      amount,
+                      baseAmount,
                     ),
                     child: MornyeGlass.navigation(
                       blurEnabled: blurEnabled,
                       tintOpacity: MornyeTheme.navigationOpacity(context),
-                      radius: lerpDouble(33, 27, amount)!,
+                      radius: lerpDouble(33, 27, baseAmount)!,
                       child: const SizedBox.expand(),
                     ),
                   ),
@@ -655,51 +686,52 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                           // Conserva el estado de las pestañas, pero
                           // suelta sus capas de fondo solo tras el
                           // último frame visible del pliegue.
-                          offstage: amount == 1,
+                          offstage: baseAmount == 1,
                           child: Align(
                             alignment: Alignment.bottomCenter,
-                            heightFactor: 1 - amount,
+                            heightFactor: 1 - baseAmount,
                             child: IgnorePointer(
-                              ignoring: amount > 0.5,
+                              ignoring: baseAmount > 0.5,
                               child: ExcludeSemantics(
-                                excluding: amount > 0.5,
-                                child: amount == 0
+                                excluding: baseAmount > 0.5,
+                                child: iconAmount == 0
                                     ? tabStack(hideMovingIcons: false)
                                     : tabStack(hideMovingIcons: true),
                               ),
                             ),
                           ),
                         ),
-                        if (hasPlayer || amount > 0)
+                        if (hasPlayer || baseAmount > 0)
                           Align(
                             alignment: Alignment.bottomCenter,
                             // Sin rola, meter la fila a altura completa
                             // haría saltar la barra en el primer frame
                             // de la animación.
-                            heightFactor: hasPlayer ? 1 : amount,
+                            heightFactor: hasPlayer ? 1 : baseAmount,
                             child: Padding(
                               // El hueco de 8 entre pastilla y barra se
                               // cierra al plegar; en compacto la fila va
                               // pegada abajo (el margen de 8 lo pone el
                               // shell).
                               padding: EdgeInsets.only(
-                                bottom: MornyeBarSizes.playerGap * (1 - amount),
+                                bottom:
+                                    MornyeBarSizes.playerGap * (1 - baseAmount),
                               ),
                               child: Row(
                                 children: [
                                   SizedBox(
-                                    width: 62 * amount,
+                                    width: 62 * baseAmount,
                                     height: hasPlayer
                                         ? MornyeBarSizes.playerRowHeight +
-                                              2 * amount
+                                              2 * baseAmount
                                         : MornyeBarSizes.compactCircle,
                                   ),
                                   Expanded(child: player),
                                   SizedBox(
-                                    width: 62 * amount,
+                                    width: 62 * baseAmount,
                                     height: hasPlayer
                                         ? MornyeBarSizes.playerRowHeight +
-                                              2 * amount
+                                              2 * baseAmount
                                         : MornyeBarSizes.compactCircle,
                                   ),
                                 ],

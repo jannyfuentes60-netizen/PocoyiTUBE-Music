@@ -236,44 +236,52 @@ class CollectionTopBar extends ConsumerWidget {
           Hero(
             tag: topProfileHeroTag,
             flightShuttleBuilder: topProfileFlightShuttle,
-            child: MornyeGlass.navigation(
-              radius: 24,
-              blurEnabled: glassEnabled,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  SizedBox.square(
-                    dimension: 48,
-                    child: IconButton(
-                      icon: const Icon(CupertinoIcons.share, size: 23),
-                      tooltip: context.s.share,
-                      onPressed: () {
-                        HapticFeedback.selectionClick();
-                        onShare();
-                      },
-                    ),
-                  ),
-                  Builder(
-                    builder: (buttonContext) => SizedBox.square(
+            child: MorphingTopActionsFace(
+              icons: const <IconData>[
+                CupertinoIcons.share,
+                CupertinoIcons.ellipsis,
+              ],
+              child: MornyeGlass.navigation(
+                radius: 24,
+                blurEnabled: glassEnabled,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    SizedBox.square(
                       dimension: 48,
                       child: IconButton(
-                        icon: const Icon(CupertinoIcons.ellipsis, size: 23),
-                        tooltip: context.s.moreOptions,
+                        icon: const Icon(CupertinoIcons.share, size: 23),
+                        tooltip: context.s.share,
                         onPressed: () {
                           HapticFeedback.selectionClick();
-                          final box = buttonContext.findRenderObject();
-                          final anchor = box is RenderBox
-                              ? box.localToGlobal(box.size.center(Offset.zero))
-                              : Offset(
-                                  MediaQuery.sizeOf(context).width - 38,
-                                  90,
-                                );
-                          onMenu(anchor);
+                          onShare();
                         },
                       ),
                     ),
-                  ),
-                ],
+                    Builder(
+                      builder: (buttonContext) => SizedBox.square(
+                        dimension: 48,
+                        child: IconButton(
+                          icon: const Icon(CupertinoIcons.ellipsis, size: 23),
+                          tooltip: context.s.moreOptions,
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            final box = buttonContext.findRenderObject();
+                            final anchor = box is RenderBox
+                                ? box.localToGlobal(
+                                    box.size.center(Offset.zero),
+                                  )
+                                : Offset(
+                                    MediaQuery.sizeOf(context).width - 38,
+                                    90,
+                                  );
+                            onMenu(anchor);
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -454,14 +462,17 @@ class _DetailTopBar extends ConsumerWidget {
         // la lista ya pasa por debajo; arriba del todo la barra es
         // transparente y solo se ven los botones de vidrio.
         Positioned.fill(
-          child: AnimatedOpacity(
-            opacity: overlapsContent ? 1 : 0,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: overlapsContent ? 1 : 0),
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
-            child: MornyeGlass.navigation(
+            builder: (context, progress, _) => MornyeGlass.navigation(
               radius: 0,
               refracts: false,
               blurEnabled: glassEnabled,
+              // Sin Opacity sobre el vidrio: en 0 ni siquiera
+              // muestrea el fondo; el tinte revela el material.
+              glassProgress: progress,
               child: const SizedBox.expand(),
             ),
           ),

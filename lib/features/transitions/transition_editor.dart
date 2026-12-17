@@ -13,6 +13,7 @@ import '../../core/providers/providers.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/mornye_sheet.dart';
+import '../../widgets/pocoyi_pressable.dart';
 
 /// Creador de transiciones tipo Spotify Mix (1.0.6): en una
 /// playlist, entre dos rolas seguidas se guarda UNA transición con
@@ -385,35 +386,41 @@ class TransitionRow extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(64, 2, 20, 2),
-      child: InkWell(
-        onTap: onTap,
+      child: PocoyiPressable(
+        visualOnly: true,
+        pressedScale: 0.99,
+        highlightAlpha: 0.04,
         borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest.withValues(
-              alpha: 0.45,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.45,
+              ),
+              borderRadius: BorderRadius.circular(14),
             ),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(
-            children: <Widget>[
-              const Icon(CupertinoIcons.waveform, size: 18),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  transition == null
-                      ? context.s.transitionCreate
-                      : '${presetLabel(context, transition!.preset)} · '
-                            '${transition!.bars} ${context.s.transitionBars}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+            child: Row(
+              children: <Widget>[
+                const Icon(CupertinoIcons.waveform, size: 18),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    transition == null
+                        ? context.s.transitionCreate
+                        : '${presetLabel(context, transition!.preset)} · '
+                              '${transition!.bars} ${context.s.transitionBars}',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-              const Icon(CupertinoIcons.chevron_right, size: 16),
-            ],
+                const Icon(CupertinoIcons.chevron_right, size: 16),
+              ],
+            ),
           ),
         ),
       ),
@@ -713,33 +720,39 @@ class _TransitionEditorPageState extends ConsumerState<TransitionEditorPage> {
               ],
             ),
             const SizedBox(height: 6),
-            InkWell(
-              onTap: () => setState(() => _advanced = !_advanced),
+            PocoyiPressable(
+              visualOnly: true,
+              pressedScale: 0.99,
+              highlightAlpha: 0.04,
               borderRadius: BorderRadius.circular(14),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Text(
-                      context.s.transitionAdvanced,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.onSurfaceVariant,
+              child: InkWell(
+                onTap: () => setState(() => _advanced = !_advanced),
+                borderRadius: BorderRadius.circular(14),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        context.s.transitionAdvanced,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    AnimatedRotation(
-                      turns: _advanced ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: Icon(
-                        CupertinoIcons.chevron_down,
-                        size: 16,
-                        color: theme.colorScheme.onSurfaceVariant,
+                      const SizedBox(width: 4),
+                      AnimatedRotation(
+                        turns: _advanced ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(
+                          CupertinoIcons.chevron_down,
+                          size: 16,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -999,16 +1012,22 @@ class _Pill extends StatelessWidget {
           : scheme.surfaceContainerHighest.withValues(alpha: 0.5),
       borderRadius: BorderRadius.circular(21),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: selected ? scheme.onPrimary : scheme.onSurface,
+      child: PocoyiPressable(
+        visualOnly: true,
+        pressedScale: 0.99,
+        highlightAlpha: 0.04,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: selected ? scheme.onPrimary : scheme.onSurface,
+              ),
             ),
           ),
         ),
@@ -1035,17 +1054,23 @@ class _Segment extends StatelessWidget {
       color: selected ? scheme.primary : Colors.transparent,
       borderRadius: BorderRadius.circular(13),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: selected ? scheme.onPrimary : scheme.onSurface,
+      child: PocoyiPressable(
+        visualOnly: true,
+        pressedScale: 0.99,
+        highlightAlpha: 0.04,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: selected ? scheme.onPrimary : scheme.onSurface,
+              ),
             ),
           ),
         ),

@@ -9,6 +9,8 @@ import '../../core/channels/host_channel.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/theme/mornye_motion.dart';
+import '../../widgets/pocoyi_pressable.dart';
 import 'settings_layout.dart';
 
 /// Controles reales compartidos por la configuración inicial y
@@ -76,7 +78,7 @@ class DownloadFolderControl extends ConsumerWidget {
               ? const SizedBox(
                   width: 24,
                   height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CupertinoActivityIndicator(radius: 9),
                 )
               : null,
         ),
@@ -144,29 +146,45 @@ class _IosChoiceChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ChoiceChip(
-      label: Text(label),
+    return Semantics(
       selected: selected,
-      showCheckmark: false,
-      shape: const StadiumBorder(),
-      side: BorderSide(
-        color: selected
-            ? Colors.transparent
-            : scheme.onSurface.withValues(alpha: 0.12),
+      child: PocoyiPressable(
+        pressedScale: 0.96,
+        borderRadius: BorderRadius.circular(999),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onSelected();
+        },
+        child: AnimatedContainer(
+          duration: MornyeMotion.fastCurve.duration,
+          curve: MornyeMotion.fastCurve,
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? scheme.primary : scheme.surfaceContainer,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected
+                  ? Colors.transparent
+                  : scheme.onSurface.withValues(alpha: 0.10),
+            ),
+          ),
+          child: Center(
+            widthFactor: 1,
+            child: AnimatedDefaultTextStyle(
+              duration: MornyeMotion.fastCurve.duration,
+              curve: MornyeMotion.fastCurve,
+              style: TextStyle(
+                fontSize: 15.5,
+                letterSpacing: -0.3,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? scheme.onPrimary : scheme.onSurface,
+              ),
+              child: Text(label),
+            ),
+          ),
+        ),
       ),
-      backgroundColor: scheme.surfaceContainer,
-      selectedColor: scheme.primary,
-      labelStyle: TextStyle(
-        fontSize: 15,
-        letterSpacing: -0.3,
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-        color: selected ? scheme.onPrimary : scheme.onSurface,
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      onSelected: (_) {
-        HapticFeedback.selectionClick();
-        onSelected();
-      },
     );
   }
 }
@@ -387,7 +405,7 @@ class _PermissionsControlsState extends ConsumerState<PermissionsControls> {
     if (_loading) {
       return const Padding(
         padding: EdgeInsets.all(24),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: CupertinoActivityIndicator(radius: 13)),
       );
     }
     return Column(

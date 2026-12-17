@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -121,7 +122,7 @@ class _EditHomeScreenState extends ConsumerState<EditHomeScreen> {
             if (_loading || _layout == null)
               const SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(child: CupertinoActivityIndicator(radius: 13)),
               )
             else ...<Widget>[
               SliverToBoxAdapter(

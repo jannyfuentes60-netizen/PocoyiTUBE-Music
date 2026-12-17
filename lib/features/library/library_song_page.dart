@@ -17,6 +17,7 @@ import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
+import '../../widgets/pocoyi_pressable.dart';
 
 /// Detalle de una rola agregada/descargada en Biblioteca (5.5,
 /// captura LOBA): fondo teñido del color de la portada, botones
@@ -120,8 +121,7 @@ class _LibrarySongPageState extends ConsumerState<LibrarySongPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final downloads =
-        ref.watch(downloadsProvider).value ?? const <DownloadEntity>[];
+    final downloads = ref.watch(downloadCatalogProvider);
     final item = downloads
         .where((d) => d.id == widget.args.downloadId)
         .firstOrNull;
@@ -325,66 +325,75 @@ class _LibrarySongPageState extends ConsumerState<LibrarySongPage> {
             SliverToBoxAdapter(
               child: Material(
                 color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    _play(item);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: PocoyiDesign.pageMargin,
-                      vertical: 14,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        SizedBox(
-                          width: 28,
-                          child: Text(
-                            '1',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 15,
-                              color: theme.colorScheme.onSurfaceVariant,
+                child: PocoyiPressable(
+                  visualOnly: true,
+                  pressedScale: 0.99,
+                  highlightAlpha: 0.04,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      _play(item);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: PocoyiDesign.pageMargin,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          SizedBox(
+                            width: 28,
+                            child: Text(
+                              '1',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: ExplicitTitle(
-                            title: item.title,
-                            explicit: item.explicit,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w500,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ExplicitTitle(
+                              title: item.title,
+                              explicit: item.explicit,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
-                        if (durationMs != null && durationMs > 0) ...<Widget>[
-                          Text(
-                            _formatDuration(durationMs),
-                            style: TextStyle(
-                              fontSize: 15,
-                              color: theme.colorScheme.onSurfaceVariant,
+                          if (durationMs != null && durationMs > 0) ...<Widget>[
+                            Text(
+                              _formatDuration(durationMs),
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Builder(
+                            builder: (buttonContext) => IconButton(
+                              icon: const Icon(
+                                CupertinoIcons.ellipsis,
+                                size: 22,
+                              ),
+                              tooltip: context.s.moreOptions,
+                              onPressed: () {
+                                final box = buttonContext.findRenderObject();
+                                final anchor = box is RenderBox
+                                    ? box.localToGlobal(
+                                        box.size.center(Offset.zero),
+                                      )
+                                    : const Offset(320, 200);
+                                _openMenu(item, anchor);
+                              },
                             ),
                           ),
-                          const SizedBox(width: 6),
                         ],
-                        Builder(
-                          builder: (buttonContext) => IconButton(
-                            icon: const Icon(CupertinoIcons.ellipsis, size: 22),
-                            tooltip: context.s.moreOptions,
-                            onPressed: () {
-                              final box = buttonContext.findRenderObject();
-                              final anchor = box is RenderBox
-                                  ? box.localToGlobal(
-                                      box.size.center(Offset.zero),
-                                    )
-                                  : const Offset(320, 200);
-                              _openMenu(item, anchor);
-                            },
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

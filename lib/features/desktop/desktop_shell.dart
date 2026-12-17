@@ -821,7 +821,7 @@ class _DesktopPlayerBarState extends ConsumerState<_DesktopPlayerBar> {
                 icon: player.isBuffering || player.isLoadingStream
                     ? const SizedBox.square(
                         dimension: 26,
-                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                        child: CupertinoActivityIndicator(radius: 11),
                       )
                     : Icon(
                         player.isPlaying

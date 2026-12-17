@@ -880,6 +880,9 @@ class MornyeTabBar extends ConsumerWidget {
 ///   se estira 1.18 en X desde el borde que abandona.
 /// * Área táctil mínima de 48 de alto alrededor de la cápsula, como el
 ///   Switch de Material 3. Deshabilitado: alfa 0.45.
+Widget _maybeOpacity(double opacity, Widget child) =>
+    opacity >= 0.999 ? child : Opacity(opacity: opacity, child: child);
+
 class Ios27Switch extends StatefulWidget {
   const Ios27Switch({
     super.key,
@@ -908,6 +911,8 @@ class _Ios27SwitchState extends State<Ios27Switch>
 
   late final AnimationController _position;
   bool _pressed = false;
+  bool _dragging = false;
+  double _releaseVelocity = 0;
 
   @override
   void initState() {
@@ -929,9 +934,10 @@ class _Ios27SwitchState extends State<Ios27Switch>
           ),
           _position.value,
           widget.value ? 1.0 : 0.0,
-          0,
+          _releaseVelocity,
         ),
       );
+      _releaseVelocity = 0;
     }
   }
 
@@ -945,6 +951,21 @@ class _Ios27SwitchState extends State<Ios27Switch>
     if (widget.enabled && widget.onChanged != null) {
       widget.onChanged!(!widget.value);
     }
+  }
+
+  void _animateTo(bool value, double velocity) {
+    _position.animateWith(
+      SpringSimulation(
+        SpringDescription.withDampingRatio(
+          mass: 1,
+          stiffness: 700,
+          ratio: 0.78,
+        ),
+        _position.value,
+        value ? 1.0 : 0.0,
+        velocity,
+      ),
+    );
   }
 
   @override
@@ -980,7 +1001,13 @@ class _Ios27SwitchState extends State<Ios27Switch>
                 width: _thumbWidth,
                 height: _thumbHeight,
                 child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(end: _pressed ? 1.18 : 1.0),
+                  tween: Tween<double>(
+                    end: _dragging
+                        ? 1.22
+                        : _pressed
+                        ? 1.18
+                        : 1.0,
+                  ),
                   duration: const Duration(milliseconds: 150),
                   curve: Curves.easeOut,
                   builder: (context, stretch, child) => Transform(
@@ -1014,14 +1041,56 @@ class _Ios27SwitchState extends State<Ios27Switch>
       toggled: widget.value,
       enabled: widget.enabled,
       onTap: widget.enabled ? _toggle : null,
-      child: Opacity(
-        opacity: widget.enabled ? 1.0 : 0.45,
-        child: GestureDetector(
+      child: _maybeOpacity(
+        widget.enabled ? 1.0 : 0.45,
+        GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _toggle,
           onTapDown: (_) => setState(() => _pressed = true),
           onTapUp: (_) => setState(() => _pressed = false),
           onTapCancel: () => setState(() => _pressed = false),
+          // Arrastre 1:1 como iOS/BitChord: el pulgar sigue el dedo
+          // y al soltar decide por posición + velocidad, no solo tap.
+          onHorizontalDragStart: widget.enabled
+              ? (_) {
+                  _dragging = true;
+                  _position.stop();
+                  setState(() => _pressed = true);
+                }
+              : null,
+          onHorizontalDragUpdate: widget.enabled
+              ? (details) {
+                  final direction = ltr ? 1.0 : -1.0;
+                  _position.value =
+                      (_position.value + details.delta.dx * direction / _travel)
+                          .clamp(-0.08, 1.08);
+                }
+              : null,
+          onHorizontalDragEnd: widget.enabled
+              ? (details) {
+                  _dragging = false;
+                  setState(() => _pressed = false);
+                  final velocity =
+                      details.velocity.pixelsPerSecond.dx *
+                      (ltr ? 1.0 : -1.0) /
+                      _travel;
+                  final projected = _position.value + velocity * 0.12;
+                  final target = projected >= 0.5;
+                  if (target != widget.value && widget.onChanged != null) {
+                    _releaseVelocity = velocity;
+                    widget.onChanged!(target);
+                  } else {
+                    _animateTo(widget.value, velocity);
+                  }
+                }
+              : null,
+          onHorizontalDragCancel: widget.enabled
+              ? () {
+                  _dragging = false;
+                  setState(() => _pressed = false);
+                  _animateTo(widget.value, 0);
+                }
+              : null,
           // Área táctil mínima de 48 de alto (BitChord / M3).
           child: SizedBox(
             width: _trackWidth,

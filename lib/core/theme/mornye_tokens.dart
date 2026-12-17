@@ -63,8 +63,17 @@ abstract final class PocoyiTheme {
       onTertiary: PocoyiColors.darkOnTertiary,
       surface: PocoyiColors.darkSurface,
       onSurface: Colors.white,
+      // Superficies neutras iOS fijadas (1.0.8+85): sin esto,
+      // surfaceContainer salía del gris/morado por defecto de
+      // Material y las tarjetas de Ajustes se veían lavadas.
+      onSurfaceVariant: Color(0xFF98989F),
+      surfaceContainerLowest: Color(0xFF000000),
+      surfaceContainerLow: Color(0xFF121214),
+      surfaceContainer: Color(0xFF1C1C1E),
       surfaceContainerHigh: Color(0xFF2C2C2E),
+      surfaceContainerHighest: Color(0xFF3A3A3C),
       outline: PocoyiColors.darkOutline,
+      outlineVariant: Color(0xFF38383A),
     ),
     // Extensión de Mornye (solo vidrio): la leen `MornyeGlass` y la
     // píldora vendoreados (`glassClarityOf`, `navigationOpacity`, …).
@@ -93,6 +102,54 @@ abstract final class PocoyiTheme {
     // caían al DefaultTextStyle negro y se veían prietos en oscuro.
     iconTheme: const IconThemeData(size: 26, color: Colors.white),
     primaryIconTheme: const IconThemeData(size: 26, color: Colors.white),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(64, 52),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontSize: 16.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(64, 52),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontSize: 16.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
+        ),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      titleTextStyle: const TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.4,
+      ),
+      contentTextStyle: const TextStyle(fontSize: 15.5, height: 1.35),
+    ),
+    splashColor: Colors.transparent,
+    highlightColor: Colors.white.withValues(alpha: 0.08),
+    hoverColor: Colors.transparent,
     extensions: const <ThemeExtension<dynamic>>[MornyeTheme()],
     // Mensajes de abajo estilo iOS: pastilla flotante redondeada,
     // nada de la barra Android pegada al borde.
@@ -124,8 +181,14 @@ abstract final class PocoyiTheme {
       tertiary: PocoyiColors.lightTertiary,
       surface: PocoyiColors.lightSurface,
       onSurface: Colors.black,
-      surfaceContainerHigh: Color(0xFFE5E5EA),
+      onSurfaceVariant: PocoyiColors.lightSecondary,
+      surfaceContainerLowest: Color(0xFFFFFFFF),
+      surfaceContainerLow: Color(0xFFF7F7F9),
+      surfaceContainer: Color(0xFFF2F2F7),
+      surfaceContainerHigh: Color(0xFFE9E9EE),
+      surfaceContainerHighest: Color(0xFFE5E5EA),
       outline: PocoyiColors.lightOutline,
+      outlineVariant: Color(0xFFD1D1D6),
     ),
     // 1.0.8+81: todo un pelín más grande (pedido del usuario).
     // Escala tipográfica iOS, no un zoom que rompa layouts fijos.
@@ -148,6 +211,54 @@ abstract final class PocoyiTheme {
     ),
     iconTheme: const IconThemeData(size: 26, color: Colors.black),
     primaryIconTheme: const IconThemeData(size: 26, color: Colors.black),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(64, 52),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontSize: 16.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(64, 52),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontSize: 16.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
+        ),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      titleTextStyle: const TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.4,
+      ),
+      contentTextStyle: const TextStyle(fontSize: 15.5, height: 1.35),
+    ),
+    splashColor: Colors.transparent,
+    highlightColor: Colors.black.withValues(alpha: 0.06),
+    hoverColor: Colors.transparent,
     extensions: const <ThemeExtension<dynamic>>[MornyeTheme()],
     snackBarTheme: SnackBarThemeData(
       backgroundColor: const Color(0xE61C1C1E),

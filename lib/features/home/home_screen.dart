@@ -17,9 +17,11 @@ import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
+import '../../widgets/mornye_chrome.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
 import 'visible_songs.dart';
+import '../../widgets/pocoyi_pressable.dart';
 
 /// Inicio fusionado BitChord + Mornye (fase 3.3).
 ///
@@ -413,6 +415,9 @@ class HomeScreen extends ConsumerWidget {
               subtitle: item.year == null
                   ? item.channel
                   : '${item.channel} • ${item.year}',
+              showDownload: true,
+              onDownload: (downloadItem) =>
+                  showDownloadSheet(context, ref, track: downloadItem),
               onTap: () => HomeScreen._play(
                 context,
                 ref,
@@ -917,125 +922,133 @@ class _TopPicksRow extends StatelessWidget {
               padding: const EdgeInsets.only(right: 16),
               child: SizedBox(
                 width: cardWidth,
-                child: InkWell(
-                  onTap: () =>
-                      onTap(item, coverHeroTag('$origin:$index', item), 12),
+                child: PocoyiPressable(
+                  visualOnly: true,
+                  pressedScale: 0.99,
+                  highlightAlpha: 0.04,
                   borderRadius: BorderRadius.circular(14),
-                  child: ClipRRect(
+                  child: InkWell(
+                    onTap: () =>
+                        onTap(item, coverHeroTag('$origin:$index', item), 12),
                     borderRadius: BorderRadius.circular(14),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: <Widget>[
-                        // Base teñida que nunca es negro vacío: mientras
-                        // la portada carga (o si falla) la tarjeta es
-                        // una superficie diseñada, no un hueco. Mornye
-                        // hace lo mismo en sus picks sin portada
-                        // (`_bare = 0xff2c2c2e`, mornye_album_pick.dart).
-                        Container(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: <Color>[
-                                theme.colorScheme.surfaceContainerHigh,
-                                theme.colorScheme.surfaceContainer,
-                              ],
-                            ),
-                          ),
-                        ),
-                        // 4.1: portada con caché + fallback de YouTube
-                        // (las recuperadas ya no caen al ♪).
-                        CoverHero(
-                          tag: item.browseId == null
-                              ? null
-                              : coverHeroTag('$origin:$index', item),
-                          radius: 14,
-                          otherRadius: item.isArtist ? 0 : 16,
-                          imageUrl: item.thumbnailUrl,
-                          child: CoverImage.forItem(
-                            item,
-                            width: cardWidth,
-                            height: cardHeight,
-                            iconSize: 40,
-                          ),
-                        ),
-                        Container(
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: <Color>[
-                                Colors.transparent,
-                                Color(0x99000000),
-                              ],
-                              stops: <double>[0.45, 1.0],
-                            ),
-                            // Borde fino que define la tarjeta: con arte
-                            // oscuro (p. ej. "Marlboro Rojo", negro con
-                            // el ojo rojo) la tarjeta se perdía en el
-                            // fondo negro de la página y su parte superior
-                            // se leía como hueco vacío.
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.08),
-                            ),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        // Botón de descarga VISIBLE arriba a la derecha
-                        // (4.1): abre la hoja directo.
-                        Positioned(
-                          top: 12,
-                          right: 12,
-                          child: _HomeMenuButton(item: item),
-                        ),
-                        PositionedDirectional(
-                          start: 16,
-                          end: 16,
-                          bottom: 16,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              // Etiqueta superior del caption, como en
-                              // Mornye (`MornyeMixBanner` /
-                              // `MornyeAlbumPick`: etiqueta 13 w500
-                              // blanca 0.82 + título + artista).
-                              Text(
-                                'Hecho para ti',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: Colors.white.withValues(alpha: 0.82),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: <Widget>[
+                          // Base teñida que nunca es negro vacío: mientras
+                          // la portada carga (o si falla) la tarjeta es
+                          // una superficie diseñada, no un hueco. Mornye
+                          // hace lo mismo en sus picks sin portada
+                          // (`_bare = 0xff2c2c2e`, mornye_album_pick.dart).
+                          Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  theme.colorScheme.surfaceContainerHigh,
+                                  theme.colorScheme.surfaceContainer,
+                                ],
                               ),
-                              ExplicitTitle(
-                                title: item.title,
-                                explicit: item.explicit,
-                                onDark: true,
-                                maxLines: 2,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: Colors.white,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                            ),
+                          ),
+                          // 4.1: portada con caché + fallback de YouTube
+                          // (las recuperadas ya no caen al ♪).
+                          CoverHero(
+                            tag: item.browseId == null
+                                ? null
+                                : coverHeroTag('$origin:$index', item),
+                            radius: 14,
+                            otherRadius: item.isArtist ? 0 : 16,
+                            imageUrl: item.thumbnailUrl,
+                            child: CoverImage.forItem(
+                              item,
+                              width: cardWidth,
+                              height: cardHeight,
+                              iconSize: 40,
+                            ),
+                          ),
+                          Container(
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  Colors.transparent,
+                                  Color(0x99000000),
+                                ],
+                                stops: <double>[0.45, 1.0],
                               ),
-                              if (item.channel.isNotEmpty)
+                              // Borde fino que define la tarjeta: con arte
+                              // oscuro (p. ej. "Marlboro Rojo", negro con
+                              // el ojo rojo) la tarjeta se perdía en el
+                              // fondo negro de la página y su parte superior
+                              // se leía como hueco vacío.
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.08),
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          // Botón de descarga VISIBLE arriba a la derecha
+                          // (4.1): abre la hoja directo.
+                          Positioned(
+                            top: 12,
+                            right: 12,
+                            child: _HomeMenuButton(item: item),
+                          ),
+                          PositionedDirectional(
+                            start: 16,
+                            end: 16,
+                            bottom: 16,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                // Etiqueta superior del caption, como en
+                                // Mornye (`MornyeMixBanner` /
+                                // `MornyeAlbumPick`: etiqueta 13 w500
+                                // blanca 0.82 + título + artista).
                                 Text(
-                                  item.channel,
+                                  'Hecho para ti',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: Colors.white.withValues(alpha: 0.9),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.82),
                                     fontSize: 14,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
-                            ],
+                                ExplicitTitle(
+                                  title: item.title,
+                                  explicit: item.explicit,
+                                  onDark: true,
+                                  maxLines: 2,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: Colors.white,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (item.channel.isNotEmpty)
+                                  Text(
+                                    item.channel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.9,
+                                      ),
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1089,40 +1102,46 @@ class _ShelfRow extends StatelessWidget {
               padding: const EdgeInsets.only(right: 16),
               child: SizedBox(
                 width: coverSize,
-                child: InkWell(
-                  onTap: () =>
-                      onTap(item, coverHeroTag('$origin:$index', item), 12),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      // Portada con el botón de descarga VISIBLE arriba a
-                      // la derecha (4.1): abre la hoja directo.
-                      Stack(
-                        children: <Widget>[
-                          _coverImage(
-                            item,
-                            width: coverSize,
-                            height: coverSize,
-                            radius: 12,
-                            heroTag: coverHeroTag('$origin:$index', item),
-                          ),
-                          Positioned(
-                            top: 6,
-                            right: 6,
-                            child: _HomeMenuButton(item: item),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      _titleText(context, item),
-                      _artistText(
-                        context,
-                        item.year == null
-                            ? item.channel
-                            : '${item.channel} • ${item.year}',
-                      ),
-                    ],
+                child: PocoyiPressable(
+                  visualOnly: true,
+                  pressedScale: 0.99,
+                  highlightAlpha: 0.04,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    onTap: () =>
+                        onTap(item, coverHeroTag('$origin:$index', item), 12),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        // Portada con el botón de descarga VISIBLE arriba a
+                        // la derecha (4.1): abre la hoja directo.
+                        Stack(
+                          children: <Widget>[
+                            _coverImage(
+                              item,
+                              width: coverSize,
+                              height: coverSize,
+                              radius: 12,
+                              heroTag: coverHeroTag('$origin:$index', item),
+                            ),
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: _HomeMenuButton(item: item),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        _titleText(context, item),
+                        _artistText(
+                          context,
+                          item.year == null
+                              ? item.channel
+                              : '${item.channel} • ${item.year}',
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1206,48 +1225,54 @@ class QuickPicksGrid extends StatelessWidget {
     return _withSongMenu(
       item,
       onLongPress,
-      child: InkWell(
-        onTap: () => onTap(item, coverHeroTag('$origin:$index', item), 10),
-        borderRadius: BorderRadius.circular(12),
-        child: Row(
-          children: <Widget>[
-            _coverImage(
-              item,
-              width: 56,
-              height: 56,
-              radius: 10,
-              heroTag: coverHeroTag('$origin:$index', item),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  ExplicitTitle(
-                    title: item.title,
-                    explicit: item.explicit,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (item.channel.isNotEmpty)
-                    Text(
-                      item.channel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontSize: 13.5,
+      child: PocoyiPressable(
+        visualOnly: true,
+        pressedScale: 0.99,
+        highlightAlpha: 0.04,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: () => onTap(item, coverHeroTag('$origin:$index', item), 10),
+          borderRadius: BorderRadius.circular(12),
+          child: Row(
+            children: <Widget>[
+              _coverImage(
+                item,
+                width: 56,
+                height: 56,
+                radius: 10,
+                heroTag: coverHeroTag('$origin:$index', item),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    ExplicitTitle(
+                      title: item.title,
+                      explicit: item.explicit,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurface,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                ],
+                    if (item.channel.isNotEmpty)
+                      Text(
+                        item.channel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            _HomeMenuButton(item: item),
-          ],
+              _HomeMenuButton(item: item),
+            ],
+          ),
         ),
       ),
     );
@@ -1276,7 +1301,8 @@ void _showItemMenu(
   }
 }
 
-/// Tres puntos sobre una tarjeta de Inicio (5.5).
+/// Botón sobre una tarjeta de Inicio: en rolas es la descarga
+/// visible (el menú sigue en long-press); en colecciones, tres puntos.
 class _HomeMenuButton extends ConsumerWidget {
   const _HomeMenuButton({required this.item});
 
@@ -1284,6 +1310,25 @@ class _HomeMenuButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (item.browseId == null && !item.isLocal) {
+      return MornyeGlass.navigation(
+        radius: 24,
+        blurEnabled: true,
+        samplesBackdrop: false,
+        child: SizedBox.square(
+          dimension: 48,
+          child: IconButton(
+            icon: const Icon(
+              CupertinoIcons.arrow_down_circle,
+              size: 24,
+              color: Colors.white,
+            ),
+            tooltip: context.s.download,
+            onPressed: () => showDownloadSheet(context, ref, track: item),
+          ),
+        ),
+      );
+    }
     if (item.browseId == null) {
       return SongMenuButton(item: item, glass: true);
     }

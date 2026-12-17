@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -72,6 +74,13 @@ Future<void> main() async {
   final imageCache = PaintingBinding.instance.imageCache;
   imageCache.maximumSize = tier.imageCacheMaximumSize;
   imageCache.maximumSizeBytes = tier.imageCacheMaximumSizeBytes;
+  // Precalentar shaders de liquid glass en idle, como Mornye: no
+  // bloquea el primer frame y la primera animación no paga la
+  // compilación. Sin monitor de rendimiento.
+  SchedulerBinding.instance.scheduleTask(
+    () => LiquidGlassWidgets.initialize(enablePerformanceMonitor: false),
+    Priority.idle,
+  );
   runApp(
     ProviderScope(
       overrides: [

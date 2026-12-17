@@ -301,8 +301,8 @@ class PocoyiTubeApp extends ConsumerWidget {
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
           parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInOutCubic,
+          curve: MornyeMotion.standardCurve,
+          reverseCurve: MornyeMotion.fastCurve,
         );
         return FadeTransition(
           opacity: curved,
@@ -347,14 +347,14 @@ class PocoyiTubeApp extends ConsumerWidget {
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
           parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInOutCubic,
+          curve: MornyeMotion.standardCurve,
+          reverseCurve: MornyeMotion.fastCurve,
         );
         return FadeTransition(
           opacity: Tween<double>(begin: 0.35, end: 1).animate(curved),
           child: SlideTransition(
             position: Tween<Offset>(
-              begin: const Offset(0.22, 0),
+              begin: const Offset(0.18, 0),
               end: Offset.zero,
             ).animate(curved),
             // 5.10: fondo opaco dentro de la transición (ver
@@ -680,8 +680,9 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final glassEnabled = ref.watch(glassActuallyEnabledProvider);
-    final collapsed = ref.watch(chromeCollapsedProvider);
+    // Colapso/vidrio/Ajustes se observan solo en la barra inferior:
+    // plegar la barra al deslizar no reconstruye todo el shell ni
+    // las ramas (arquitectura Mornye: child fijo + barra aparte).
     // 1.0.6+61: el vidrio va puesto desde el primer frame (ver
     // GlassArmedNotifier); ya no hay armado tras el primer frame ni
     // la reconstrucción masiva que clavaba el arranque.
@@ -786,10 +787,12 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
                 child: IgnorePointer(
                   child: Opacity(
                     opacity: 0.01,
-                    child: MornyeGlass.navigation(
-                      radius: 24,
-                      blurEnabled: glassEnabled,
-                      child: const SizedBox(width: 96, height: 48),
+                    child: Consumer(
+                      builder: (context, ref, _) => MornyeGlass.navigation(
+                        radius: 24,
+                        blurEnabled: ref.watch(glassActuallyEnabledProvider),
+                        child: const SizedBox(width: 96, height: 48),
+                      ),
                     ),
                   ),
                 ),
@@ -801,63 +804,67 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
       // barra inferior ni pastilla del mini-reproductor mientras la
       // hoja de Ajustes está abierta. La pastilla vive DENTRO de
       // MornyeBottomBar, así que esconder la barra esconde ambas.
-      bottomNavigationBar:
-          ref.watch(settingsOpenProvider) ||
-              ref.watch(transitionEditorOpenProvider)
-          ? null
-          : AnimatedBuilder(
-              animation: _dip,
-              builder: (context, child) {
-                // Dip de la pastilla al aterrizar la portada: baja lo que el
-                // spring de cierre haya pasado (Mornye `landingDip`).
-                return Transform.translate(
-                  offset: Offset(0, _dip.value * 12),
-                  child: child,
-                );
-              },
-              child: SafeArea(
-                top: false,
-                // 4.1: la barra va pegada hasta abajo (sin el margen
-                // flotante de 8 dp de la 4.0): el usuario pidió extender
-                // la navegación hasta el borde inferior, no recortar nada.
-                minimum: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                // 5.0 fluidez: la barra de vidrio (blur sobre el contenido
-                // que se desliza debajo) en su propia capa: su repintado no
-                // arrastra al resto y viceversa.
-                child: RepaintBoundary(
-                  child: MornyeBottomBar(
-                    collapsed: collapsed,
-                    destinations:
-                        <({String label, IconData icon, IconData activeIcon})>[
-                          (
-                            label: context.s.home,
-                            icon: _Shell._tabs[0].icon,
-                            activeIcon: _Shell._tabs[0].activeIcon,
-                          ),
-                          (
-                            label: context.s.library,
-                            icon: _Shell._tabs[1].icon,
-                            activeIcon: _Shell._tabs[1].activeIcon,
-                          ),
-                          (
-                            label: context.s.search,
-                            icon: _Shell._tabs[2].icon,
-                            activeIcon: _Shell._tabs[2].activeIcon,
-                          ),
-                        ],
-                    selectedIndex: widget.navigationShell.currentIndex,
-                    onSelected: _goBranch,
-                    onHome: () => _goBranch(0),
-                    onSearch: () => _goBranch(2),
-                    // Bolita de la sección actual en compacto:
-                    // expandir el menú completo sin cambiar de
-                    // sección; al deslizar se encoge otra vez.
-                    onExpand: _chrome.expand,
-                    glassEnabled: glassEnabled,
+      bottomNavigationBar: Consumer(
+        builder: (context, ref, _) =>
+            ref.watch(settingsOpenProvider) ||
+                ref.watch(transitionEditorOpenProvider)
+            ? const SizedBox.shrink()
+            : AnimatedBuilder(
+                animation: _dip,
+                builder: (context, child) {
+                  // Dip de la pastilla al aterrizar la portada: baja lo que el
+                  // spring de cierre haya pasado (Mornye `landingDip`).
+                  return Transform.translate(
+                    offset: Offset(0, _dip.value * 12),
+                    child: child,
+                  );
+                },
+                child: SafeArea(
+                  top: false,
+                  // 4.1: la barra va pegada hasta abajo (sin el margen
+                  // flotante de 8 dp de la 4.0): el usuario pidió extender
+                  // la navegación hasta el borde inferior, no recortar nada.
+                  minimum: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                  // 5.0 fluidez: la barra de vidrio (blur sobre el contenido
+                  // que se desliza debajo) en su propia capa: su repintado no
+                  // arrastra al resto y viceversa.
+                  child: RepaintBoundary(
+                    child: MornyeBottomBar(
+                      collapsed: ref.watch(chromeCollapsedProvider),
+                      destinations:
+                          <
+                            ({String label, IconData icon, IconData activeIcon})
+                          >[
+                            (
+                              label: context.s.home,
+                              icon: _Shell._tabs[0].icon,
+                              activeIcon: _Shell._tabs[0].activeIcon,
+                            ),
+                            (
+                              label: context.s.library,
+                              icon: _Shell._tabs[1].icon,
+                              activeIcon: _Shell._tabs[1].activeIcon,
+                            ),
+                            (
+                              label: context.s.search,
+                              icon: _Shell._tabs[2].icon,
+                              activeIcon: _Shell._tabs[2].activeIcon,
+                            ),
+                          ],
+                      selectedIndex: widget.navigationShell.currentIndex,
+                      onSelected: _goBranch,
+                      onHome: () => _goBranch(0),
+                      onSearch: () => _goBranch(2),
+                      // Bolita de la sección actual en compacto:
+                      // expandir el menú completo sin cambiar de
+                      // sección; al deslizar se encoge otra vez.
+                      onExpand: _chrome.expand,
+                      glassEnabled: ref.watch(glassActuallyEnabledProvider),
+                    ),
                   ),
                 ),
               ),
-            ),
+      ),
     );
   }
 }

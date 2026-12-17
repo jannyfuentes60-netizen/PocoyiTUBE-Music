@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../widgets/pocoyi_pressable.dart';
+
 /// Sistema de layout compartido de Ajustes (fase 3.11).
 ///
 /// El usuario (2026-12-09 23:13): "todo está mal pegado, mal
@@ -33,47 +35,47 @@ import 'package:flutter/material.dart';
 /// secciones se dibujan dentro del mismo menú (Navigator anidado).
 abstract final class SettingsLayout {
   /// Margen horizontal de la página (16): nada pegado al borde.
-  static const double pageMargin = 18;
+  static const double pageMargin = 16;
 
   /// Radio de las tarjetas de grupo (Mornye `SettingsGroup`).
-  static const double groupRadius = 28;
+  static const double groupRadius = 18;
 
   /// Gap entre grupos de la lista principal.
-  static const double groupGap = 24;
+  static const double groupGap = 22;
 
   /// Padding interno de cada fila (16h/12v): todas las filas miden
   /// lo mismo (título `bodyLarge` + subtítulo `bodySmall`).
   static const EdgeInsets rowPadding = EdgeInsets.symmetric(
-    horizontal: 17,
-    vertical: 12.5,
+    horizontal: 16,
+    vertical: 12,
   );
 
   /// Tamaño del icono de fila (24, Mornye `SettingsItem`).
-  static const double rowIconSize = 34;
+  static const double rowIconSize = 32;
 
   /// Gap entre el icono y el texto de la fila.
-  static const double rowIconGap = 13;
+  static const double rowIconGap = 12;
 
   /// Tamaño del chevron de fila (`CupertinoIcons.forward`).
-  static const double chevronSize = 17;
+  static const double chevronSize = 18;
 
   /// Indent del divisor entre filas (= padding 16 + icono 24 +
   /// gap 12): el divisor empieza donde empieza el texto.
-  static const double dividerIndent = 64;
+  static const double dividerIndent = 60;
 
   /// End indent del divisor entre filas.
-  static const double dividerEndIndent = 16;
+  static const double dividerEndIndent = 0;
 
   /// Padding del encabezado de sección (16/20/16/8).
   static const EdgeInsets sectionHeaderPadding = EdgeInsets.fromLTRB(
-    32,
-    2,
-    32,
-    7,
+    20,
+    4,
+    20,
+    8,
   );
 
   /// Padding de la nota al pie de página (16/12/16/32).
-  static const EdgeInsets notePadding = EdgeInsets.fromLTRB(32, 8, 32, 28);
+  static const EdgeInsets notePadding = EdgeInsets.fromLTRB(20, 8, 20, 28);
 }
 
 /// Tarjeta de grupo de ajustes (Mornye `SettingsGroup`):
@@ -110,24 +112,10 @@ class SettingsGroupCard extends StatelessWidget {
         color: theme.colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
         clipBehavior: Clip.antiAlias,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
-            border: Border.all(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: theme.brightness == Brightness.dark ? 0.18 : 0.05,
-                ),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: rows),
-        ),
+        // Tarjeta plana tipo BitChord/iOS: sin sombra difuminada ni
+        // borde extra que repintar en cada frame del scroll. La
+        // separación la da el contraste de superficie, como Mornye.
+        child: Column(mainAxisSize: MainAxisSize.min, children: rows),
       ),
     );
   }
@@ -168,10 +156,10 @@ class SettingsSectionHeader extends StatelessWidget {
         child: Text(
           title.toUpperCase(),
           style: theme.textTheme.labelLarge?.copyWith(
-            fontSize: 13.5,
-            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
+            fontSize: 12,
+            color: theme.colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.6,
+            letterSpacing: 0.4,
           ),
         ),
       ),
@@ -194,7 +182,7 @@ class SettingsNote extends StatelessWidget {
       child: Text(
         text,
         style: theme.textTheme.bodySmall?.copyWith(
-          fontSize: 13.5,
+          fontSize: 14,
           height: 1.3,
           letterSpacing: -0.2,
           color: theme.colorScheme.onSurfaceVariant,
@@ -284,15 +272,8 @@ class SettingsRow extends StatelessWidget {
               width: SettingsLayout.rowIconSize,
               height: SettingsLayout.rowIconSize,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    Color.lerp(_tileColor(iconColor), Colors.white, 0.18)!,
-                    _tileColor(iconColor),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(10),
+                color: _tileColor(iconColor),
+                borderRadius: BorderRadius.circular(9),
               ),
               alignment: Alignment.center,
               child: Icon(icon, size: 20, color: Colors.white),
@@ -314,9 +295,9 @@ class SettingsRow extends StatelessWidget {
                         style:
                             titleStyle ??
                             theme.textTheme.bodyLarge?.copyWith(
-                              fontSize: 17.5,
+                              fontSize: 16.5,
                               height: 1.2,
-                              letterSpacing: -0.4,
+                              letterSpacing: -0.2,
                             ),
                       ),
                     ),
@@ -335,7 +316,7 @@ class SettingsRow extends StatelessWidget {
                         ? null
                         : TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       height: 1.25,
                       letterSpacing: -0.2,
                       color: scheme.onSurfaceVariant,
@@ -353,15 +334,7 @@ class SettingsRow extends StatelessWidget {
       ),
     );
     if (onTap == null) return content;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        splashColor: Colors.transparent,
-        highlightColor: scheme.onSurface.withValues(alpha: 0.07),
-        child: content,
-      ),
-    );
+    return PocoyiPressable(onTap: onTap, pressedScale: 0.995, child: content);
   }
 }
 

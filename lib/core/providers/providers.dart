@@ -313,6 +313,54 @@ final downloadsProvider =
       DownloadsNotifier.new,
     );
 
+/// Catálogo de descargas sin progreso: Biblioteca/Inicio solo pintan
+/// título, artista, álbum y portada. Los ticks de progreso de una
+/// descarga no deben reconstruir listas enteras ni remapear filas;
+/// este provider solo cambia cuando cambia el catálogo visible.
+class DownloadCatalogNotifier extends Notifier<List<DownloadEntity>> {
+  @override
+  List<DownloadEntity> build() {
+    ref.listen(downloadsProvider, (_, next) {
+      final items = next.value;
+      if (items != null) _apply(items);
+    });
+    return ref.read(downloadsProvider).value ?? const <DownloadEntity>[];
+  }
+
+  void _apply(List<DownloadEntity> items) {
+    if (_sameCatalog(state, items)) return;
+    state = items;
+  }
+
+  static bool _sameCatalog(List<DownloadEntity> a, List<DownloadEntity> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i];
+      final y = b[i];
+      if (x.id != y.id ||
+          x.status != y.status ||
+          x.title != y.title ||
+          x.channel != y.channel ||
+          x.thumbnailUrl != y.thumbnailUrl ||
+          x.filePath != y.filePath ||
+          x.fileUri != y.fileUri ||
+          x.format != y.format ||
+          x.artistBrowseId != y.artistBrowseId ||
+          x.albumBrowseId != y.albumBrowseId ||
+          x.albumTitle != y.albumTitle ||
+          x.explicit != y.explicit) {
+        return false;
+      }
+    }
+    return true;
+  }
+}
+
+final downloadCatalogProvider =
+    NotifierProvider<DownloadCatalogNotifier, List<DownloadEntity>>(
+      DownloadCatalogNotifier.new,
+    );
+
 /// Orden/visibilidad de las secciones del inicio (Edit Home).
 ///
 /// Sin host conectado viene vacío y el inicio usa el orden de fábrica

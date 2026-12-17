@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -765,7 +766,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       )),
     );
     return lyricsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () =>
+          const Center(child: CupertinoActivityIndicator(radius: 13)),
       error: (error, _) => _NoLyrics(
         onRetry: () => ref.refresh(
           lyricsProvider((
@@ -1188,6 +1190,9 @@ class _NoLyrics extends StatelessWidget {
 class _LyricDistanceBlur extends StatelessWidget {
   const _LyricDistanceBlur({required this.sigma, required this.child});
 
+  static final Map<double, ui.ImageFilter> _blurFilters =
+      <double, ui.ImageFilter>{};
+
   final double sigma;
   final Widget child;
 
@@ -1200,8 +1205,15 @@ class _LyricDistanceBlur extends StatelessWidget {
       child: RepaintBoundary(child: child),
       builder: (context, value, child) {
         if (value <= 0.01) return child!;
+        // Sigma cuantizado + filtro cacheado: animar un blur nuevo
+        // por frame en ~10 filas castiga la Mali-G57; a pasos de
+        // 0.5 el ojo no nota el escalón y el filtro se reutiliza.
+        final quantized = (value * 2).round() / 2;
         return ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: value, sigmaY: value),
+          imageFilter: _blurFilters.putIfAbsent(
+            quantized,
+            () => ui.ImageFilter.blur(sigmaX: quantized, sigmaY: quantized),
+          ),
           child: child!,
         );
       },
@@ -1612,27 +1624,35 @@ class _WordSweepPainter extends CustomPainter {
     return ranges;
   }
 
-  /// Layout de una sola entrada: la maquetación brillante de la línea
-  /// entera y las cajas de cada palabra. Solo depende de (línea,
-  /// ancho, estilos); la posición solo mueve los recortes y el lift.
-  /// Sin caché, cada tick re-maquetaba la línea entera — el trabajo más
-  /// pesado por fotograma de la letra, ahora a 120 Hz.
-  static _SweepLayout? _cachedLayout;
+  /// Caché LRU chica de layouts (4 entradas): dueto con dos líneas
+  /// activas o línea + subrenglón con barrido alternan cada tick;
+  /// con una sola entrada se desalojaban entre sí y re-maquetaban
+  /// 3 TextPainter por fotograma a 90 Hz.
+  static final List<_SweepLayout> _cachedLayouts = <_SweepLayout>[];
 
   _SweepLayout _layoutFor(double width) {
-    final cached = _cachedLayout;
-    if (cached != null &&
-        cached.lineKey == _lineKey &&
-        cached.width == width &&
-        cached.dimStyle == dimStyle &&
-        cached.brightStyle == brightStyle &&
-        cached.textAlign == textAlign &&
-        cached.textScaler == textScaler &&
-        cached.locale == locale) {
-      return cached;
+    final key = _lineKey;
+    for (var i = 0; i < _cachedLayouts.length; i++) {
+      final cached = _cachedLayouts[i];
+      if (cached.lineKey == key &&
+          cached.width == width &&
+          cached.dimStyle == dimStyle &&
+          cached.brightStyle == brightStyle &&
+          cached.textAlign == textAlign &&
+          cached.textScaler == textScaler &&
+          cached.locale == locale) {
+        if (i > 0) {
+          _cachedLayouts.removeAt(i);
+          _cachedLayouts.insert(0, cached);
+        }
+        return cached;
+      }
     }
     final layout = _buildLayout(width);
-    _cachedLayout = layout;
+    _cachedLayouts.insert(0, layout);
+    if (_cachedLayouts.length > 4) {
+      _cachedLayouts.removeRange(4, _cachedLayouts.length);
+    }
     return layout;
   }
 

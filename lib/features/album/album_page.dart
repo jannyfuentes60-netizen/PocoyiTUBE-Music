@@ -378,7 +378,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                   padding: const EdgeInsets.symmetric(vertical: 28),
                   child: Column(
                     children: <Widget>[
-                      const CircularProgressIndicator(),
+                      const CupertinoActivityIndicator(radius: 13),
                       const SizedBox(height: 12),
                       Text(context.s.loadingTracks),
                     ],
