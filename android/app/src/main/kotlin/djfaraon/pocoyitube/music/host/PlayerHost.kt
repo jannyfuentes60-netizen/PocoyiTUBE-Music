@@ -11,6 +11,7 @@ import djfaraon.pocoyitube.music.player.PlayerManager
 import djfaraon.pocoyitube.music.player.RepeatMode
 import djfaraon.pocoyitube.music.util.AppLog
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +20,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -157,6 +159,7 @@ class PlayerHost(
      * La descarga FLAC no pasa por aquí: sigue pidiendo addon
      * primero con su paciencia completa.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun resolveForPlayback(
         item: MediaItem,
         isVideo: Boolean,
