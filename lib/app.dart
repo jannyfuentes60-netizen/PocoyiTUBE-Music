@@ -830,7 +830,9 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
                   // arrastra al resto y viceversa.
                   child: RepaintBoundary(
                     child: MornyeBottomBar(
-                      collapsed: ref.watch(chromeCollapsedProvider),
+                      collapsed: ref.watch(chromePinnedProvider)
+                          ? false
+                          : ref.watch(chromeCollapsedProvider),
                       destinations:
                           <
                             ({String label, IconData icon, IconData activeIcon})

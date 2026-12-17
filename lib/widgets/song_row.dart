@@ -103,6 +103,7 @@ class SongMenuButton extends ConsumerWidget {
     this.glass = false,
     this.onDownload,
     this.extraActions = const <SongMenuExtraAction>[],
+    this.glassSize = 48,
   });
 
   final MediaItem item;
@@ -110,6 +111,7 @@ class SongMenuButton extends ConsumerWidget {
   final bool glass;
   final void Function(MediaItem item)? onDownload;
   final List<SongMenuExtraAction> extraActions;
+  final double glassSize;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -147,17 +149,17 @@ class SongMenuButton extends ConsumerWidget {
     // sin la pasada de blur sobre la portada (en 44 dp ni se nota);
     // el liquid glass de la barra y demás cromo queda intacto.
     return MornyeGlass.navigation(
-      radius: 24,
+      radius: glassSize / 2,
       blurEnabled: true,
       samplesBackdrop: false,
-      child: SizedBox.square(dimension: 48, child: button),
+      child: SizedBox.square(dimension: glassSize, child: button),
     );
   }
 }
 
 /// Fila de canción como la captura del usuario (5.5): portada,
 /// título, artista, E solo si YouTube la marca explícita y menú de
-/// tres puntos a la derecha y, donde se pide, descarga visible.
+/// tres puntos a la derecha; Descargar va dentro de ese menú.
 class SongRow extends ConsumerStatefulWidget {
   /// Alto exacto de la fila (portada 56 + aire 7+7). Las listas lo
   /// usan como extent fijo: el scroll no mide cada fila al entrar.
@@ -173,7 +175,6 @@ class SongRow extends ConsumerStatefulWidget {
     this.onDownload,
     this.extraActions = const <SongMenuExtraAction>[],
     this.showMenu = true,
-    this.showDownload = false,
     this.heroTag,
   });
 
@@ -185,10 +186,6 @@ class SongRow extends ConsumerStatefulWidget {
   final void Function(MediaItem item)? onDownload;
   final List<SongMenuExtraAction> extraActions;
   final bool showMenu;
-
-  /// Descarga visible (Inicio/Buscar): botón propio junto al menú,
-  /// no escondida dentro de los tres puntos. Biblioteca no lo pide.
-  final bool showDownload;
 
   /// Transición compartida de la portada al abrir álbum/artista/
   /// detalle desde esta fila. Null = sin vuelo (rolas que suenan).
@@ -324,21 +321,6 @@ class _SongRowState extends ConsumerState<SongRow> {
                       ],
                     ),
                   ),
-                  if (widget.showDownload &&
-                      onDownload != null &&
-                      item.browseId == null &&
-                      !item.isLocal)
-                    IconButton(
-                      icon: const Icon(
-                        CupertinoIcons.arrow_down_circle,
-                        size: 24,
-                      ),
-                      tooltip: context.s.download,
-                      onPressed: () {
-                        HapticFeedback.selectionClick();
-                        onDownload(item);
-                      },
-                    ),
                   if (showMenu)
                     SongMenuButton(
                       item: item,

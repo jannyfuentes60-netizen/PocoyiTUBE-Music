@@ -243,7 +243,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               item: item,
               queue: _songs,
               onTap: () => _open(item),
-              showDownload: true,
               onDownload: (downloadItem) =>
                   showDownloadSheet(context, ref, track: downloadItem),
             );

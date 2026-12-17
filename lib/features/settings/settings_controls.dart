@@ -9,6 +9,8 @@ import '../../core/channels/host_channel.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
+import '../../widgets/mornye_chrome.dart';
+import '../../widgets/pocoyi_pressable.dart';
 import 'settings_layout.dart';
 
 /// Controles reales compartidos por la configuración inicial y
@@ -128,27 +130,58 @@ class DownloadFolderControl extends ConsumerWidget {
   }
 }
 
-/// Fila de elección estilo BitChord: etiqueta + check 20 solo en
-/// la elegida, dentro de tarjeta plana radio 14.
+/// Opción segmentada liquid glass iOS 26 para Descargas.
 Widget _choiceRow(
   BuildContext context, {
   required String label,
   required bool selected,
   required VoidCallback onSelected,
 }) {
-  return SettingsRow(
-    title: label,
-    trailing: selected
-        ? Icon(
-            CupertinoIcons.checkmark,
-            size: 20,
-            color: Theme.of(context).colorScheme.primary,
-          )
-        : const SizedBox(width: 20),
+  final scheme = Theme.of(context).colorScheme;
+  return PocoyiPressable(
+    pressedScale: 0.96,
+    borderRadius: BorderRadius.circular(999),
     onTap: () {
       HapticFeedback.selectionClick();
       onSelected();
     },
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+      decoration: BoxDecoration(
+        color: selected
+            ? scheme.primary
+            : scheme.onSurface.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: scheme.onSurface.withValues(alpha: selected ? 0 : 0.10),
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          color: selected ? scheme.onPrimary : scheme.onSurface,
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _glassChoiceGroup(List<Widget> children) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: MornyeGlass.navigation(
+      radius: 28,
+      blurEnabled: true,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Wrap(spacing: 8, runSpacing: 8, children: children),
+      ),
+    ),
   );
 }
 
@@ -169,25 +202,19 @@ class DownloadDefaultsControls extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         SettingsSectionHeader(title: s.defaultFormat),
-        SettingsGroupCard(
-          dividerIndent: 16,
-          children: <Widget>[
-            for (final format in DownloadDefaults.formats)
-              _choiceRow(
-                context,
-                label: formatLabel(format),
-                selected: defaults.format == format,
-                onSelected: () => unawaited(
-                  ref.read(downloadDefaultsProvider.notifier).setFormat(format),
-                ),
+        _glassChoiceGroup(<Widget>[
+          for (final format in DownloadDefaults.formats)
+            _choiceRow(
+              context,
+              label: formatLabel(format),
+              selected: defaults.format == format,
+              onSelected: () => unawaited(
+                ref.read(downloadDefaultsProvider.notifier).setFormat(format),
               ),
-          ],
-        ),
+            ),
+        ]),
         SettingsSectionHeader(title: s.defaultQuality),
-        SettingsGroupCard(
-          dividerIndent: 16,
-          children: _qualityChips(context, ref, defaults),
-        ),
+        _glassChoiceGroup(_qualityChips(context, ref, defaults)),
       ],
     );
   }

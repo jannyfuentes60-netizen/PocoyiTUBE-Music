@@ -177,33 +177,23 @@ void main() {
     expect(PocoyiTheme.light.iconTheme.color, Colors.black);
   });
 
-  testWidgets('descarga visible solo donde se pide', (tester) async {
+  testWidgets('fila: solo tres puntos, sin botón de descarga', (tester) async {
     const item = MediaItem(
       id: 'abc12345678',
       title: 'Rola',
       channel: 'Artista',
     );
-    var downloads = 0;
-    Widget row(bool show) => ProviderScope(
-      child: MaterialApp(
-        theme: PocoyiTheme.dark,
-        home: Scaffold(
-          body: SongRow(
-            item: item,
-            onTap: () {},
-            showDownload: show,
-            onDownload: (_) => downloads++,
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: PocoyiTheme.dark,
+          home: Scaffold(
+            body: SongRow(item: item, onTap: () {}, onDownload: (_) {}),
           ),
         ),
       ),
     );
-    await tester.pumpWidget(row(true));
-    expect(find.byIcon(CupertinoIcons.arrow_down_circle), findsOneWidget);
     expect(find.byIcon(CupertinoIcons.ellipsis), findsOneWidget);
-    await tester.tap(find.byIcon(CupertinoIcons.arrow_down_circle));
-    await tester.pump();
-    expect(downloads, 1);
-    await tester.pumpWidget(row(false));
     expect(find.byIcon(CupertinoIcons.arrow_down_circle), findsNothing);
   });
 

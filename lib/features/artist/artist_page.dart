@@ -592,31 +592,48 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
     List<MediaItem> items, {
     required bool isList,
   }) {
-    Navigator.of(context).push<void>(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 340),
-        reverseTransitionDuration: const Duration(milliseconds: 300),
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            _ArtistSectionAllPage(title: title, items: items, isList: isList),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
-          return FadeTransition(
-            opacity: Tween<double>(begin: 0.55, end: 1).animate(curved),
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0.12, 0),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
-            ),
-          );
-        },
-      ),
-    );
+    ref.read(chromePinnedProvider.notifier).set(true);
+    ref.read(chromeCollapsedProvider.notifier).set(false);
+    Navigator.of(context)
+        .push<void>(
+          PageRouteBuilder<void>(
+            opaque: true,
+            transitionDuration: const Duration(milliseconds: 340),
+            reverseTransitionDuration: const Duration(milliseconds: 300),
+            pageBuilder: (context, animation, secondaryAnimation) =>
+                _ArtistSectionAllPage(
+                  title: title,
+                  items: items,
+                  isList: isList,
+                ),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  final curved = CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                    reverseCurve: Curves.easeInCubic,
+                  );
+                  return FadeTransition(
+                    opacity: Tween<double>(begin: 0.85, end: 1).animate(curved),
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0.08, 0),
+                        end: Offset.zero,
+                      ).animate(curved),
+                      child: ColoredBox(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        child: child,
+                      ),
+                    ),
+                  );
+                },
+          ),
+        )
+        .then((_) {
+          if (mounted) {
+            ref.read(chromePinnedProvider.notifier).set(false);
+          }
+        });
   }
 
   bool _isTopSongsSection(String title) {
@@ -761,21 +778,32 @@ class _ArtistSectionAllPage extends ConsumerWidget {
                 )
               else
                 SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  sliver: SliverGrid.builder(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: 18,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: SliverLayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.crossAxisExtent;
+                      final columns = width >= 760
+                          ? 4
+                          : width >= 540
+                          ? 3
+                          : 2;
+                      final cellWidth = (width - (columns - 1) * 14) / columns;
+                      return SliverGrid.builder(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          mainAxisSpacing: 20,
                           crossAxisSpacing: 14,
-                          childAspectRatio: 0.78,
+                          mainAxisExtent: cellWidth + 54,
                         ),
-                    itemCount: items.length,
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      return _ArtistShelfCard(
-                        item: item,
-                        origin: 'artist-all-$title:$index',
+                        itemCount: items.length,
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          return _ArtistShelfCard(
+                            item: item,
+                            origin: 'artist-all-$title:$index',
+                            coverSize: cellWidth,
+                          );
+                        },
                       );
                     },
                   ),
@@ -800,16 +828,21 @@ class _ArtistSectionAllPage extends ConsumerWidget {
 }
 
 class _ArtistShelfCard extends ConsumerWidget {
-  const _ArtistShelfCard({required this.item, required this.origin});
+  const _ArtistShelfCard({
+    required this.item,
+    required this.origin,
+    this.coverSize = 132,
+  });
 
   final MediaItem item;
   final String origin;
+  final double coverSize;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     return SizedBox(
-      width: 132,
+      width: coverSize,
       child: PocoyiPressable(
         visualOnly: true,
         pressedScale: 0.99,
@@ -822,7 +855,7 @@ class _ArtistShelfCard extends ConsumerWidget {
             ref,
             item,
             heroTag: coverHeroTag(origin, item),
-            heroFromRadius: item.isArtist ? 66 : 12,
+            heroFromRadius: item.isArtist ? coverSize / 2 : 14,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -833,15 +866,15 @@ class _ArtistShelfCard extends ConsumerWidget {
                     tag: item.browseId == null
                         ? null
                         : coverHeroTag(origin, item),
-                    radius: item.isArtist ? 66 : 12,
+                    radius: item.isArtist ? coverSize / 2 : 14,
                     otherRadius: item.isArtist ? 0 : 16,
                     imageUrl: item.thumbnailUrl,
                     child: CoverImage.forItem(
                       item,
-                      width: 132,
-                      height: 132,
+                      width: coverSize,
+                      height: coverSize,
                       borderRadius: BorderRadius.circular(
-                        item.isArtist ? 66 : 12,
+                        item.isArtist ? coverSize / 2 : 14,
                       ),
                     ),
                   ),
@@ -849,11 +882,12 @@ class _ArtistShelfCard extends ConsumerWidget {
                     top: 4,
                     right: 4,
                     child: item.browseId == null
-                        ? SongMenuButton(item: item, glass: true)
+                        ? SongMenuButton(item: item, glass: true, glassSize: 38)
                         : Builder(
                             builder: (buttonContext) => GlassCircleButton(
                               icon: CupertinoIcons.ellipsis,
                               tooltip: context.s.moreOptions,
+                              size: 38,
                               onPressed: () {
                                 final box = buttonContext.findRenderObject();
                                 final anchor = box is RenderBox

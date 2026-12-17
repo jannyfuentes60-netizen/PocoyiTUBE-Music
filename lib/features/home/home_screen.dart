@@ -13,11 +13,11 @@ import '../../core/providers/runtime_profile_provider.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/bottom_clearance.dart';
 import '../../widgets/desktop_platform.dart';
+import '../../widgets/collection_chrome.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
-import '../../widgets/mornye_chrome.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
 import 'visible_songs.dart';
@@ -415,7 +415,6 @@ class HomeScreen extends ConsumerWidget {
               subtitle: item.year == null
                   ? item.channel
                   : '${item.channel} • ${item.year}',
-              showDownload: true,
               onDownload: (downloadItem) =>
                   showDownloadSheet(context, ref, track: downloadItem),
               onTap: () => HomeScreen._play(
@@ -1301,9 +1300,8 @@ void _showItemMenu(
   }
 }
 
-/// Botones sobre una tarjeta de Inicio: en rolas, descarga visible
-/// Y tres puntos visibles, separados; ninguno reemplaza al otro ni
-/// el menú se esconde en long-press. En colecciones, tres puntos.
+/// Botón sobre una tarjeta de Inicio: SOLO tres puntos.
+/// Descargar va dentro de ese menú, sin botón standalone.
 class _HomeMenuButton extends ConsumerWidget {
   const _HomeMenuButton({required this.item});
 
@@ -1311,66 +1309,20 @@ class _HomeMenuButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (item.browseId == null && !item.isLocal) {
-      return MornyeGlass.navigation(
-        radius: 21,
-        blurEnabled: true,
-        samplesBackdrop: false,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            SizedBox.square(
-              dimension: 42,
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                icon: const Icon(
-                  CupertinoIcons.arrow_down_circle,
-                  size: 22,
-                  color: Colors.white,
-                ),
-                tooltip: context.s.download,
-                onPressed: () => showDownloadSheet(context, ref, track: item),
-              ),
-            ),
-            Builder(
-              builder: (buttonContext) => SizedBox.square(
-                dimension: 42,
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(
-                    CupertinoIcons.ellipsis,
-                    size: 22,
-                    color: Colors.white,
-                  ),
-                  tooltip: context.s.moreOptions,
-                  onPressed: () {
-                    final box = buttonContext.findRenderObject();
-                    final anchor = box is RenderBox
-                        ? box.localToGlobal(box.size.center(Offset.zero))
-                        : const Offset(320, 200);
-                    showSongContextMenu(
-                      context,
-                      ref,
-                      item,
-                      anchor: anchor,
-                      onDownload: (downloadItem) =>
-                          showDownloadSheet(context, ref, track: downloadItem),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
+    if (item.browseId == null) {
+      return SongMenuButton(
+        item: item,
+        glass: true,
+        glassSize: 38,
+        onDownload: (downloadItem) =>
+            showDownloadSheet(context, ref, track: downloadItem),
       );
     }
-    if (item.browseId == null) {
-      return SongMenuButton(item: item, glass: true);
-    }
     return Builder(
-      builder: (buttonContext) => IconButton(
-        icon: const Icon(CupertinoIcons.ellipsis, color: Colors.white),
+      builder: (buttonContext) => GlassCircleButton(
+        icon: CupertinoIcons.ellipsis,
         tooltip: context.s.moreOptions,
+        size: 38,
         onPressed: () {
           final box = buttonContext.findRenderObject();
           final anchor = box is RenderBox

@@ -152,6 +152,12 @@ final chromeCollapsedProvider = NotifierProvider<ChromeCollapsedNotifier, bool>(
   ChromeCollapsedNotifier.new,
 );
 
+/// Ver todo/detalle: pastilla de secciones y pastilla del
+/// reproductor visibles completas, sin plegarse con el scroll.
+final chromePinnedProvider = NotifierProvider<ChromeCollapsedNotifier, bool>(
+  ChromeCollapsedNotifier.new,
+);
+
 /// Impulso de aterrizaje de la portada (dip de la pastilla).
 ///
 /// El reproductor completo incrementa el contador al minimizarse; la

@@ -1014,19 +1014,50 @@ class _DownloadSettingsPage extends ConsumerWidget {
     return _SubPage(
       title: context.s.downloads,
       children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: MornyeGlass.navigation(
+            radius: 28,
+            blurEnabled: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Icon(CupertinoIcons.arrow_down_circle, size: 34),
+                  const SizedBox(height: 12),
+                  Text(
+                    context.s.downloads,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: <Widget>[
+                      _DownloadStat(
+                        label: context.s.completed,
+                        value: completed,
+                      ),
+                      _DownloadStat(
+                        label: context.s.inProgress,
+                        value: inProgress,
+                      ),
+                      _DownloadStat(label: context.s.failed, value: failed),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
         SettingsSectionHeader(title: context.s.downloadFolder),
         const DownloadFolderControl(),
         SettingsNote(text: context.s.folderNote),
         const DownloadDefaultsControls(),
         SettingsNote(text: context.s.defaultsNote),
-        SettingsSectionHeader(title: context.s.downloads),
-        SettingsGroupCard(
-          children: <Widget>[
-            _InfoTile(title: context.s.completed, subtitle: '$completed'),
-            _InfoTile(title: context.s.inProgress, subtitle: '$inProgress'),
-            _InfoTile(title: context.s.failed, subtitle: '$failed'),
-          ],
-        ),
       ],
     );
   }
@@ -1202,6 +1233,41 @@ class _AboutSettingsPage extends ConsumerWidget {
         ),
         SettingsNote(text: context.s.aboutNote),
       ],
+    );
+  }
+}
+
+class _DownloadStat extends StatelessWidget {
+  const _DownloadStat({required this.label, required this.value});
+
+  final String label;
+  final int value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            '$value',
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.4,
+            ),
+          ),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

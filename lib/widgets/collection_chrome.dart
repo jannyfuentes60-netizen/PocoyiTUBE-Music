@@ -166,23 +166,26 @@ class GlassCircleButton extends ConsumerWidget {
     required this.tooltip,
     required this.onPressed,
     this.selected = false,
+    this.size = 48,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
   final bool selected;
+  final double size;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final glassEnabled = ref.watch(glassActuallyEnabledProvider);
     return MornyeGlass.navigation(
-      radius: 24,
+      radius: size / 2,
       blurEnabled: glassEnabled,
       child: SizedBox.square(
-        dimension: 48,
+        dimension: size,
         child: IconButton(
-          icon: Icon(icon, size: 23),
+          padding: EdgeInsets.zero,
+          icon: Icon(icon, size: size >= 48 ? 23 : 20),
           color: selected ? Theme.of(context).colorScheme.primary : null,
           tooltip: tooltip,
           onPressed: onPressed == null

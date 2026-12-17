@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
 
 /// Sistema de layout compartido de Ajustes (fase 3.11).
@@ -348,10 +349,21 @@ class BitChordSettingsHeader extends StatelessWidget {
       height: 52,
       child: Row(
         children: <Widget>[
-          IconButton(
-            icon: const Icon(CupertinoIcons.chevron_left, size: 22),
-            tooltip: 'Volver',
-            onPressed: onBack ?? () => Navigator.maybePop(context),
+          Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: MornyeGlass.navigation(
+              radius: 22,
+              blurEnabled: true,
+              child: SizedBox.square(
+                dimension: 44,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(CupertinoIcons.chevron_left, size: 22),
+                  tooltip: 'Volver',
+                  onPressed: onBack ?? () => Navigator.maybePop(context),
+                ),
+              ),
+            ),
           ),
           Expanded(
             child: Text(
@@ -366,7 +378,7 @@ class BitChordSettingsHeader extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 48),
+          const SizedBox(width: 56),
         ],
       ),
     );
