@@ -120,6 +120,10 @@ class _PocoyiPressableState extends State<PocoyiPressable>
       builder: (context, child) {
         final t = _pressValue.value.clamp(0.0, 1.0);
         final scale = 1 - (1 - widget.pressedScale) * t;
+        // 1.0.8+92: en reposo (t=0, la inmensa mayoría de filas y
+        // tarjetas del scroll) no hay Transform: cada Transform
+        // promueve su propia capa aunque la escala sea 1.
+        if (t == 0) return child!;
         return Transform.scale(
           scale: scale,
           transformHitTests: false,

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../core/providers/providers.dart';
+import 'collapsing_title.dart';
 import 'cover_image.dart';
 import 'mornye_chrome.dart';
 import 'profile_glass_button.dart';
@@ -167,6 +168,7 @@ class GlassCircleButton extends ConsumerWidget {
     required this.onPressed,
     this.selected = false,
     this.size = 48,
+    this.samplesBackdrop = true,
   });
 
   final IconData icon;
@@ -175,12 +177,19 @@ class GlassCircleButton extends ConsumerWidget {
   final bool selected;
   final double size;
 
+  /// Falso dentro de listas que se deslizan (tarjetas de Inicio y
+  /// artista): el botón se pinta como vidrio sin muestrear el fondo
+  /// en cada frame de scroll, igual que SongMenuButton. El vidrio
+  /// protagonista (barras pegadas, acciones únicas) sigue muestreando.
+  final bool samplesBackdrop;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final glassEnabled = ref.watch(glassActuallyEnabledProvider);
     return MornyeGlass.navigation(
       radius: size / 2,
       blurEnabled: glassEnabled,
+      samplesBackdrop: samplesBackdrop,
       child: SizedBox.square(
         dimension: size,
         child: IconButton(
@@ -358,7 +367,11 @@ class _CollectionTopBarDelegate extends SliverPersistentHeaderDelegate {
       height: maxExtent - shrinkOffset.clamp(0.0, maxExtent - minExtent),
       child: Align(
         alignment: Alignment.topCenter,
-        child: CollectionTopBar(onShare: onShare, onMenu: onMenu),
+        // 1.0.8+92: la barra de vidrio se construye una vez; el
+        // delegate llama build en cada frame de scroll y recrear
+        // regresar + pastilla compartir/••• cada frame era jank
+        // en playlist/álbum/artista.
+        child: _CachedCollectionTopBar(onShare: onShare, onMenu: onMenu),
       ),
     );
   }
@@ -464,7 +477,7 @@ class _DetailTopBarDelegate extends SliverPersistentHeaderDelegate {
       oldDelegate.onBack != onBack;
 }
 
-class _DetailTopBar extends ConsumerWidget {
+class _DetailTopBar extends StatefulWidget {
   const _DetailTopBar({
     required this.title,
     required this.action,
@@ -479,21 +492,54 @@ class _DetailTopBar extends ConsumerWidget {
   final bool overlapsContent;
   final double shrinkOffset;
 
-  double get _compact => (shrinkOffset / 54).clamp(0.0, 1.0);
+  @override
+  State<_DetailTopBar> createState() => _DetailTopBarState();
+}
 
-  // Trayectoria alrededor del botón de regresar, sin cambiar el
-  // movimiento que ya gustó: primero el título se corre a la
-  // derecha (mientras sigue bajo los botones) y después sube ya
-  // libre, hasta quedar junto a regresar. Nunca pasa detrás de
-  // regresar ni del +/buscar de la derecha (right fijo en 76).
-  double get _leftT =>
-      Curves.easeInOut.transform((_compact / 0.42).clamp(0.0, 1.0));
+class _DetailTopBarState extends State<_DetailTopBar> {
+  double get _compact => (widget.shrinkOffset / 54).clamp(0.0, 1.0);
 
-  double get _topT =>
-      Curves.easeInOut.transform(((_compact - 0.28) / 0.72).clamp(0.0, 1.0));
+  /// 1.0.8+92 fluidez: la fila de botones de vidrio se construye
+  /// UNA vez. El delegate del sliver llama build en cada frame de
+  /// scroll; antes eso recreaba regresar/+ (superficies de vidrio
+  /// completas) cada frame mientras el título colapsaba.
+  Widget? _buttons;
+  Widget? _buttonsAction;
+  VoidCallback? _buttonsOnBack;
+  String? _buttonsBackLabel;
+
+  Widget _buttonRow(BuildContext context) {
+    final backLabel = context.s.back;
+    if (_buttons == null ||
+        _buttonsAction != widget.action ||
+        _buttonsOnBack != widget.onBack ||
+        _buttonsBackLabel != backLabel) {
+      _buttonsAction = widget.action;
+      _buttonsOnBack = widget.onBack;
+      _buttonsBackLabel = backLabel;
+      _buttons = Row(
+        children: <Widget>[
+          GlassCircleButton(
+            icon: CupertinoIcons.chevron_back,
+            tooltip: backLabel,
+            onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
+          ),
+          const Spacer(),
+          if (widget.action != null)
+            Hero(
+              tag: topProfileHeroTag,
+              flightShuttleBuilder: topProfileFlightShuttle,
+              child: widget.action!,
+            ),
+        ],
+      );
+    }
+    return _buttons!;
+  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
     return Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.none,
@@ -502,72 +548,62 @@ class _DetailTopBar extends ConsumerWidget {
         // un desvanecido suave cuando el contenido pasa debajo de
         // los botones flotantes. Nada de barra sólida borde a borde.
         Positioned.fill(
-          child: IgnorePointer(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: overlapsContent ? 1 : 0),
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              builder: (context, progress, _) {
-                final bg = Theme.of(context).scaffoldBackgroundColor;
-                return DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: <Color>[
-                        bg.withValues(alpha: 0.92 * progress),
-                        bg.withValues(alpha: 0.55 * progress),
-                        bg.withValues(alpha: 0),
-                      ],
-                      stops: const <double>[0, 0.72, 1],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
+          child: HeaderFadeGradient(visible: widget.overlapsContent),
         ),
         // Título sobre el degradado y bajo los botones en z-order,
-        // pero su trayectoria nunca se mete bajo ningún botón.
+        // pero su trayectoria nunca se mete bajo ningún botón:
+        // primero se corre a la derecha y después sube ya libre
+        // (right fijo en 76 para librar el +/buscar). Movimiento
+        // por transform sobre raster cacheado, sin re-layout del
+        // texto por frame (CollapsingLargeTitle).
         Positioned(
-          left: 20 + 56 * _leftT,
+          left: 20,
           right: 76,
-          top: MediaQuery.paddingOf(context).top + 66 - 46 * _topT,
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 34 - 12 * _compact,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              height: 1.1,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
+          top: top + 66,
+          child: CollapsingLargeTitle(
+            title: widget.title,
+            compact: _compact,
+            leftShift: 56,
+            topShift: 46,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
         ),
         Positioned(
           left: 16,
           right: 16,
-          top: MediaQuery.paddingOf(context).top + 8,
-          child: Row(
-            children: <Widget>[
-              GlassCircleButton(
-                icon: CupertinoIcons.chevron_back,
-                tooltip: context.s.back,
-                onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-              ),
-              const Spacer(),
-              if (action != null)
-                Hero(
-                  tag: topProfileHeroTag,
-                  flightShuttleBuilder: topProfileFlightShuttle,
-                  child: action!,
-                ),
-            ],
-          ),
+          top: top + 8,
+          child: _buttonRow(context),
         ),
       ],
     );
+  }
+}
+
+class _CachedCollectionTopBar extends StatefulWidget {
+  const _CachedCollectionTopBar({required this.onShare, required this.onMenu});
+
+  final VoidCallback onShare;
+  final void Function(Offset anchor) onMenu;
+
+  @override
+  State<_CachedCollectionTopBar> createState() =>
+      _CachedCollectionTopBarState();
+}
+
+class _CachedCollectionTopBarState extends State<_CachedCollectionTopBar> {
+  Widget? _bar;
+  VoidCallback? _barOnShare;
+  void Function(Offset anchor)? _barOnMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_bar == null ||
+        _barOnShare != widget.onShare ||
+        _barOnMenu != widget.onMenu) {
+      _barOnShare = widget.onShare;
+      _barOnMenu = widget.onMenu;
+      _bar = CollectionTopBar(onShare: widget.onShare, onMenu: widget.onMenu);
+    }
+    return _bar!;
   }
 }

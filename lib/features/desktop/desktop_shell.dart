@@ -572,10 +572,13 @@ class _DesktopQueuePanel extends ConsumerWidget {
                   : ListView.builder(
                       addAutomaticKeepAlives: false,
                       padding: const EdgeInsets.only(bottom: 12),
+                      // Fila 44 + padding 6+6 = 56 exactos.
+                      itemExtent: 56,
                       itemCount: queue.length,
                       itemBuilder: (context, index) {
                         final track = queue[index];
                         return _QueueRow(
+                          key: ValueKey('desktop-queue-${track.videoId}-$index'),
                           track: track,
                           current: index == currentIndex,
                           onTap: () =>
@@ -599,6 +602,7 @@ class _DesktopQueuePanel extends ConsumerWidget {
 
 class _QueueRow extends StatefulWidget {
   const _QueueRow({
+    super.key,
     required this.track,
     required this.current,
     required this.onTap,

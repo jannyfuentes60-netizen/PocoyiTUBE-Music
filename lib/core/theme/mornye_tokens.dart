@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'mornye_theme.dart';
+import 'pocoyi_font.dart';
 
 /// Tokens de Mornye + paleta PocoyiTUBE, copiados de la investigación
 /// (`v1.12.0-mornye-investigacion.md` §§2-6) y de la paleta exacta del
@@ -53,6 +54,9 @@ abstract final class MornyeRed {
 /// Tema claro/oscuro de la app.
 abstract final class PocoyiTheme {
   static final ThemeData dark = ThemeData(
+    // 1.0.8+92: Inter (gemela legal de SF Pro) en TODA la app.
+    fontFamily: PocoyiFont.family,
+    fontFamilyFallback: PocoyiFont.fallback,
     brightness: Brightness.dark,
     scaffoldBackgroundColor: PocoyiColors.darkBackground,
     colorScheme: const ColorScheme.dark(
@@ -80,21 +84,25 @@ abstract final class PocoyiTheme {
     // 1.0.8+81: todo un pelín más grande (pedido del usuario).
     // Escala tipográfica iOS, no un zoom que rompa layouts fijos.
     textTheme: const TextTheme(
-      displayLarge: TextStyle(fontSize: 58, height: 1.05),
-      displayMedium: TextStyle(fontSize: 47, height: 1.08),
-      displaySmall: TextStyle(fontSize: 38, height: 1.1),
-      headlineLarge: TextStyle(fontSize: 34, height: 1.12),
-      headlineMedium: TextStyle(fontSize: 30, height: 1.15),
-      headlineSmall: TextStyle(fontSize: 25, height: 1.18),
-      titleLarge: TextStyle(fontSize: 23, height: 1.2),
-      titleMedium: TextStyle(fontSize: 17.5, height: 1.25),
-      titleSmall: TextStyle(fontSize: 15.5, height: 1.3),
-      bodyLarge: TextStyle(fontSize: 17, height: 1.35),
-      bodyMedium: TextStyle(fontSize: 15.5, height: 1.35),
-      bodySmall: TextStyle(fontSize: 13.5, height: 1.35),
-      labelLarge: TextStyle(fontSize: 15, height: 1.3),
-      labelMedium: TextStyle(fontSize: 13, height: 1.3),
-      labelSmall: TextStyle(fontSize: 12, height: 1.3),
+      displayLarge: TextStyle(fontSize: 58, height: 1.05, letterSpacing: -1.2),
+      displayMedium: TextStyle(fontSize: 47, height: 1.08, letterSpacing: -0.9),
+      displaySmall: TextStyle(fontSize: 38, height: 1.1, letterSpacing: -0.7),
+      headlineLarge: TextStyle(fontSize: 34, height: 1.12, letterSpacing: -0.6),
+      headlineMedium: TextStyle(
+        fontSize: 30,
+        height: 1.15,
+        letterSpacing: -0.5,
+      ),
+      headlineSmall: TextStyle(fontSize: 25, height: 1.18, letterSpacing: -0.4),
+      titleLarge: TextStyle(fontSize: 23, height: 1.2, letterSpacing: -0.4),
+      titleMedium: TextStyle(fontSize: 17.5, height: 1.25, letterSpacing: -0.3),
+      titleSmall: TextStyle(fontSize: 15.5, height: 1.3, letterSpacing: -0.2),
+      bodyLarge: TextStyle(fontSize: 17, height: 1.35, letterSpacing: -0.25),
+      bodyMedium: TextStyle(fontSize: 15.5, height: 1.35, letterSpacing: -0.2),
+      bodySmall: TextStyle(fontSize: 13.5, height: 1.35, letterSpacing: -0.1),
+      labelLarge: TextStyle(fontSize: 15, height: 1.3, letterSpacing: -0.15),
+      labelMedium: TextStyle(fontSize: 13, height: 1.3, letterSpacing: -0.05),
+      labelSmall: TextStyle(fontSize: 12, height: 1.3, letterSpacing: 0),
     ),
     // 1.0.8+82: color EXPLÍCITO. En la +81 el iconTheme solo traía
     // tamaño y Flutter ya no aplicaba su color por defecto
@@ -145,7 +153,11 @@ abstract final class PocoyiTheme {
         fontWeight: FontWeight.w700,
         letterSpacing: -0.4,
       ),
-      contentTextStyle: const TextStyle(fontSize: 15.5, height: 1.35),
+      contentTextStyle: const TextStyle(
+        fontSize: 15.5,
+        height: 1.35,
+        letterSpacing: -0.2,
+      ),
     ),
     splashColor: Colors.transparent,
     highlightColor: Colors.white.withValues(alpha: 0.08),
@@ -172,6 +184,8 @@ abstract final class PocoyiTheme {
   );
 
   static final ThemeData light = ThemeData(
+    fontFamily: PocoyiFont.family,
+    fontFamilyFallback: PocoyiFont.fallback,
     brightness: Brightness.light,
     scaffoldBackgroundColor: PocoyiColors.lightBackground,
     colorScheme: const ColorScheme.light(
@@ -193,21 +207,25 @@ abstract final class PocoyiTheme {
     // 1.0.8+81: todo un pelín más grande (pedido del usuario).
     // Escala tipográfica iOS, no un zoom que rompa layouts fijos.
     textTheme: const TextTheme(
-      displayLarge: TextStyle(fontSize: 58, height: 1.05),
-      displayMedium: TextStyle(fontSize: 47, height: 1.08),
-      displaySmall: TextStyle(fontSize: 38, height: 1.1),
-      headlineLarge: TextStyle(fontSize: 34, height: 1.12),
-      headlineMedium: TextStyle(fontSize: 30, height: 1.15),
-      headlineSmall: TextStyle(fontSize: 25, height: 1.18),
-      titleLarge: TextStyle(fontSize: 23, height: 1.2),
-      titleMedium: TextStyle(fontSize: 17.5, height: 1.25),
-      titleSmall: TextStyle(fontSize: 15.5, height: 1.3),
-      bodyLarge: TextStyle(fontSize: 17, height: 1.35),
-      bodyMedium: TextStyle(fontSize: 15.5, height: 1.35),
-      bodySmall: TextStyle(fontSize: 13.5, height: 1.35),
-      labelLarge: TextStyle(fontSize: 15, height: 1.3),
-      labelMedium: TextStyle(fontSize: 13, height: 1.3),
-      labelSmall: TextStyle(fontSize: 12, height: 1.3),
+      displayLarge: TextStyle(fontSize: 58, height: 1.05, letterSpacing: -1.2),
+      displayMedium: TextStyle(fontSize: 47, height: 1.08, letterSpacing: -0.9),
+      displaySmall: TextStyle(fontSize: 38, height: 1.1, letterSpacing: -0.7),
+      headlineLarge: TextStyle(fontSize: 34, height: 1.12, letterSpacing: -0.6),
+      headlineMedium: TextStyle(
+        fontSize: 30,
+        height: 1.15,
+        letterSpacing: -0.5,
+      ),
+      headlineSmall: TextStyle(fontSize: 25, height: 1.18, letterSpacing: -0.4),
+      titleLarge: TextStyle(fontSize: 23, height: 1.2, letterSpacing: -0.4),
+      titleMedium: TextStyle(fontSize: 17.5, height: 1.25, letterSpacing: -0.3),
+      titleSmall: TextStyle(fontSize: 15.5, height: 1.3, letterSpacing: -0.2),
+      bodyLarge: TextStyle(fontSize: 17, height: 1.35, letterSpacing: -0.25),
+      bodyMedium: TextStyle(fontSize: 15.5, height: 1.35, letterSpacing: -0.2),
+      bodySmall: TextStyle(fontSize: 13.5, height: 1.35, letterSpacing: -0.1),
+      labelLarge: TextStyle(fontSize: 15, height: 1.3, letterSpacing: -0.15),
+      labelMedium: TextStyle(fontSize: 13, height: 1.3, letterSpacing: -0.05),
+      labelSmall: TextStyle(fontSize: 12, height: 1.3, letterSpacing: 0),
     ),
     iconTheme: const IconThemeData(size: 26, color: Colors.black),
     primaryIconTheme: const IconThemeData(size: 26, color: Colors.black),
@@ -254,7 +272,11 @@ abstract final class PocoyiTheme {
         fontWeight: FontWeight.w700,
         letterSpacing: -0.4,
       ),
-      contentTextStyle: const TextStyle(fontSize: 15.5, height: 1.35),
+      contentTextStyle: const TextStyle(
+        fontSize: 15.5,
+        height: 1.35,
+        letterSpacing: -0.2,
+      ),
     ),
     splashColor: Colors.transparent,
     highlightColor: Colors.black.withValues(alpha: 0.06),

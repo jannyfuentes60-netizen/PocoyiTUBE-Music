@@ -12,6 +12,7 @@ import 'package:pocoyitube_music/core/providers/providers.dart';
 import 'package:pocoyitube_music/core/theme/mornye_tokens.dart';
 import 'package:pocoyitube_music/features/settings/settings_layout.dart';
 import 'package:pocoyitube_music/widgets/collection_chrome.dart';
+import 'package:pocoyitube_music/widgets/collapsing_title.dart';
 import 'package:pocoyitube_music/widgets/mornye_bottom_bar.dart';
 import 'package:pocoyitube_music/widgets/mornye_chrome.dart';
 import 'package:pocoyitube_music/widgets/pocoyi_pressable.dart';
@@ -129,13 +130,17 @@ void main() {
     await gesture.moveBy(const Offset(0, 40));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    final withdrawn = tester.widget<Transform>(
+    // 1.0.8+92: en reposo ya no hay Transform (cada uno promovía
+    // capa en cada fila del scroll); si existe, escala ~1.
+    final transforms = tester.widgetList<Transform>(
       find.descendant(
         of: find.byType(PocoyiPressable),
         matching: find.byType(Transform),
       ),
     );
-    expect(withdrawn.transform.storage[0], closeTo(1, 0.01));
+    if (transforms.isNotEmpty) {
+      expect(transforms.first.transform.storage[0], closeTo(1, 0.01));
+    }
     await gesture.up();
     await tester.pump();
     expect(taps, 0);
@@ -225,8 +230,24 @@ void main() {
           ),
         ),
       );
+      // 1.0.8+92: el colapso es por Transform.scale sobre el texto
+      // layouteado una vez a 34 (sin re-layout por frame); el
+      // tamaño efectivo sigue siendo 34 → 27 → 20 continuo.
       final title = tester.widget<Text>(find.text('Descargas'));
-      expect(title.style?.fontSize, size);
+      expect(title.style?.fontSize, 34);
+      final transforms = tester
+          .widgetList<Transform>(
+            find.descendant(
+              of: find.byType(CollapsingLargeTitle),
+              matching: find.byType(Transform),
+            ),
+          )
+          .toList();
+      // translate (escala 1) + scale del colapso.
+      final scale = transforms
+          .map((t) => t.transform.storage[0])
+          .reduce((a, b) => a < b ? a : b);
+      expect(34 * scale, closeTo(size, 0.01));
       expect(find.byType(MornyeGlass), findsOneWidget);
     }
   });

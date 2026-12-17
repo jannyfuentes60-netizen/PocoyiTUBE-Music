@@ -367,6 +367,18 @@ final downloadCatalogProvider =
       DownloadCatalogNotifier.new,
     );
 
+/// Una descarga por id (1.0.8+92 fluidez): cada fila de Descargas
+/// se suscribe solo a SU descarga. Antes cada fila visible escuchaba
+/// la lista entera y hacía `where` sobre todas en cada tick de
+/// progreso: O(visibles × total) por tick mientras se desliza.
+final downloadByIdProvider = Provider.family<DownloadEntity?, String>((ref, id) {
+  return ref.watch(
+    downloadsProvider.select(
+      (async) => async.value?.where((d) => d.id == id).firstOrNull,
+    ),
+  );
+});
+
 /// Orden/visibilidad de las secciones del inicio (Edit Home).
 ///
 /// Sin host conectado viene vacío y el inicio usa el orden de fábrica

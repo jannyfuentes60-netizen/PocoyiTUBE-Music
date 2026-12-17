@@ -9,6 +9,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/models/media.dart';
 import '../../core/models/navigation_args.dart';
 import '../../core/providers/providers.dart';
+import '../../core/theme/mornye_motion.dart';
 import '../../widgets/bottom_clearance.dart';
 import '../../widgets/collection_chrome.dart';
 import '../../widgets/cover_hero.dart';
@@ -470,79 +471,73 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                             : null,
                       ),
                     ),
-                    SliverToBoxAdapter(
-                      child: section.isList
-                          ? Column(
-                              children: <Widget>[
-                                for (
-                                  var entryIndex = 0;
-                                  entryIndex <
-                                      (section.items.length > 5
-                                          ? 5
-                                          : section.items.length);
-                                  entryIndex++
-                                )
-                                  SongRow(
-                                    item: section.items[entryIndex],
-                                    heroTag:
-                                        section.items[entryIndex].browseId ==
-                                            null
-                                        ? null
-                                        : coverHeroTag(
-                                            'artist-section-${identityHashCode(section)}:$entryIndex',
-                                            section.items[entryIndex],
-                                          ),
-                                    queue: section.items
-                                        .where((e) => e.browseId == null)
-                                        .toList(),
-                                    onTap: () => openMediaItem(
-                                      context,
-                                      ref,
-                                      section.items[entryIndex],
-                                      queue: section.items
-                                          .where((e) => e.browseId == null)
-                                          .toList(),
-                                      orderedCollection: true,
-                                      heroTag: coverHeroTag(
-                                        'artist-section-${identityHashCode(section)}:$entryIndex',
-                                        section.items[entryIndex],
-                                      ),
-                                      heroFromRadius:
-                                          section.items[entryIndex].isArtist
-                                          ? 26
-                                          : 8,
-                                    ),
-                                  ),
-                              ],
-                            )
-                          : SizedBox(
-                              height: 176,
-                              child: ListView.builder(
-                                addAutomaticKeepAlives: false,
-                                scrollDirection: Axis.horizontal,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                ),
-                                // Tarjeta 132 + hueco 14: extent fijo,
-                                // el scroll no mide cada tarjeta.
-                                itemExtent: 146,
-                                itemCount: section.items.length > 6
-                                    ? 6
-                                    : section.items.length,
-                                itemBuilder: (context, index) {
-                                  final entry = section.items[index];
-                                  return Padding(
-                                    padding: const EdgeInsets.only(right: 14),
-                                    child: _ArtistShelfCard(
-                                      item: entry,
-                                      origin:
-                                          'artist-shelf-${identityHashCode(section)}:$index',
-                                    ),
-                                  );
-                                },
-                              ),
+                    if (section.isList)
+                      // 1.0.8+92: sección lista como sliver perezoso de
+                      // extent fijo (antes Column ansiosa de 5 SongRow
+                      // dentro de SliverToBoxAdapter, sin keys y con la
+                      // cola recalculada por fila: where+toList ×2).
+                      SliverFixedExtentList.builder(
+                        itemExtent: SongRow.height,
+                        addAutomaticKeepAlives: false,
+                        itemCount: section.items.length > 5
+                            ? 5
+                            : section.items.length,
+                        itemBuilder: (context, entryIndex) {
+                          final entry = section.items[entryIndex];
+                          final heroTag = entry.browseId == null
+                              ? null
+                              : coverHeroTag(
+                                  'artist-section-${identityHashCode(section)}:$entryIndex',
+                                  entry,
+                                );
+                          return SongRow(
+                            key: ValueKey(
+                              'artist-section-${entry.browseId ?? entry.id}-$entryIndex',
                             ),
-                    ),
+                            item: entry,
+                            heroTag: heroTag,
+                            queue: section.songQueue,
+                            onTap: () => openMediaItem(
+                              context,
+                              ref,
+                              entry,
+                              queue: section.songQueue,
+                              orderedCollection: true,
+                              heroTag: heroTag,
+                              heroFromRadius: entry.isArtist ? 26 : 8,
+                            ),
+                          );
+                        },
+                      )
+                    else
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: 176,
+                          child: ListView.builder(
+                            addAutomaticKeepAlives: false,
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            itemExtent: 146,
+                            itemCount: section.items.length > 6
+                                ? 6
+                                : section.items.length,
+                            itemBuilder: (context, index) {
+                              final entry = section.items[index];
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 14),
+                                child: _ArtistShelfCard(
+                                  key: ValueKey(
+                                    'artist-shelf-${entry.browseId ?? entry.id}-$index',
+                                  ),
+                                  item: entry,
+                                  origin:
+                                      'artist-shelf-${identityHashCode(section)}:$index',
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
                   ],
                 if ((_page?.description.trim().isNotEmpty ??
                     false)) ...<Widget>[
@@ -594,11 +589,17 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
     List<MediaItem> items, {
     required bool isList,
   }) {
-    ref.read(chromePinnedProvider.notifier).set(true);
-    ref.read(chromeCollapsedProvider.notifier).set(false);
+    // 1.0.8+92: fijar el cromo DESPUÉS del primer frame de la
+    // ruta; hacerlo antes reconstruía la barra en el mismo frame
+    // del toque que construye Ver todo.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(chromePinnedProvider.notifier).set(true);
+      ref.read(chromeCollapsedProvider.notifier).set(false);
+    });
     Navigator.of(context)
         .push<void>(
-          PageRouteBuilder<void>(
+          SteadyPageRoute<void>(
             opaque: true,
             transitionDuration: const Duration(milliseconds: 340),
             reverseTransitionDuration: const Duration(milliseconds: 300),
@@ -610,22 +611,14 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                 ),
             transitionsBuilder:
                 (context, animation, secondaryAnimation, child) {
-                  final curved = CurvedAnimation(
-                    parent: animation,
-                    curve: Curves.easeOutCubic,
-                    reverseCurve: Curves.easeInCubic,
-                  );
-                  return FadeTransition(
-                    opacity: Tween<double>(begin: 0.85, end: 1).animate(curved),
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0.08, 0),
-                        end: Offset.zero,
-                      ).animate(curved),
-                      child: ColoredBox(
-                        color: Theme.of(context).scaffoldBackgroundColor,
-                        child: child,
-                      ),
+                  // 1.0.8+92: sin fundido de página entera; curva
+                  // creada una vez, no por tick.
+                  return MornyeSlideTransition(
+                    animation: animation,
+                    begin: const Offset(0.08, 0),
+                    child: ColoredBox(
+                      color: Theme.of(context).scaffoldBackgroundColor,
+                      child: child,
                     ),
                   );
                 },
@@ -780,10 +773,14 @@ class _ArtistSectionAllPage extends ConsumerWidget {
                           crossAxisSpacing: 14,
                           mainAxisExtent: cellWidth + 54,
                         ),
+                        addAutomaticKeepAlives: false,
                         itemCount: items.length,
                         itemBuilder: (context, index) {
                           final item = items[index];
                           return _ArtistShelfCard(
+                            key: ValueKey(
+                              'artist-all-${item.browseId ?? item.id}-$index',
+                            ),
                             item: item,
                             origin: 'artist-all-$title:$index',
                             coverSize: cellWidth,
@@ -804,6 +801,7 @@ class _ArtistSectionAllPage extends ConsumerWidget {
 
 class _ArtistShelfCard extends ConsumerWidget {
   const _ArtistShelfCard({
+    super.key,
     required this.item,
     required this.origin,
     this.coverSize = 132,
@@ -863,6 +861,7 @@ class _ArtistShelfCard extends ConsumerWidget {
                               icon: CupertinoIcons.ellipsis,
                               tooltip: context.s.moreOptions,
                               size: 38,
+                              samplesBackdrop: false,
                               onPressed: () {
                                 final box = buttonContext.findRenderObject();
                                 final anchor = box is RenderBox

@@ -75,6 +75,21 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
   /// expone reordenar, así que solo queda el estado del candado.
   bool _locked = false;
 
+  // 1.0.8+92: sublista cacheada por identidad de cola+inicio; antes
+  // `queue.sublist(start)` copiaba la cola en cada build.
+  List<PlayerTrack>? _upcomingCache;
+  List<PlayerTrack>? _queueCache;
+  int _startCache = -1;
+
+  List<PlayerTrack> _upcoming(List<PlayerTrack> queue, int start) {
+    if (identical(queue, _queueCache) && start == _startCache) {
+      return _upcomingCache!;
+    }
+    _queueCache = queue;
+    _startCache = start;
+    return _upcomingCache = queue.sublist(start);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -89,7 +104,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     // Solo lo que sigue (Mornye: `start = currentIndex + 1`,
     // `queue.sublist(start)`): la rola que suena no se lista.
     final start = (player.currentIndex + 1).clamp(0, player.queue.length);
-    final upcoming = player.queue.sublist(start);
+    final upcoming = _upcoming(player.queue, start);
     final autoplayOn = true; // El autoplay lo maneja el host siempre.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -239,6 +254,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
               itemBuilder: (context, index) {
                 final track = upcoming[index];
                 return ListTile(
+                  key: ValueKey('upnext-${track.videoId}-${start + index}'),
                   contentPadding: const EdgeInsetsDirectional.only(start: 12),
                   minTileHeight: 60,
                   minVerticalPadding: 6,

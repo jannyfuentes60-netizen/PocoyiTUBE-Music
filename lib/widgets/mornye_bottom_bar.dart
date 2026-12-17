@@ -33,6 +33,21 @@ class MornyeChrome {
   double _down = 0;
   double _up = 0;
 
+  /// 1.0.8+92 fluidez: tras voltear (colapsar/expandir) se ignora
+  /// el volteo inverso por scroll durante 350 ms. Sin esto, ir y
+  /// venir con scrolls cortos en Inicio/Biblioteca/Buscar
+  /// redisparaba el morph completo en cadena, cada uno con sus
+  /// rebuilds de vidrio en pleno scroll: el lag que se sentía al
+  /// dividirse secciones y reproductor. Llegar arriba y expandir a
+  /// mano siguen siendo inmediatos.
+  // Sin arrancar: el primer volteo tras crear el cromo no debe
+  // caer en cooldown (solo los volteos siguientes).
+  final Stopwatch _sinceFlip = Stopwatch();
+  static const int _flipCooldownMs = 350;
+
+  bool get _coolingDown =>
+      _sinceFlip.isRunning && _sinceFlip.elapsedMilliseconds < _flipCooldownMs;
+
   bool get collapsed => _collapsed;
 
   /// Expande a mano (picar la bolita de la sección actual en
@@ -42,6 +57,9 @@ class MornyeChrome {
   void expand() {
     _down = 0;
     _up = 0;
+    _sinceFlip
+      ..reset()
+      ..start();
     _set(false);
   }
 
@@ -61,6 +79,11 @@ class MornyeChrome {
     }
     if (notification is ScrollUpdateNotification) {
       if (metrics.pixels <= metrics.minScrollExtent + 12) {
+        if (_collapsed) {
+          _sinceFlip
+            ..reset()
+            ..start();
+        }
         _set(false);
         _down = 0;
         _up = 0;
@@ -73,11 +96,21 @@ class MornyeChrome {
       if (delta > 0) {
         _down += delta;
         _up = 0;
-        if (_down >= MornyeBarSizes.foldThresholdDp) _set(true);
+        if (_down >= MornyeBarSizes.foldThresholdDp && !_coolingDown) {
+          _sinceFlip
+            ..reset()
+            ..start();
+          _set(true);
+        }
       } else if (delta < 0) {
         _up += -delta;
         _down = 0;
-        if (_up >= MornyeBarSizes.foldThresholdDp) _set(false);
+        if (_up >= MornyeBarSizes.foldThresholdDp && !_coolingDown) {
+          _sinceFlip
+            ..reset()
+            ..start();
+          _set(false);
+        }
       }
     }
     return false;
@@ -201,6 +234,21 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   final _frostedBackdropKey = BackdropKey();
   Widget? _player;
   bool? _playerCompact;
+
+  /// 1.0.8+92 fluidez: subárbol del morph memoizado por amount.
+  /// Tras el snap (amount = 1, ~300 ms) el spring sigue corriendo
+  /// ~400 ms más solo para el wobble de las cápsulas; sin esto el
+  /// AnimatedBuilder reconstruía TODO el árbol (vidrios incluidos)
+  /// cada tick con la geometría ya idéntica. El wobble vive ahora
+  /// en su propio AnimatedBuilder dentro de cada cápsula. La caché
+  /// se limpia en cada build() (cambios de pestaña/descargas/
+  /// vidrio), nunca entre ticks.
+  Widget? _cachedMorphTree;
+  double? _cachedMorphAmount;
+  double? _cachedMorphTarget;
+  bool? _cachedMorphHasPlayer;
+  Widget? _cachedTabStack;
+  double? _cachedTabBase;
   String? _cachedLabelText;
   TextStyle? _cachedLabelStyle;
   TextDirection? _cachedLabelDirection;
@@ -293,6 +341,9 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
       playerStateProvider.select((state) => state.hasTrack),
     );
     final liquidGlass = ref.watch(mornyeLiquidGlassProvider);
+    final glassLevel = ref.watch(mornyeGlassLevelProvider);
+    _cachedMorphTree = null;
+    _cachedTabStack = null;
     // Insignia de Biblioteca (5.5): solo el CONTEO de descargas
     // activas, con select: los ticks de progreso no reconstruyen
     // la barra, solo cambia cuando entra/sale una descarga activa.
@@ -336,17 +387,10 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     final scheme = Theme.of(context).colorScheme;
     final accent = MornyeRed.redOf(context);
     final inactiveIconColor = scheme.onSurface;
-    if (_player == null || _playerCompact != collapsed) {
-      _playerCompact = collapsed;
-      _player = RepaintBoundary(
-        child: MiniPlayer(
-          key: const ValueKey<String>('mornye-mini-player'),
-          compact: collapsed,
-          bare: false,
-        ),
-      );
-    }
-    final player = _player!;
+    // 1.0.8+92: el MiniPlayer cambia a compacto a mitad del morph
+    // (baseAmount > 0.5, dentro del builder), no en el frame en
+    // que el scroll dispara la división: ese frame ya viene
+    // cargado con el scroll y recrear la fila ahí era un hitch.
     // Insignia rosa con el número (captura 5.5), sobre el icono de
     // Biblioteca. Sin descargas activas no existe.
     Widget libraryBadge({required double top, required double end}) {
@@ -421,22 +465,28 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Visibility(
-                        visible: !hidden.contains(index),
-                        maintainSize: true,
-                        maintainAnimation: true,
-                        maintainState: true,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: <Widget>[
-                            Icon(
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: <Widget>[
+                          Visibility(
+                            visible: !hidden.contains(index),
+                            maintainSize: true,
+                            maintainAnimation: true,
+                            maintainState: true,
+                            child: Icon(
                               selected ? dest.activeIcon : dest.icon,
                               size: MornyeBarSizes.iconSize,
                               color: color,
                             ),
-                            if (index == 1) libraryBadge(top: -7, end: -11),
-                          ],
-                        ),
+                          ),
+                          // La insignia queda en la pastilla aunque el
+                          // icono viaje (1.0.8+92: siempre foldingTabs,
+                          // sin swap que reconstruya los ítems); si
+                          // Biblioteca es el círculo izquierdo, su
+                          // insignia también viaja y esta se desvanece
+                          // con el primer plano.
+                          if (index == 1) libraryBadge(top: -7, end: -11),
+                        ],
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -459,7 +509,14 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
       );
     }
 
-    final fullTabs = tabs(hideMovingIcons: false);
+    // 1.0.8+92: SIEMPRE la variante con iconos viajeros. Antes se
+    // construían ambas y al cruzar iconAmount == 0 se intercambiaban:
+    // el itemBuilder nuevo invalidaba los ítems de la píldora
+    // (_items = null) y la fila entera se reconstruía en el primer
+    // frame de colapsar y en el último de expandir. En reposo los
+    // iconos viajeros quedan exactamente sobre su pestaña (mismo
+    // glifo y color), sin tocar (IgnorePointer) y fuera de
+    // semántica: visual idéntico, cero swap.
     final foldingTabs = tabs(hideMovingIcons: true);
     // Los botones compactos se mantienen durante el pliegue; solo su
     // lugar, tamaño y vidrio siguen la animación, así cada frame
@@ -561,22 +618,35 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                 : clamped < 0.005
                 ? 0.0
                 : clamped;
+            // 1.0.8+92: amount idéntico = árbol idéntico. Tras el
+            // snap el spring sigue ~400 ms para el wobble; devolver
+            // la misma instancia evita reconstruir vidrios y filas
+            // cada tick (el wobble anima en su propio builder).
+            if (_cachedMorphTree != null &&
+                _cachedMorphAmount == amount &&
+                _cachedMorphTarget == _target &&
+                _cachedMorphHasPlayer == hasPlayer) {
+              return _cachedMorphTree!;
+            }
             final phases = mornyeBarMorphPhases(amount, _target);
             final iconAmount = phases.icon;
             final baseAmount = phases.base;
-            // Una cápsula crece rápido fuera de la barra y se estira
-            // según su velocidad, como una gota de vidrio.
-            final grown =
-                math.pow(baseAmount, 0.6) * (1 + (fold - clamped).abs() * 2);
-            final stretch = (_controller.velocity.abs() * 0.045).clamp(
-              0.0,
-              0.28,
-            );
-            final drop = Matrix4.diagonal3Values(
-              grown * (1 + stretch),
-              grown * (1 - stretch * 0.6),
-              1,
-            );
+
+            // MiniPlayer compacto a mitad del morph, no en el
+            // frame del disparo (ver build()).
+            final wantCompact = baseAmount > 0.5;
+            if (_player == null || _playerCompact != wantCompact) {
+              _playerCompact = wantCompact;
+              _player = RepaintBoundary(
+                child: MiniPlayer(
+                  key: const ValueKey<String>('mornye-mini-player'),
+                  compact: wantCompact,
+                  bare: false,
+                ),
+              );
+            }
+            final player = _player!;
+
             Widget movingIcon({
               required bool leading,
               required Widget surface,
@@ -587,52 +657,102 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                   ((leading ? origin : constraints.maxWidth - origin) - 27) *
                   (1 - iconAmount);
               const size = _compactSize;
-              final shown = iconAmount != 0;
+              const shown = true;
+              // 1.0.8+92: el icono viaja por Transform.translate
+              // desde su destino final (paint), no animando
+              // start/end/bottom del Positioned (layout del Stack
+              // cada frame). El wobble de gota (overshoot +
+              // estiramiento por velocidad) corre en su propio
+              // AnimatedBuilder con la superficie cacheada: sigue
+              // vivo tras el snap sin reconstruir la barra.
               return PositionedDirectional(
-                start: leading ? offset : null,
-                end: leading ? null : offset,
-                bottom:
-                    fullIconBottom * (1 - iconAmount) + 27 * iconAmount - 27,
+                start: leading ? 0 : null,
+                end: leading ? null : 0,
+                bottom: 0,
                 width: size,
                 height: size,
-                child: IgnorePointer(
-                  ignoring: iconAmount < 0.5,
-                  child: ExcludeSemantics(
-                    excluding: iconAmount < 0.5,
-                    child: MornyeGlassPress(
-                      radius: size / 2,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Positioned.fill(
-                            child: Offstage(
-                              // El vidrio de la barra se convierte en el
-                              // círculo izquierdo y cede solo cuando ya
-                              // lo es; el derecho lleva su superficie
-                              // desde que empieza el pliegue.
-                              offstage: leading
-                                  ? baseAmount < 1
-                                  : baseAmount == 0,
-                              child: Transform(
-                                alignment: Alignment.center,
-                                transform: drop,
-                                transformHitTests: false,
-                                // Al plegar, una cápsula cruza la barra
-                                // y necesita su propio muestreo de fondo.
-                                child: baseAmount == 1
-                                    ? BackdropGroup(
-                                        backdropKey: _frostedBackdropKey,
-                                        child: surface,
-                                      )
-                                    : GlassBackdropGroup(child: surface),
+                child: Transform.translate(
+                  offset: Offset(
+                    leading ? offset : -offset,
+                    -(fullIconBottom - 27) * (1 - iconAmount),
+                  ),
+                  child: IgnorePointer(
+                    ignoring: iconAmount < 0.5,
+                    child: ExcludeSemantics(
+                      excluding: iconAmount < 0.5,
+                      child: MornyeGlassPress(
+                        radius: size / 2,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Positioned.fill(
+                              child: Offstage(
+                                // El vidrio de la barra se convierte en el
+                                // círculo izquierdo y cede solo cuando ya
+                                // lo es; el derecho lleva su superficie
+                                // desde que empieza el pliegue.
+                                offstage: leading
+                                    ? baseAmount < 1
+                                    : baseAmount == 0,
+                                child: AnimatedBuilder(
+                                  animation: _controller,
+                                  child: surface,
+                                  builder: (context, child) {
+                                    final f = _controller.value;
+                                    final c = f.clamp(0.0, 1.0);
+                                    final a = c > 0.995
+                                        ? 1.0
+                                        : c < 0.005
+                                        ? 0.0
+                                        : c;
+                                    final base = mornyeBarMorphPhases(
+                                      a,
+                                      _target,
+                                    ).base;
+                                    final grown =
+                                        math.pow(base, 0.6) *
+                                        (1 + (f - c).abs() * 2);
+                                    final stretch =
+                                        (_controller.velocity.abs() * 0.045)
+                                            .clamp(0.0, 0.28);
+                                    return Transform(
+                                      alignment: Alignment.center,
+                                      transform: Matrix4.diagonal3Values(
+                                        grown * (1 + stretch),
+                                        grown * (1 - stretch * 0.6),
+                                        1,
+                                      ),
+                                      transformHitTests: false,
+                                      // 1.0.8+92: wrapper de backdrop
+                                      // CONSTANTE por nivel de vidrio,
+                                      // no por fase. Antes la cápsula
+                                      // iba en su propio grupo durante
+                                      // el morph y cambiaba de tipo de
+                                      // wrapper justo al aterrizar
+                                      // (baseAmount == 1): pase de
+                                      // backdrop separado + registro
+                                      // rehecho en el frame final. En
+                                      // frost se une al lote compartido
+                                      // de la columna; en liquid hereda
+                                      // el grupo externo de la barra.
+                                      child:
+                                          glassLevel == MornyeGlassLevel.liquid
+                                          ? child
+                                          : BackdropGroup(
+                                              backdropKey: _frostedBackdropKey,
+                                              child: child!,
+                                            ),
+                                    );
+                                  },
+                                ),
                               ),
                             ),
-                          ),
-                          compactButtons[(leading, shown)] ??= compactButton(
-                            leading: leading,
-                            shown: shown,
-                          ),
-                        ],
+                            compactButtons[(leading, shown)] ??= compactButton(
+                              leading: leading,
+                              shown: shown,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -644,37 +764,48 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             // (ancho y alto) hasta el círculo izquierdo mientras el
             // primer plano se desvanece. El vidrio abraza la píldora sin
             // pad exterior: 64 de alto, radio 32 → 26.
-            Widget tabStack({required bool hideMovingIcons}) => Stack(
-              children: [
-                Align(
-                  alignment: AlignmentDirectional.bottomStart,
-                  child: SizedBox(
-                    width: lerpDouble(
-                      constraints.maxWidth,
-                      _compactSize,
-                      baseAmount,
-                    ),
-                    height: lerpDouble(
-                      MornyeBarSizes.tabBarHeight,
-                      _compactSize,
-                      baseAmount,
-                    ),
-                    child: MornyeGlass.navigation(
-                      blurEnabled: blurEnabled,
-                      tintOpacity: MornyeTheme.navigationOpacity(context),
-                      radius: lerpDouble(33, 27, baseAmount)!,
-                      child: const SizedBox.expand(),
+            // 1.0.8+92: cacheado por baseAmount — durante la fase de
+            // iconos (base = 0) y tras el snap (base = 1) la
+            // geometría no cambia y no se reconstruye el vidrio.
+            Widget tabStack() {
+              if (_cachedTabStack != null && _cachedTabBase == baseAmount) {
+                return _cachedTabStack!;
+              }
+              final built = Stack(
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.bottomStart,
+                    child: SizedBox(
+                      width: lerpDouble(
+                        constraints.maxWidth,
+                        _compactSize,
+                        baseAmount,
+                      ),
+                      height: lerpDouble(
+                        MornyeBarSizes.tabBarHeight,
+                        _compactSize,
+                        baseAmount,
+                      ),
+                      child: MornyeGlass.navigation(
+                        blurEnabled: blurEnabled,
+                        tintOpacity: MornyeTheme.navigationOpacity(context),
+                        radius: lerpDouble(33, 27, baseAmount)!,
+                        child: const SizedBox.expand(),
+                      ),
                     ),
                   ),
-                ),
-                hideMovingIcons ? foldingTabs : fullTabs,
-              ],
-            );
+                  foldingTabs,
+                ],
+              );
+              _cachedTabStack = built;
+              _cachedTabBase = baseAmount;
+              return built;
+            }
 
             // Mantener estable el grupo de blur de la pastilla y las
             // pestañas durante el pliegue. Las cápsulas laterales se
             // unen cuando ya están fuera del reproductor.
-            return GlassBackdropGroup(
+            final tree = GlassBackdropGroup(
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -699,9 +830,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                               ignoring: baseAmount > 0.5,
                               child: ExcludeSemantics(
                                 excluding: baseAmount > 0.5,
-                                child: iconAmount == 0
-                                    ? tabStack(hideMovingIcons: false)
-                                    : tabStack(hideMovingIcons: true),
+                                child: tabStack(),
                               ),
                             ),
                           ),
@@ -751,6 +880,11 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                 ],
               ),
             );
+            _cachedMorphTree = tree;
+            _cachedMorphAmount = amount;
+            _cachedMorphTarget = _target;
+            _cachedMorphHasPlayer = hasPlayer;
+            return tree;
           },
         );
       },

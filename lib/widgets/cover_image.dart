@@ -94,7 +94,22 @@ class CoverImage extends StatelessWidget {
   ///     tamaño pedido a la cubeta, sin pasar del original.
   /// El reproductor completo sigue pidiendo la grande (su cubeta
   /// es grande), así que no se pierde nitidez donde sí se ve.
+  static final Map<String, String?> _resolvedCache = <String, String?>{};
+
   String? _resolvedUrlFor(int bucket) {
+    // 1.0.8+92: trim+regex por build en cada portada del scroll;
+    // cache acotada por (url, videoId, cubeta).
+    final cacheKey = '$url|$videoId|$bucket';
+    if (_resolvedCache.containsKey(cacheKey)) {
+      return _resolvedCache[cacheKey];
+    }
+    final result = _resolveUrlUncached(bucket);
+    if (_resolvedCache.length > 600) _resolvedCache.clear();
+    _resolvedCache[cacheKey] = result;
+    return result;
+  }
+
+  String? _resolveUrlUncached(int bucket) {
     final trimmed = url?.trim();
     if (trimmed != null && trimmed.isNotEmpty) {
       return sizedCoverUrl(trimmed, bucket);
@@ -242,13 +257,16 @@ class CoverImage extends StatelessWidget {
     // tamaño ANIMA (portada grande del reproductor, vuelo Hero: sin
     // tamaño explícito ni [decodeLogicalSize] y lado > 200), porque
     // ahí el decode exacto recrearía el proveedor por frame (5.5).
+    // 1.0.8+92: el umbral exacto sube a 320 (Top Picks ~230 dp a
+    // dpr 2.625 decodificaba cubeta 768 para 604 necesarios, +62%
+    // píxeles, y conservaba fade); el clamp exacto sube a 768.
     final fixedListSize =
         decodeLogicalSize ??
-        (width != null && height != null && longestSide <= 200
+        (width != null && height != null && longestSide <= 320
             ? longestSide
             : null);
     final cacheWidth = fixedListSize != null
-        ? (fixedListSize * dpr.clamp(1.0, 3.0)).round().clamp(64, 512).toInt()
+        ? (fixedListSize * dpr.clamp(1.0, 3.0)).round().clamp(64, 768).toInt()
         : decodeBucket((longestSide * dpr).ceil());
     final resolved = _resolvedUrlFor(cacheWidth);
     Widget child;
@@ -282,7 +300,7 @@ class CoverImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
-        placeholder: _placeholder(context),
+        placeholder: _placeholder,
         memCacheWidth: cacheWidth,
         // 5.10: en tarjetas/filas chicas no hay fade-in. Cada
         // portada que entraba al scroll animaba su opacidad 180 ms
@@ -296,7 +314,8 @@ class CoverImage extends StatelessWidget {
         // mientras la página baja. Sin capas de opacidad
         // traslapadas en los frames del scroll.
         fadeInDuration:
-            longestSide <= 160 ||
+            fixedListSize != null ||
+                longestSide <= 160 ||
                 Scrollable.recommendDeferredLoadingForContext(context) ||
                 Scrollable.recommendDeferredLoadingForContext(
                   context,
@@ -342,7 +361,11 @@ class _NetworkCoverImage extends StatefulWidget {
   final double? width;
   final double? height;
   final BoxFit fit;
-  final Widget placeholder;
+
+  /// Constructor del placeholder: se construye solo si hace falta
+  /// (1.0.8+92: antes cada portada ya cargada construía su
+  /// Container+Icon en cada build del scroll).
+  final WidgetBuilder placeholder;
 
   /// Tamaño de decodificación en memoria (5.0): el mostrado x
   /// densidad, no la resolución completa de la fuente.
@@ -371,7 +394,7 @@ class _NetworkCoverImageState extends State<_NetworkCoverImage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return widget.placeholder;
+    if (_failed) return widget.placeholder(context);
     return CachedNetworkImage(
       imageUrl: _current,
       width: widget.width,
@@ -388,8 +411,8 @@ class _NetworkCoverImageState extends State<_NetworkCoverImage> {
       fadeInDuration: widget.fadeInDuration,
       fadeOutDuration: widget.fadeInDuration,
       placeholderFadeInDuration: Duration.zero,
-      placeholder: (_, _) => widget.placeholder,
-      errorWidget: (_, _, _) => widget.placeholder,
+      placeholder: (context, _) => widget.placeholder(context),
+      errorWidget: (context, _, _) => widget.placeholder(context),
       errorListener: (_) {
         final fallback = widget.fallbackUrl;
         if (fallback != null && _current != fallback) {

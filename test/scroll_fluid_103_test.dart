@@ -103,10 +103,11 @@ void main() {
     expect(images[1].imageUrl, contains('w240-h240'));
     // Celda de grid 150 dp por decodeLogicalSize: 300 exactos.
     expect(images[2].memCacheWidth, 300);
-    // La grande (reproductor, tamaño que anima) conserva cubeta y
-    // crossfade en reposo: 320 dp a dpr 2 = 640 -> cubeta 768.
-    expect(images[3].memCacheWidth, 768);
-    expect(images[3].fadeInDuration, const Duration(milliseconds: 180));
+    // 1.0.8+92: umbral exacto hasta 320 dp con tamaño explícito
+    // (Top Picks decodificaba cubeta 768 para 604 necesarios):
+    // 320 dp a dpr 2 = 640 exactos, sin fade de tarjeta.
+    expect(images[3].memCacheWidth, 640);
+    expect(images[3].fadeInDuration, Duration.zero);
   });
 
   testWidgets('lista de filas: una boundary por fila, sin duplicadas', (

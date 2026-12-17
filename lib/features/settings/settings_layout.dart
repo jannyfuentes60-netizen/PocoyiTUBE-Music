@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../widgets/collapsing_title.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
 
@@ -340,7 +341,7 @@ class SettingsRow extends StatelessWidget {
 /// Encabezado de subpágina BitChord con título grande que colapsa
 /// continuo con el scroll: el mismo texto sube y se hace chiquito
 /// hasta acomodarse junto al botón liquid glass de volver.
-class BitChordSettingsHeader extends StatelessWidget {
+class BitChordSettingsHeader extends StatefulWidget {
   const BitChordSettingsHeader({
     super.key,
     required this.title,
@@ -353,52 +354,59 @@ class BitChordSettingsHeader extends StatelessWidget {
   final double compact;
 
   @override
+  State<BitChordSettingsHeader> createState() => _BitChordSettingsHeaderState();
+}
+
+class _BitChordSettingsHeaderState extends State<BitChordSettingsHeader> {
+  /// 1.0.8+92: el botón de vidrio se construye una vez; el
+  /// delegate llama build en cada frame de scroll.
+  Widget? _backButton;
+  VoidCallback? _backButtonOnBack;
+
+  Widget _button(BuildContext context) {
+    if (_backButton == null || _backButtonOnBack != widget.onBack) {
+      _backButtonOnBack = widget.onBack;
+      _backButton = MornyeGlass.navigation(
+        radius: 22,
+        blurEnabled: true,
+        child: SizedBox.square(
+          dimension: 44,
+          child: IconButton(
+            padding: EdgeInsets.zero,
+            icon: const Icon(CupertinoIcons.chevron_left, size: 22),
+            tooltip: 'Volver',
+            onPressed: widget.onBack ?? () => Navigator.maybePop(context),
+          ),
+        ),
+      );
+    }
+    return _backButton!;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final t = compact.clamp(0.0, 1.0);
     // Misma trayectoria que Biblioteca: primero se corre a la
     // derecha bajo el botón y después sube ya libre, para nunca
-    // quedar detrás de regresar.
-    final leftT = Curves.easeInOut.transform((t / 0.42).clamp(0.0, 1.0));
-    final topT = Curves.easeInOut.transform(
-      ((t - 0.28) / 0.72).clamp(0.0, 1.0),
-    );
+    // quedar detrás de regresar. Movimiento por transform sobre
+    // raster cacheado (CollapsingLargeTitle), sin animar el
+    // tamaño de fuente ni re-layoutear por frame.
     return Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: <Widget>[
         Positioned(
-          left: 20 + 48 * leftT,
+          left: 20,
           right: 20,
-          top: 62 - 50 * topT,
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 34 - 14 * t,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              height: 1.1,
-            ),
+          top: 62,
+          child: CollapsingLargeTitle(
+            title: widget.title,
+            compact: widget.compact,
+            leftShift: 48,
+            topShift: 50,
+            endFontSize: 20,
           ),
         ),
-        Positioned(
-          left: 12,
-          top: 4,
-          child: MornyeGlass.navigation(
-            radius: 22,
-            blurEnabled: true,
-            child: SizedBox.square(
-              dimension: 44,
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                icon: const Icon(CupertinoIcons.chevron_left, size: 22),
-                tooltip: 'Volver',
-                onPressed: onBack ?? () => Navigator.maybePop(context),
-              ),
-            ),
-          ),
-        ),
+        Positioned(left: 12, top: 4, child: _button(context)),
       ],
     );
   }
@@ -442,30 +450,24 @@ class _BitChordHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final bg = Theme.of(context).scaffoldBackgroundColor;
     final compact = (shrinkOffset / 66).clamp(0.0, 1.0);
     // Altura exacta del extent actual, igual que Biblioteca: el
     // hijo del sliver debe pintar todo lo que el sliver reserva.
+    // 1.0.8+92: degradado estático cacheado, opacidad por scroll
+    // (composición), sin re-pintar el degradado cada frame.
     return SizedBox(
       height: maxExtent - shrinkOffset.clamp(0.0, maxExtent - minExtent),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              bg.withValues(alpha: 0.94 * compact),
-              bg.withValues(alpha: 0.55 * compact),
-              bg.withValues(alpha: 0),
-            ],
-            stops: const <double>[0, 0.75, 1],
+      child: Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Positioned.fill(child: HeaderScrollFadeGradient(progress: compact)),
+          BitChordSettingsHeader(
+            title: title,
+            onBack: onBack,
+            compact: compact,
           ),
-        ),
-        child: BitChordSettingsHeader(
-          title: title,
-          onBack: onBack,
-          compact: compact,
-        ),
+        ],
       ),
     );
   }

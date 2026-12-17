@@ -415,15 +415,31 @@ class _FullBleedArtworkBackgroundState
   AnimatedArtworkService get _service =>
       widget.service ?? AnimatedArtworkService.instance;
 
+  Timer? _lookupTimer;
+
   @override
   void initState() {
     super.initState();
-    _lookup();
+    // 1.0.8+92 fluidez: la búsqueda de portada animada (prefs +
+    // iTunes + amp-api) y el initialize/play del video NO corren
+    // durante la entrada del reproductor (420 ms): competían con el
+    // primer frame y el deslizamiento. Se difiere a que la entrada
+    // asiente; la portada normal ya se ve desde el primer frame.
+    _lookupTimer = Timer(const Duration(milliseconds: 500), () {
+      if (mounted) _lookup();
+    });
+  }
+
+  @override
+  void dispose() {
+    _lookupTimer?.cancel();
+    super.dispose();
   }
 
   @override
   void didUpdateWidget(FullBleedArtworkBackground oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_lookupTimer?.isActive ?? false) return;
     _lookup();
   }
 

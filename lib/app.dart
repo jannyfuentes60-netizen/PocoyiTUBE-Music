@@ -53,6 +53,49 @@ import 'widgets/section_fade_veil.dart';
 /// perezosas sin cacheExtent inventado (Mornye no pone ninguno: el
 /// default del viewport), portadas decodificadas al tamaño exacto
 /// mostrado y el vidrio sin degradar al deslizar (1.0.3).
+/// Página de go_router con steady-start (1.0.8+92 fluidez).
+///
+/// go_router crea la ruta por `Page.createRoute`; `CustomTransitionPage`
+/// devuelve un `PageRouteBuilder` normal cuyo controlador arranca en el
+/// mismo frame del toque, gastando el primer tramo de la curva en el
+/// frame más pesado (construir la página). Mornye envuelve TODO en
+/// `SteadyStartTicks`: el primer tick de vsync se descarta y la curva
+/// arranca con el frame ya estabilizado. Aquí la ruta es
+/// [SteadyPageRoute] con los mismos campos que go_router pasa.
+class SteadyTransitionPage<T> extends CustomTransitionPage<T> {
+  const SteadyTransitionPage({
+    required super.child,
+    required super.transitionsBuilder,
+    super.transitionDuration = const Duration(milliseconds: 300),
+    super.reverseTransitionDuration = const Duration(milliseconds: 300),
+    super.maintainState = true,
+    super.fullscreenDialog = false,
+    super.opaque = true,
+    super.barrierDismissible = false,
+    super.barrierColor,
+    super.barrierLabel,
+    super.key,
+    super.name,
+    super.arguments,
+    super.restorationId,
+  });
+
+  @override
+  Route<T> createRoute(BuildContext context) => SteadyPageRoute<T>(
+    settings: this,
+    fullscreenDialog: fullscreenDialog,
+    maintainState: maintainState,
+    opaque: opaque,
+    barrierDismissible: barrierDismissible,
+    barrierColor: barrierColor,
+    barrierLabel: barrierLabel,
+    transitionDuration: transitionDuration,
+    reverseTransitionDuration: reverseTransitionDuration,
+    pageBuilder: (context, animation, secondaryAnimation) => child,
+    transitionsBuilder: transitionsBuilder,
+  );
+}
+
 class PocoyiScrollBehavior extends MaterialScrollBehavior {
   const PocoyiScrollBehavior();
 
@@ -163,7 +206,7 @@ class PocoyiTubeApp extends ConsumerWidget {
       ),
       GoRoute(
         path: '/player',
-        pageBuilder: (context, state) => CustomTransitionPage<void>(
+        pageBuilder: (context, state) => SteadyTransitionPage<void>(
           fullscreenDialog: true,
           // 5.5: ruta NO opaca y sin barrier. Al abrir, cerrar o
           // arrastrar el reproductor hacia abajo se ve el contenido
@@ -181,16 +224,13 @@ class PocoyiTubeApp extends ConsumerWidget {
             // Apertura con slow spring 500 ms / 0 (Mornye): la superficie
             // nunca rebasa sus límites. `reverseTransitionDuration` sigue
             // en 300 ms (playerClose).
-            final curved = CurvedAnimation(
-              parent: animation,
+            // Curva creada una vez (MornyeSlideTransition): crear el
+            // CurvedAnimation aquí registraba un listener por tick.
+            return MornyeSlideTransition(
+              animation: animation,
+              begin: const Offset(0, 1),
               curve: MornyeMotion.slowCurve,
               reverseCurve: Curves.easeInCubic,
-            );
-            return SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 1),
-                end: Offset.zero,
-              ).animate(curved),
               child: child,
             );
           },
@@ -290,7 +330,7 @@ class PocoyiTubeApp extends ConsumerWidget {
     Widget child,
   ) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return CustomTransitionPage<void>(
+    return SteadyTransitionPage<void>(
       key: state.pageKey,
       transitionDuration: reduceMotion
           ? Duration.zero
@@ -299,13 +339,14 @@ class PocoyiTubeApp extends ConsumerWidget {
           ? Duration.zero
           : const Duration(milliseconds: 340),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: MornyeMotion.standardCurve,
-          reverseCurve: MornyeMotion.fastCurve,
-        );
-        return FadeTransition(
-          opacity: curved,
+        // 1.0.8+92 fluidez: sin FadeTransition. Fundir la página
+        // entera pone un saveLayer de pantalla completa sobre el
+        // vidrio en cada frame de la transición (lo que Mornye
+        // evita: Opacity sobre vidrio aísla el backdrop). Entra
+        // deslizando con su fondo, composición pura.
+        return MornyeSlideTransition(
+          animation: animation,
+          begin: const Offset(0.06, 0),
           // 5.10: el fondo viaja CON el contenido. Las páginas de
           // detalle/Biblioteca no traen fondo opaco propio (su
           // CustomScrollView es transparente sobre el Scaffold del
@@ -336,7 +377,7 @@ class PocoyiTubeApp extends ConsumerWidget {
     Widget child,
   ) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return CustomTransitionPage<void>(
+    return SteadyTransitionPage<void>(
       key: state.pageKey,
       transitionDuration: reduceMotion
           ? Duration.zero
@@ -345,27 +386,20 @@ class PocoyiTubeApp extends ConsumerWidget {
           ? Duration.zero
           : const Duration(milliseconds: 320),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: MornyeMotion.standardCurve,
-          reverseCurve: MornyeMotion.fastCurve,
-        );
-        return FadeTransition(
-          opacity: Tween<double>(begin: 0.55, end: 1).animate(curved),
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0.12, 0),
-              end: Offset.zero,
-            ).animate(curved),
-            // 5.10: fondo opaco dentro de la transición (ver
-            // _detailPage). Descargas y demás pantallas del menú
-            // de Biblioteca no traen fondo propio: primero salían
-            // los elementos sobre el menú anterior y luego el
-            // fondo. Ahora entra todo junto.
-            child: ColoredBox(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              child: child,
-            ),
+        // 1.0.8+92: sin fundido de página entera (saveLayer sobre
+        // el vidrio cada frame); el deslizamiento con fondo ya da
+        // la entrada, como Mornye.
+        return MornyeSlideTransition(
+          animation: animation,
+          begin: const Offset(0.12, 0),
+          // 5.10: fondo opaco dentro de la transición (ver
+          // _detailPage). Descargas y demás pantallas del menú
+          // de Biblioteca no traen fondo propio: primero salían
+          // los elementos sobre el menú anterior y luego el
+          // fondo. Ahora entra todo junto.
+          child: ColoredBox(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            child: child,
           ),
         );
       },
@@ -497,6 +531,13 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
 
   /// 5.9: calentamiento del vidrio en reposo (ver [_warmUp]).
   bool _warmingGlass = false;
+
+  /// 1.0.8+92: destinos de la barra cacheados por idioma. El
+  /// Consumer de la barra se reconstruye en cada volteo
+  /// colapsar/expandir; recrear la lista y sus records ahí era
+  /// trabajo en el frame que dispara la división.
+  List<({String label, IconData icon, IconData activeIcon})>? _destinations;
+  String? _destinationsKey;
   bool _warmedUp = false;
 
   @override
@@ -622,6 +663,32 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
 
       WidgetsBinding.instance.addPostFrameCallback(tick);
     }
+  }
+
+  List<({String label, IconData icon, IconData activeIcon})>
+  _cachedDestinations(BuildContext context) {
+    final key = '${context.s.home}|${context.s.library}|${context.s.search}';
+    if (_destinations == null || _destinationsKey != key) {
+      _destinationsKey = key;
+      _destinations = <({String label, IconData icon, IconData activeIcon})>[
+        (
+          label: context.s.home,
+          icon: _Shell._tabs[0].icon,
+          activeIcon: _Shell._tabs[0].activeIcon,
+        ),
+        (
+          label: context.s.library,
+          icon: _Shell._tabs[1].icon,
+          activeIcon: _Shell._tabs[1].activeIcon,
+        ),
+        (
+          label: context.s.search,
+          icon: _Shell._tabs[2].icon,
+          activeIcon: _Shell._tabs[2].activeIcon,
+        ),
+      ];
+    }
+    return _destinations!;
   }
 
   bool _handleScroll(ScrollNotification notification) {
@@ -833,26 +900,7 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
                       collapsed: ref.watch(chromePinnedProvider)
                           ? false
                           : ref.watch(chromeCollapsedProvider),
-                      destinations:
-                          <
-                            ({String label, IconData icon, IconData activeIcon})
-                          >[
-                            (
-                              label: context.s.home,
-                              icon: _Shell._tabs[0].icon,
-                              activeIcon: _Shell._tabs[0].activeIcon,
-                            ),
-                            (
-                              label: context.s.library,
-                              icon: _Shell._tabs[1].icon,
-                              activeIcon: _Shell._tabs[1].activeIcon,
-                            ),
-                            (
-                              label: context.s.search,
-                              icon: _Shell._tabs[2].icon,
-                              activeIcon: _Shell._tabs[2].activeIcon,
-                            ),
-                          ],
+                      destinations: _cachedDestinations(context),
                       selectedIndex: widget.navigationShell.currentIndex,
                       onSelected: _goBranch,
                       onHome: () => _goBranch(0),

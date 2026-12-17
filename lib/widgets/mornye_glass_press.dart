@@ -36,11 +36,15 @@ class MornyeGlassPress extends StatefulWidget {
 
 class _MornyeGlassPressState extends State<MornyeGlassPress>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _press = AnimationController.unbounded(
-    vsync: this,
-  );
+  // 1.0.8+92: controlador perezoso. Cada fila del menú 3 puntos
+  // creaba el suyo (ticker+merge) en el primer frame de apertura
+  // aunque nadie la tocara; ahora nace al primer pointer-down/hover.
+  AnimationController? _pressController;
+  AnimationController get _press =>
+      _pressController ??= AnimationController.unbounded(vsync: this);
   final _drag = ValueNotifier<Offset>(Offset.zero);
-  late final Listenable _motion = Listenable.merge([_press, _drag]);
+  Listenable? _motionCache;
+  Listenable get _motion => _motionCache ??= Listenable.merge([_press, _drag]);
 
   /// The pointer in local coordinates, kept after release so the light fades
   /// where it was.
@@ -52,7 +56,7 @@ class _MornyeGlassPressState extends State<MornyeGlassPress>
 
   @override
   void dispose() {
-    _press.dispose();
+    _pressController?.dispose();
     _drag.dispose();
     super.dispose();
   }
@@ -91,6 +95,7 @@ class _MornyeGlassPressState extends State<MornyeGlassPress>
     return MouseRegion(
       opaque: false,
       onEnter: (event) {
+        if (_pressController == null) setState(() => _press);
         _measure();
         _hovered = true;
         _pointer = event.localPosition;
@@ -104,6 +109,7 @@ class _MornyeGlassPressState extends State<MornyeGlassPress>
       child: Listener(
         onPointerDown: (event) {
           if (_activePointer != null) return;
+          if (_pressController == null) setState(() => _press);
           _measure();
           _activePointer = event.pointer;
           _origin = event.localPosition;
@@ -127,18 +133,19 @@ class _MornyeGlassPressState extends State<MornyeGlassPress>
           _settle();
         },
         child: AnimatedBuilder(
-          animation: _motion,
+          animation: _pressController == null ? _drag : _motion,
           child: CustomPaint(
             foregroundPainter: _GlassLightPainter(
-              repaint: _motion,
+              repaint: _pressController == null ? _drag : _motion,
               readCenter: () => _pointer,
-              readStrength: () => _press.value.clamp(0.0, 1.0),
+              readStrength: () =>
+                  (_pressController?.value ?? 0).clamp(0.0, 1.0),
               radius: radius,
             ),
             child: RepaintBoundary(child: widget.child),
           ),
           builder: (context, child) {
-            final press = _press.value;
+            final press = _pressController?.value ?? 0;
             // These stay in the tree at rest: inserting one mid-press would
             // remount the control and lose its gesture.
             return Transform(

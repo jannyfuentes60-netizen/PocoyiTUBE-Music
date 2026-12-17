@@ -378,87 +378,105 @@ Future<void> showAddToPlaylistSheet(
     child: Consumer(
       builder: (sheetContext, sheetRef, _) {
         final library = sheetRef.watch(userLibraryProvider);
+        // 1.0.8+92 fluidez: alto fijo reservado (72%) para que la
+        // llegada de playlists de cuenta no cambie el alto a media
+        // entrada, y lista perezosa de extent fijo: antes
+        // SingleChildScrollView+Column construía TODAS las playlists
+        // con su portada en el primer frame.
         return SafeArea(
           top: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                    child: Text(
-                      strings.addToPlaylist,
-                      style: Theme.of(sheetContext).textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * 0.72,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                  child: Text(
+                    strings.addToPlaylist,
+                    style: Theme.of(sheetContext).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
-                  ListTile(
-                    leading: const Icon(CupertinoIcons.add_circled_solid),
-                    title: Text(strings.createPlaylist),
-                    onTap: () async {
-                      Navigator.of(sheetContext).pop();
-                      final name = await promptPlaylistName(context);
-                      if (name == null || !context.mounted) return;
-                      final notifier = ref.read(userLibraryProvider.notifier);
-                      final playlist = notifier.createPlaylist(
-                        name,
-                        firstTrack: tracks.first,
-                      );
-                      for (final track in tracks.skip(1)) {
-                        notifier.addToPlaylist(playlist.id, track);
+                ),
+                ListTile(
+                  leading: const Icon(CupertinoIcons.add_circled_solid),
+                  title: Text(strings.createPlaylist),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    final name = await promptPlaylistName(context);
+                    if (name == null || !context.mounted) return;
+                    final notifier = ref.read(userLibraryProvider.notifier);
+                    final playlist = notifier.createPlaylist(
+                      name,
+                      firstTrack: tracks.first,
+                    );
+                    for (final track in tracks.skip(1)) {
+                      notifier.addToPlaylist(playlist.id, track);
+                    }
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(strings.addedToPlaylist(playlist.name)),
+                      ),
+                    );
+                  },
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    addAutomaticKeepAlives: false,
+                    padding: const EdgeInsets.only(bottom: 16),
+                    itemCount: library.playlists.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return _AccountPlaylistsTiles(
+                          tracks: tracks,
+                          messenger: messenger,
+                        );
                       }
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text(strings.addedToPlaylist(playlist.name)),
+                      final playlist = library.playlists[index - 1];
+                      return ListTile(
+                        key: ValueKey('addto-local-${playlist.id}'),
+                        leading: playlist.coverTrack == null
+                            ? const Icon(CupertinoIcons.music_note_list)
+                            : CoverImage.forItem(
+                                playlist.coverTrack!,
+                                width: 44,
+                                height: 44,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                        title: Text(
+                          playlist.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
+                        subtitle: Text(
+                          strings.songCount(playlist.tracks.length),
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          final notifier = ref.read(
+                            userLibraryProvider.notifier,
+                          );
+                          var added = 0;
+                          for (final track in tracks) {
+                            if (notifier.addToPlaylist(playlist.id, track)) {
+                              added++;
+                            }
+                          }
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                added == 0
+                                    ? strings.alreadyInPlaylist(playlist.name)
+                                    : strings.addedToPlaylist(playlist.name),
+                              ),
+                            ),
+                          );
+                        },
                       );
                     },
                   ),
-                  _AccountPlaylistsTiles(tracks: tracks, messenger: messenger),
-                  for (final playlist in library.playlists)
-                    ListTile(
-                      leading: playlist.coverTrack == null
-                          ? const Icon(CupertinoIcons.music_note_list)
-                          : CoverImage.forItem(
-                              playlist.coverTrack!,
-                              width: 44,
-                              height: 44,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                      title: Text(
-                        playlist.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(strings.songCount(playlist.tracks.length)),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        final notifier = ref.read(userLibraryProvider.notifier);
-                        var added = 0;
-                        for (final track in tracks) {
-                          if (notifier.addToPlaylist(playlist.id, track)) {
-                            added++;
-                          }
-                        }
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              added == 0
-                                  ? strings.alreadyInPlaylist(playlist.name)
-                                  : strings.addedToPlaylist(playlist.name),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  const SizedBox(height: 16),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         );
@@ -861,9 +879,9 @@ class _AccountPlaylistsTilesState
           ),
         ),
         if (_loading)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: CupertinoActivityIndicator(),
+          const SizedBox(
+            height: 72,
+            child: Center(child: CupertinoActivityIndicator()),
           )
         else if (_error != null)
           Padding(
@@ -873,6 +891,7 @@ class _AccountPlaylistsTilesState
         else
           for (final playlist in _playlists ?? const <MediaItem>[])
             ListTile(
+              key: ValueKey('addto-account-${playlist.id}'),
               leading: CoverImage.forItem(
                 playlist,
                 width: 44,

@@ -10,6 +10,7 @@ import '../../core/addons/lossless_addon.dart';
 import '../../core/addons/lossless_addons_provider.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/theme/mornye_motion.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../player/audio_output_sheet.dart';
 import '../update/update_controller.dart';
@@ -94,18 +95,20 @@ void _openSettingsPage(BuildContext context, Widget page) {
   HapticFeedback.selectionClick();
   unawaited(
     Navigator.of(context).push<void>(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 180),
-        reverseTransitionDuration: const Duration(milliseconds: 180),
+      // 1.0.8+92: desliza con steady-start, sin fundido de página
+      // entera (saveLayer sobre el vidrio cada frame).
+      SteadyPageRoute<void>(
+        transitionDuration: const Duration(milliseconds: 300),
+        reverseTransitionDuration: const Duration(milliseconds: 260),
         pageBuilder: (context, animation, secondaryAnimation) => page,
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
+          return MornyeSlideTransition(
+            animation: animation,
+            begin: const Offset(0.08, 0),
+            child: ColoredBox(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: child,
             ),
-            child: child,
           );
         },
       ),

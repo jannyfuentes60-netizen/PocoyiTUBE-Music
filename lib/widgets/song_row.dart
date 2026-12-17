@@ -219,121 +219,123 @@ class _SongRowState extends ConsumerState<SongRow> {
       onDownload: onDownload,
       extraActions: extraActions,
     );
-    return MouseRegion(
-      cursor: isDesktopPlatform
-          ? SystemMouseCursors.click
-          : SystemMouseCursors.basic,
-      onEnter: isDesktopPlatform ? (_) => setState(() => _hover = true) : null,
-      onExit: isDesktopPlatform ? (_) => setState(() => _hover = false) : null,
-      child: GestureDetector(
-        onLongPressStart: showMenu
-            ? (details) => openMenu(details.globalPosition)
-            : null,
-        // PC: clic derecho abre el mismo menú que el long-press.
-        onSecondaryTapDown: showMenu && isDesktopPlatform
-            ? (details) => openMenu(details.globalPosition)
-            : null,
-        child: Material(
-          color: _hover
-              ? theme.colorScheme.onSurface.withValues(alpha: 0.06)
-              : Colors.transparent,
-          child: PocoyiPressable(
-            pressedScale: 0.995,
-            onTap: () {
-              HapticFeedback.selectionClick();
-              widget.onTap();
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
-              child: Row(
-                children: <Widget>[
-                  if (number != null) ...<Widget>[
-                    SizedBox(
-                      width: 30,
-                      child: Text(
-                        '$number',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  // Sin RepaintBoundary de portada: la fila entera ya
-                  // va en el del delegate de la lista (1.0.3; el de
-                  // aquí duplicaba capa y memoria raster por fila,
-                  // como no hace Mornye en sus filas).
-                  CoverHero(
-                    tag: heroTag,
-                    radius: item.isArtist ? 28 : 10,
-                    otherRadius: item.isArtist ? 0 : 18,
-                    imageUrl: item.thumbnailUrl,
-                    child: CoverImage.forItem(
-                      item,
-                      width: 56,
-                      height: 56,
-                      borderRadius: BorderRadius.circular(
-                        item.isArtist ? 28 : 10,
+    // 1.0.8+92: MouseRegion solo en PC; en móvil cada fila visible
+    // cargaba un MouseRegion con hit-test de hover que nunca se usa.
+    final row = GestureDetector(
+      onLongPressStart: showMenu
+          ? (details) => openMenu(details.globalPosition)
+          : null,
+      // PC: clic derecho abre el mismo menú que el long-press.
+      onSecondaryTapDown: showMenu && isDesktopPlatform
+          ? (details) => openMenu(details.globalPosition)
+          : null,
+      child: Material(
+        color: _hover
+            ? theme.colorScheme.onSurface.withValues(alpha: 0.06)
+            : Colors.transparent,
+        child: PocoyiPressable(
+          pressedScale: 0.995,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            widget.onTap();
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+            child: Row(
+              children: <Widget>[
+                if (number != null) ...<Widget>[
+                  SizedBox(
+                    width: 30,
+                    child: Text(
+                      '$number',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        ExplicitTitle(
-                          title: item.title,
-                          explicit: item.explicit,
-                          style: const TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w500,
-                          ),
+                  const SizedBox(width: 4),
+                ],
+                // Sin RepaintBoundary de portada: la fila entera ya
+                // va en el del delegate de la lista (1.0.3; el de
+                // aquí duplicaba capa y memoria raster por fila,
+                // como no hace Mornye en sus filas).
+                CoverHero(
+                  tag: heroTag,
+                  radius: item.isArtist ? 28 : 10,
+                  otherRadius: item.isArtist ? 0 : 18,
+                  imageUrl: item.thumbnailUrl,
+                  child: CoverImage.forItem(
+                    item,
+                    width: 56,
+                    height: 56,
+                    borderRadius: BorderRadius.circular(
+                      item.isArtist ? 28 : 10,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      ExplicitTitle(
+                        title: item.title,
+                        explicit: item.explicit,
+                        style: const TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w500,
                         ),
-                        if (subtitleText.isNotEmpty)
-                          // El nombre del artista abre su perfil
-                          // (cuando el subtítulo ES el artista, no
-                          // un texto custom de la pantalla).
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap:
-                                subtitle == null &&
-                                    !item.isArtist &&
-                                    item.channel.trim().isNotEmpty
-                                ? () {
-                                    HapticFeedback.selectionClick();
-                                    openArtistForSong(context, ref, item);
-                                  }
-                                : null,
-                            child: Text(
-                              subtitleText,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
+                      ),
+                      if (subtitleText.isNotEmpty)
+                        // El nombre del artista abre su perfil
+                        // (cuando el subtítulo ES el artista, no
+                        // un texto custom de la pantalla).
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap:
+                              subtitle == null &&
+                                  !item.isArtist &&
+                                  item.channel.trim().isNotEmpty
+                              ? () {
+                                  HapticFeedback.selectionClick();
+                                  openArtistForSong(context, ref, item);
+                                }
+                              : null,
+                          child: Text(
+                            subtitleText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
-                  if (showMenu)
-                    SongMenuButton(
-                      item: item,
-                      queue: queue,
-                      onDownload: onDownload,
-                      extraActions: extraActions,
-                    ),
-                ],
-              ),
+                ),
+                if (showMenu)
+                  SongMenuButton(
+                    item: item,
+                    queue: queue,
+                    onDownload: onDownload,
+                    extraActions: extraActions,
+                  ),
+              ],
             ),
           ),
         ),
       ),
+    );
+    if (!isDesktopPlatform) return row;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: row,
     );
   }
 }

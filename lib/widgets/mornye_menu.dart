@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -181,7 +183,18 @@ class _QuickAction extends StatelessWidget {
               : () {
                   HapticFeedback.selectionClick();
                   Navigator.of(context).pop();
-                  action.onPressed!.call();
+                  // 1.0.8+92: la acción corre cuando el menú ya se
+                  // recogió (~200 ms de los 240 de cierre). Antes
+                  // Descargar/hojas abrían en el mismo frame: la
+                  // lente del menú encogiéndose y la hoja subiendo
+                  // con blur a la vez = tirón en las dos.
+                  final actionCallback = action.onPressed!;
+                  unawaited(
+                    Future<void>.delayed(
+                      const Duration(milliseconds: 200),
+                      actionCallback,
+                    ),
+                  );
                 },
           child: ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
@@ -246,7 +259,18 @@ class _MenuRow extends StatelessWidget {
               : () {
                   HapticFeedback.selectionClick();
                   Navigator.of(context).pop();
-                  action.onPressed!.call();
+                  // 1.0.8+92: la acción corre cuando el menú ya se
+                  // recogió (~200 ms de los 240 de cierre). Antes
+                  // Descargar/hojas abrían en el mismo frame: la
+                  // lente del menú encogiéndose y la hoja subiendo
+                  // con blur a la vez = tirón en las dos.
+                  final actionCallback = action.onPressed!;
+                  unawaited(
+                    Future<void>.delayed(
+                      const Duration(milliseconds: 200),
+                      actionCallback,
+                    ),
+                  );
                 },
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),

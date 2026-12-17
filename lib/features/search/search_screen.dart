@@ -209,8 +209,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   List<MediaItem> get _playlists => _results.playlists;
   // Solo artistas registrados: el host filtra por página de artista
   // y el modelo vuelve a filtrar al parsear (5.5).
-  List<MediaItem> get _artists =>
-      _results.artists.where((item) => item.isArtist).toList();
+  // 1.0.8+92: cache por identidad de resultados; antes where+toList
+  // en cada acceso (varias veces por build al teclear/deslizar).
+  Object? _artistsCacheSource;
+  List<MediaItem> _artistsCache = const <MediaItem>[];
+
+  List<MediaItem> get _artists {
+    if (!identical(_results, _artistsCacheSource)) {
+      _artistsCacheSource = _results;
+      _artistsCache = _results.artists.where((item) => item.isArtist).toList();
+    }
+    return _artistsCache;
+  }
 
   void _open(MediaItem item, {String? heroTag, double? heroFromRadius}) {
     openMediaItem(
@@ -232,16 +242,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         sliver: SliverGrid.builder(
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 560,
-            mainAxisExtent: 64,
+            // SongRow mide 70: con 64 se recortaban 6 px por fila.
+            mainAxisExtent: SongRow.height,
             crossAxisSpacing: 12,
           ),
+          addAutomaticKeepAlives: false,
           itemCount: items.length,
           itemBuilder: (context, index) {
             final item = items[index];
             return SongRow(
               key: ValueKey('search-song-${item.id}-$index'),
               item: item,
-              queue: _songs,
+              queue: items,
               onTap: () => _open(item),
               onDownload: (downloadItem) =>
                   showDownloadSheet(context, ref, track: downloadItem),

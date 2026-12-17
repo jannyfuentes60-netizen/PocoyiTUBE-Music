@@ -19,7 +19,6 @@ import '../../widgets/song_actions.dart';
 import '../downloads/download_sheet.dart';
 import 'animated_artwork.dart';
 import 'mixing_cover.dart';
-import 'artwork_mesh.dart';
 import 'audio_info_sheet.dart';
 import 'audio_output_sheet.dart';
 import 'synced_lyrics_view.dart';
@@ -31,9 +30,16 @@ import 'up_next_sheet.dart';
 /// Solo durante el crossfade existe Opacity.
 Widget _fadePanel({required double opacity, required Widget child}) {
   final value = opacity.clamp(0.0, 1.0);
-  if (value >= 0.999) return child;
-  if (value <= 0.001) return Offstage(child: child);
-  return Opacity(opacity: value, child: child);
+  // 1.0.8+92 fluidez: estructura CONSTANTE. Antes el tipo cambiaba
+  // por umbral (child / Opacity / Offstage) y al cruzar 0.001/0.999
+  // durante el swipe el subárbol entero (letra/cola/portada) se
+  // desmontaba y remontaba: tirón justo a media animación. Ahora
+  // siempre Offstage+Opacity; en 1 la opacidad no crea capa
+  // (Opacity con alpha 1 pinta directo) y en 0 Offstage no pinta.
+  return Offstage(
+    offstage: value <= 0.001,
+    child: Opacity(opacity: value, child: child),
+  );
 }
 
 /// Reproductor completo — PORT FIEL de Mornye, fase 3.4.
@@ -136,8 +142,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   bool _controlsVisible = true;
   Timer? _idleTimer;
 
-  Color? _sourceColor;
-  String? _sourceColorUrl;
+  /// 1.0.8+92 fluidez: letra y cola se montan la primera vez que el
+  /// progreso de página se acerca a ellas, no en el primer frame de
+  /// apertura (antes SyncedLyricsView+UpNextPage se construían y
+  /// medían invisibles tras Offstage al abrir el reproductor).
+  /// Una vez montadas quedan vivas (scroll/timer sobreviven).
+  bool _lyricsMounted = false;
+  bool _queueMounted = false;
 
   @override
   void initState() {
@@ -147,6 +158,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _pageController.addListener(() {
       final page = _pageController.page;
       if (page == null) return;
+      if (page > 0.01) _lyricsMounted = true;
+      if (page > 1.01) _queueMounted = true;
       _pageProgress.value = page;
       final rounded = page.roundToDouble();
       if (rounded != _page) {
@@ -236,6 +249,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // por estado — el cuerpo apaisado hace crossfade con `_page`.
     setState(() {
       _page = panel.index.toDouble();
+      if (panel == PlayerPanel.lyrics) _lyricsMounted = true;
+      if (panel == PlayerPanel.queue) _queueMounted = true;
       _pageProgress.value = _page;
     });
     _resetIdleTimer();
@@ -261,19 +276,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _idleTimer = Timer(MornyePlayer.idleHideDelay, () {
       if (!mounted) return;
       setState(() => _controlsVisible = false);
-    });
-  }
-
-  void _updateSourceColor(String? thumbnailUrl) {
-    if (thumbnailUrl == _sourceColorUrl) return;
-    _sourceColorUrl = thumbnailUrl;
-    if (thumbnailUrl == null || thumbnailUrl.isEmpty) {
-      if (_sourceColor != null) setState(() => _sourceColor = null);
-      return;
-    }
-    CoverPalette.averageColor(thumbnailUrl).then((color) {
-      if (!mounted || _sourceColorUrl != thumbnailUrl) return;
-      setState(() => _sourceColor = color);
     });
   }
 
@@ -321,7 +323,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final screenSize = MediaQuery.sizeOf(context);
     final isLandscape = screenSize.width > screenSize.height;
 
-    _updateSourceColor(player.thumbnailUrl);
+    // 1.0.8+92: fuera el cálculo de color fuente: bajaba y
+    // decodificaba la portada y hacía setState de todo el
+    // reproductor, pero el color ya no se pintaba en ningún lado
+    // (el fondo es la portada a pantalla completa). Trabajo muerto
+    // en el primer frame de apertura y en cada cambio de rola.
 
     final lyricsAsync = ref.watch(
       lyricsProvider((
@@ -349,14 +355,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               // Al bajar, la hoja muestra sus esquinas superiores
               // redondeadas sobre el contenido de atrás; en reposo
               // va a sangre completa, sin recorte.
-              child: _dragAnim.value > 0.5
-                  ? ClipRRect(
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(28),
-                      ),
-                      child: child,
-                    )
-                  : child,
+              // 1.0.8+92: ClipRRect SIEMPRE, radio interpolado
+              // 0→28. Antes al cruzar 0.5 el tipo cambiaba y todo el
+              // Scaffold del reproductor se remontaba en el primer
+              // frame del arrastre (y al volver), incluido el video
+              // de portada animada.
+              child: ClipRRect(
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(
+                    (_dragAnim.value / 28).clamp(0.0, 1.0) * 28,
+                  ),
+                ),
+                clipBehavior: _dragAnim.value > 0.5
+                    ? Clip.antiAlias
+                    : Clip.none,
+                child: child,
+              ),
             );
           },
           child: Scaffold(
@@ -658,13 +672,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               child: IgnorePointer(
                                 ignoring: p >= 1.5,
                                 child: RepaintBoundary(
-                                  child: SyncedLyricsView(
-                                    videoId: player.videoId,
-                                    title: player.title ?? '',
-                                    artist: player.channel ?? '',
-                                    durationMs: player.durationMs,
-                                    visible: p >= 0.5 && p < 1.5,
-                                  ),
+                                  child: !_lyricsMounted
+                                      ? const SizedBox.expand()
+                                      : SyncedLyricsView(
+                                          videoId: player.videoId,
+                                          title: player.title ?? '',
+                                          artist: player.channel ?? '',
+                                          durationMs: player.durationMs,
+                                          visible: p >= 0.5 && p < 1.5,
+                                        ),
                                 ),
                               ),
                             ),
@@ -673,12 +689,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               child: IgnorePointer(
                                 ignoring: p < 1.5,
                                 child: RepaintBoundary(
-                                  child: UpNextPage(
-                                    player: player,
-                                    onPlayAt: (index) => ref
-                                        .read(hostChannelProvider)
-                                        .playAt(index),
-                                  ),
+                                  child: !_queueMounted
+                                      ? const SizedBox.expand()
+                                      : UpNextPage(
+                                          player: player,
+                                          onPlayAt: (index) => ref
+                                              .read(hostChannelProvider)
+                                              .playAt(index),
+                                        ),
                                 ),
                               ),
                             ),

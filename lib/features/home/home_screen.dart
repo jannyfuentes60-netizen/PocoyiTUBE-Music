@@ -249,6 +249,12 @@ class HomeScreen extends ConsumerWidget {
                     child: _EmptyHome(),
                   );
                 }
+                // 1.0.8+92: mapa clave→índice una vez; antes
+                // findChildIndexCallback escaneaba lineal por hijo.
+                final indexByKey = <Key, int>{
+                  for (var i = 0; i < widgets.length; i++)
+                    if (widgets[i].key != null) widgets[i].key!: i,
+                };
                 return SliverList(
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -275,17 +281,16 @@ class HomeScreen extends ConsumerWidget {
                       return widgets[index];
                     },
                     childCount: widgets.length + 1,
+                    // 1.0.8+92: las secciones fuera de pantalla no se
+                    // quedan vivas (antes cada shelf/portada de Inicio
+                    // seguía en memoria al bajar).
+                    addAutomaticKeepAlives: false,
                     // 5.10: reubicar hijos por su ValueKey cuando la
                     // lista de secciones cambia (llegan datos, cambia el
                     // conteo de descargas): sin esto el sliver empareja
                     // por índice y reconstruye secciones enteras que no
                     // cambiaron, como si cargara todo otra vez.
-                    findChildIndexCallback: (key) {
-                      for (var i = 0; i < widgets.length; i++) {
-                        if (widgets[i].key == key) return i;
-                      }
-                      return null;
-                    },
+                    findChildIndexCallback: (key) => indexByKey[key],
                   ),
                 );
               },
@@ -393,7 +398,9 @@ class HomeScreen extends ConsumerWidget {
         // cuando le toca entrar, como en Mornye.
         widgets.add(
           _SectionHeader(
-            key: ValueKey<String>('home:${section.kind}:${section.title}'),
+            key: ValueKey<String>(
+              'home:$currentSectionIndex:${section.kind}:${section.title}',
+            ),
             title: _sectionTitle(context, section),
             top: topForNext(),
           ),
@@ -432,7 +439,9 @@ class HomeScreen extends ConsumerWidget {
       }
       widgets.add(
         _HomeSectionView(
-          key: ValueKey<String>('home:${section.kind}:${section.title}'),
+          key: ValueKey<String>(
+            'home:$currentSectionIndex:${section.kind}:${section.title}',
+          ),
           section: section,
           top: topForNext(),
           origin: origin,
@@ -576,16 +585,11 @@ class _RecentlyAddedSection extends ConsumerWidget {
     // 5.8 papa: solo reconstruir cuando cambia el conjunto de
     // COMPLETADAS. Antes cada tick de progreso de una descarga
     // reconstruía esta sección y remapeaba la lista entera.
-    ref.watch(
-      downloadsProvider.select(
-        (async) => (async.value ?? const <DownloadEntity>[])
-            .where((d) => d.status == 'COMPLETED')
-            .map((d) => '${d.id}:${d.title}:${d.thumbnailUrl}')
-            .join('|'),
-      ),
-    );
-    final downloadsAsync = ref.read(downloadsProvider);
-    final recentlyAdded = (downloadsAsync.value ?? const <DownloadEntity>[])
+    // 1.0.8+92: catálogo sin progreso (solo cambia si cambia lo
+    // visible); antes el select mapeaba y unía TODAS las
+    // completadas en cada tick de progreso.
+    final catalog = ref.watch(downloadCatalogProvider);
+    final recentlyAdded = catalog
         .where(
           (d) =>
               d.status == 'COMPLETED' &&
@@ -1323,6 +1327,7 @@ class _HomeMenuButton extends ConsumerWidget {
         icon: CupertinoIcons.ellipsis,
         tooltip: context.s.moreOptions,
         size: 38,
+        samplesBackdrop: false,
         onPressed: () {
           final box = buttonContext.findRenderObject();
           final anchor = box is RenderBox

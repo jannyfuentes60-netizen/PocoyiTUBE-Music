@@ -312,19 +312,18 @@ class ProfileGlassFace extends ConsumerWidget {
     unawaited(
       Navigator.of(context, rootNavigator: true)
           .push<void>(
-            PageRouteBuilder<void>(
-              transitionDuration: const Duration(milliseconds: 180),
-              reverseTransitionDuration: const Duration(milliseconds: 180),
+            // 1.0.8+92: Ajustes entra deslizando con steady-start,
+            // sin fundido de pantalla completa sobre el vidrio.
+            SteadyPageRoute<void>(
+              transitionDuration: const Duration(milliseconds: 340),
+              reverseTransitionDuration: const Duration(milliseconds: 300),
               pageBuilder: (context, animation, secondaryAnimation) =>
                   const SettingsPage(),
               transitionsBuilder:
                   (context, animation, secondaryAnimation, child) {
-                    return FadeTransition(
-                      opacity: CurvedAnimation(
-                        parent: animation,
-                        curve: Curves.easeOutCubic,
-                        reverseCurve: Curves.easeInCubic,
-                      ),
+                    return MornyeSlideTransition(
+                      animation: animation,
+                      begin: const Offset(0, 0.06),
                       child: child,
                     );
                   },

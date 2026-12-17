@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/providers/providers.dart';
 import '../core/theme/mornye_tokens.dart';
 import 'desktop_platform.dart';
 
@@ -14,14 +12,21 @@ import 'desktop_platform.dart';
 /// pantalla ENTERA (Inicio con todas sus secciones, Biblioteca,
 /// Buscar) en pleno scroll: un tirón justo al empezar a deslizar.
 /// Ahora solo se reconstruye este espaciador.
-class BottomClearanceSpace extends ConsumerWidget {
+///
+/// 1.0.8+92: ni eso. `contentBottomInset` devuelve el despeje
+/// completo constante desde la 1.0.6+59 (reproductor + secciones +
+/// aire, colapse o no), así que observar colapso/rola solo
+/// reconstruía el espaciador en pleno scroll para dar la misma
+/// altura. Sin watches: altura fija, cero rebuilds al dividirse
+/// la barra.
+class BottomClearanceSpace extends StatelessWidget {
   const BottomClearanceSpace({super.key, this.extra = 0});
 
   /// Aire extra sobre el despeje del cromo (dp).
   final double extra;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     // En PC el reproductor va fuera del contenido: solo aire final,
     // sin el despeje de la barra de teléfono.
     if (isDesktopPlatform) return SizedBox(height: extra + 24);
@@ -29,10 +34,8 @@ class BottomClearanceSpace extends ConsumerWidget {
       height:
           extra +
           MornyeBarSizes.contentBottomInset(
-            collapsed: ref.watch(chromeCollapsedProvider),
-            hasPlayer: ref.watch(
-              playerStateProvider.select((state) => state.hasTrack),
-            ),
+            collapsed: false,
+            hasPlayer: true,
             systemBottomInset: MediaQuery.paddingOf(context).bottom,
           ),
     );

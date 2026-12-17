@@ -367,8 +367,15 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
 
   /// ¿La letra trae tiempos? (alguna línea con startMs > 0). Sin
   /// tiempos no hay línea activa ni barrido.
-  bool _hasTiming(List<LyricLine> lines) =>
-      lines.any((line) => line.startMs > 0);
+  bool? _hasTimingCache;
+  List<LyricLine>? _hasTimingLines;
+
+  bool _hasTiming(List<LyricLine> lines) {
+    // 1.0.8+92: any() O(n) en cada reporte/build; cache por lista.
+    if (identical(lines, _hasTimingLines)) return _hasTimingCache ?? false;
+    _hasTimingLines = lines;
+    return _hasTimingCache = lines.any((line) => line.startMs > 0);
+  }
 
   /// Líneas activas (fase 3.11, dueto): TODAS las líneas cuyo
   /// `[start, end)` contiene la posición. Dos voces a la vez son dos
@@ -376,14 +383,62 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   /// En huecos, ninguna (vacío): no se hereda la última.
   Set<int> _activeIndicesFor(List<LyricLine> lines, int positionMs) {
     final active = <int>{};
-    for (int i = 0; i < lines.length; i++) {
-      final line = lines[i];
-      final end = line.endMs;
-      if (positionMs >= line.startMs && (end == null || positionMs < end)) {
-        active.add(i);
+    // 1.0.8+92: búsqueda binaria del último inicio <= posición y
+    // escaneo hacia atrás solo mientras la línea pueda seguir
+    // activa (fin > posición o sin fin con inicio cercano). Antes
+    // O(n líneas) en cada reporte del host (~250 ms) y cada límite.
+    // Si la lista no viene ordenada por inicio, cae al escaneo total.
+    if (!_linesSortedByStart(lines)) {
+      for (int i = 0; i < lines.length; i++) {
+        final line = lines[i];
+        final end = line.endMs;
+        if (positionMs >= line.startMs && (end == null || positionMs < end)) {
+          active.add(i);
+        }
+      }
+      return active;
+    }
+    var lo = 0;
+    var hi = lines.length;
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (lines[mid].startMs <= positionMs) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
       }
     }
+    for (var i = lo - 1; i >= 0; i--) {
+      final line = lines[i];
+      final end = line.endMs;
+      if (end != null && positionMs < end) {
+        active.add(i);
+      } else if (end == null && i == lo - 1) {
+        active.add(i);
+      }
+      // Una línea que terminó hace más de 30 s no puede contener la
+      // posición, y las anteriores empezaron antes: si además su
+      // fin ya pasó, seguir solo importa para duetos largos; el
+      // corte de 30 s cubre cualquier línea real.
+      if (line.startMs < positionMs - 30000) break;
+    }
     return active;
+  }
+
+  List<LyricLine>? _sortedLinesCache;
+  bool _sortedCache = false;
+
+  bool _linesSortedByStart(List<LyricLine> lines) {
+    if (identical(lines, _sortedLinesCache)) return _sortedCache;
+    var sorted = true;
+    for (var i = 1; i < lines.length; i++) {
+      if (lines[i].startMs < lines[i - 1].startMs) {
+        sorted = false;
+        break;
+      }
+    }
+    _sortedLinesCache = lines;
+    return _sortedCache = sorted;
   }
 
   /// Índice estable (Mornye `steadySyncedLyricsIndex`), en versión
@@ -470,15 +525,36 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     // Próximo límite: el próximo inicio de línea, o el fin de una
     // línea que termine antes.
     int? boundary;
-    for (final line in lines) {
-      if (line.startMs > positionMs) {
-        boundary = boundary == null
-            ? line.startMs
-            : math.min(boundary, line.startMs);
+    if (_linesSortedByStart(lines)) {
+      var lo = 0;
+      var hi = lines.length;
+      while (lo < hi) {
+        final mid = (lo + hi) ~/ 2;
+        if (lines[mid].startMs <= positionMs) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
       }
-      final end = line.endMs;
-      if (end != null && end > positionMs) {
-        boundary = boundary == null ? end : math.min(boundary, end);
+      if (lo < lines.length) boundary = lines[lo].startMs;
+      for (var i = lo - 1; i >= 0; i--) {
+        final end = lines[i].endMs;
+        if (end != null && end > positionMs) {
+          boundary = boundary == null ? end : math.min(boundary, end);
+        }
+        if (lines[i].startMs < positionMs - 30000) break;
+      }
+    } else {
+      for (final line in lines) {
+        if (line.startMs > positionMs) {
+          boundary = boundary == null
+              ? line.startMs
+              : math.min(boundary, line.startMs);
+        }
+        final end = line.endMs;
+        if (end != null && end > positionMs) {
+          boundary = boundary == null ? end : math.min(boundary, end);
+        }
       }
     }
     if (boundary == null) return;
@@ -975,6 +1051,10 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                       // desenfocan según lo lejos que estén del foco.
                       // Solo con vidrio FULL y letra con tiempos.
                       final blurredRow = _LyricDistanceBlur(
+                        animate:
+                            isActive ||
+                            focusDisplay < 0 ||
+                            (index - focusDisplay).abs() <= 2,
                         sigma: hasTiming
                             ? _distanceBlurSigma(
                                 index,
@@ -1188,7 +1268,11 @@ class _NoLyrics extends StatelessWidget {
 /// el límite lo ponen el boundary y que el sigma solo cambia al
 /// cambiar de foco).
 class _LyricDistanceBlur extends StatelessWidget {
-  const _LyricDistanceBlur({required this.sigma, required this.child});
+  const _LyricDistanceBlur({
+    required this.sigma,
+    required this.child,
+    this.animate = true,
+  });
 
   static final Map<double, ui.ImageFilter> _blurFilters =
       <double, ui.ImageFilter>{};
@@ -1196,8 +1280,23 @@ class _LyricDistanceBlur extends StatelessWidget {
   final double sigma;
   final Widget child;
 
+  /// Falso lejos del foco (1.0.8+92): sigma fijo sin tween; antes
+  /// TODA fila visible animaba su blur 420 ms en cada cambio de
+  /// línea, junto al auto-scroll.
+  final bool animate;
+
   @override
   Widget build(BuildContext context) {
+    if (!animate) {
+      if (sigma <= 0.01) return RepaintBoundary(child: child);
+      return ImageFiltered(
+        imageFilter: _blurFilters.putIfAbsent(
+          sigma,
+          () => ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+        ),
+        child: RepaintBoundary(child: child),
+      );
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween(end: sigma),
       duration: const Duration(milliseconds: 420),
@@ -1317,6 +1416,11 @@ class _LyricLineRow extends StatelessWidget {
     // se veía (y se barría) a la izquierda.
     final fullMain = SizedBox(width: double.infinity, child: main);
     if (background.isEmpty) return fullMain;
+    // 1.0.8+92: inactiva no se suscribe al reloj a vsync. Antes
+    // cada fila visible con voces traseras recalculaba
+    // map/reduce/join y creaba LyricLine en cada tick (90 Hz)
+    // aunque su subrenglón ni se mostrara.
+    if (!isActive) return fullMain;
     // Voces traseras: solo salen cuando el proveedor indica esa
     // parte (tiempos de backgroundWords; sin tiempos, mientras la
     // línea está activa), subiendo la línea al aparecer, con su
@@ -1658,9 +1762,21 @@ class _WordSweepPainter extends CustomPainter {
 
   /// Clave de contenido de la línea (el subrenglón se reconstruye
   /// en cada tick, así que la identidad no sirve de clave).
-  String get _lineKey =>
-      '${line.text}|${line.startMs}|${line.endMs}|'
-      '${line.words.map((w) => '${w.text}@${w.startMs}-${w.endMs}').join(',')}';
+  static final Expando<String> _lineKeys = Expando<String>('lyricLineKey');
+  String? _lineKeyCache;
+
+  String get _lineKey {
+    // 1.0.8+92: join de todas las palabras en cada paint/
+    // shouldRepaint/layoutHeight (varias veces por tick a 90 Hz).
+    // Cache por identidad de línea + por instancia (subrenglón).
+    final cached = _lineKeyCache ?? _lineKeys[line];
+    if (cached != null) return _lineKeyCache = cached;
+    final key =
+        '${line.text}|${line.startMs}|${line.endMs}|'
+        '${line.words.map((w) => '${w.text}@${w.startMs}-${w.endMs}').join(',')}';
+    _lineKeys[line] = key;
+    return _lineKeyCache = key;
+  }
 
   _SweepLayout _buildLayout(double width) {
     final text = line.text;
@@ -1917,7 +2033,7 @@ class _SweepLayout {
 /// música sin letra, no una línea vacía ni un error. El outro no
 /// tiene siguiente verso: solo la nota, sin cuenta. Los puntos se
 /// actualizan con el reloj a vsync (como el barrido).
-class _MusicGapRow extends StatelessWidget {
+class _MusicGapRow extends StatefulWidget {
   const _MusicGapRow({
     required this.gapStartMs,
     required this.nextStartMs,
@@ -1929,60 +2045,118 @@ class _MusicGapRow extends StatelessWidget {
   final ValueListenable<int> clock;
 
   @override
+  State<_MusicGapRow> createState() => _MusicGapRowState();
+}
+
+class _MusicGapRowState extends State<_MusicGapRow> {
+  int _bucket = -1;
+
+  int get gapStartMs => widget.gapStartMs;
+  int? get nextStartMs => widget.nextStartMs;
+
+  int _bucketFor(int positionMs) {
+    final next = nextStartMs;
+    final inGap =
+        positionMs >= gapStartMs && (next == null || positionMs < next);
+    if (!inGap) return positionMs < gapStartMs ? 0 : 100;
+    if (next == null) return 50;
+    final total = (next - gapStartMs).clamp(1, 1 << 31);
+    final filled = (((positionMs - gapStartMs) / total).clamp(0.0, 1.0) * 5)
+        .floor()
+        .clamp(0, 5);
+    final remaining = ((next - positionMs) / 1000).ceil();
+    return 10 + filled * 1000 + remaining;
+  }
+
+  void _onClock() {
+    // 1.0.8+92: solo repinta cuando cambia lo visible (punto
+    // lleno, segundo restante o entrar/salir del hueco), no en
+    // cada tick a vsync de cada hueco visible.
+    final bucket = _bucketFor(widget.clock.value);
+    if (bucket != _bucket && mounted) {
+      _bucket = bucket;
+      setState(() {});
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _bucket = _bucketFor(widget.clock.value);
+    widget.clock.addListener(_onClock);
+  }
+
+  @override
+  void didUpdateWidget(_MusicGapRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.clock != widget.clock) {
+      oldWidget.clock.removeListener(_onClock);
+      widget.clock.addListener(_onClock);
+    }
+    _bucket = _bucketFor(widget.clock.value);
+  }
+
+  @override
+  void dispose() {
+    widget.clock.removeListener(_onClock);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final onSurface = theme.colorScheme.onSurface;
-    return ValueListenableBuilder<int>(
-      valueListenable: clock,
-      builder: (context, positionMs, _) {
-        // Local para que el compilador promueva el nullable (el
-        // campo no se promueve dentro del closure del builder).
-        final next = nextStartMs;
-        final inGap =
-            positionMs >= gapStartMs && (next == null || positionMs < next);
-        final total = next == null ? 0 : (next - gapStartMs).clamp(1, 1 << 31);
-        final progress = next == null || !inGap
-            ? 0.0
-            : ((positionMs - gapStartMs) / total).clamp(0.0, 1.0);
-        final filled = (progress * 5).floor().clamp(0, 5);
-        final remainingSec = next == null || !inGap
-            ? null
-            : ((next - positionMs) / 1000).ceil();
-        return Opacity(
-          opacity: inGap ? 1.0 : 0.45,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Icon(Icons.music_note, size: 18, color: onSurface),
-              const SizedBox(width: 10),
-              ...List<Widget>.generate(5, (i) {
-                final isFilled = i < filled;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isFilled
-                          ? onSurface
-                          : onSurface.withValues(alpha: 0.25),
-                    ),
+    final positionMs = widget.clock.value;
+    {
+      // Local para que el compilador promueva el nullable (el
+      // campo no se promueve dentro del closure del builder).
+      // Local para que el compilador promueva el nullable (el
+      // campo no se promueve dentro del closure del builder).
+      final next = nextStartMs;
+      final inGap =
+          positionMs >= gapStartMs && (next == null || positionMs < next);
+      final total = next == null ? 0 : (next - gapStartMs).clamp(1, 1 << 31);
+      final progress = next == null || !inGap
+          ? 0.0
+          : ((positionMs - gapStartMs) / total).clamp(0.0, 1.0);
+      final filled = (progress * 5).floor().clamp(0, 5);
+      final remainingSec = next == null || !inGap
+          ? null
+          : ((next - positionMs) / 1000).ceil();
+      return Opacity(
+        opacity: inGap ? 1.0 : 0.45,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Icon(Icons.music_note, size: 18, color: onSurface),
+            const SizedBox(width: 10),
+            ...List<Widget>.generate(5, (i) {
+              final isFilled = i < filled;
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isFilled
+                        ? onSurface
+                        : onSurface.withValues(alpha: 0.25),
                   ),
-                );
-              }),
-              if (remainingSec != null) ...<Widget>[
-                const SizedBox(width: 10),
-                Text(
-                  '$remainingSec s',
-                  style: (theme.textTheme.bodyMedium ?? const TextStyle())
-                      .copyWith(color: onSurface, fontWeight: FontWeight.w600),
                 ),
-              ],
+              );
+            }),
+            if (remainingSec != null) ...<Widget>[
+              const SizedBox(width: 10),
+              Text(
+                '$remainingSec s',
+                style: (theme.textTheme.bodyMedium ?? const TextStyle())
+                    .copyWith(color: onSurface, fontWeight: FontWeight.w600),
+              ),
             ],
-          ),
-        );
-      },
-    );
+          ],
+        ),
+      );
+    }
   }
 }

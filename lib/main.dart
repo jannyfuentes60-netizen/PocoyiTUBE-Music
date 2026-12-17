@@ -10,6 +10,7 @@ import 'app.dart';
 import 'core/providers/providers.dart';
 import 'core/providers/runtime_profile_provider.dart';
 import 'core/settings/app_settings.dart';
+import 'core/theme/pocoyi_font.dart';
 
 /// Punto de entrada de PocoyiTUBE Music (Flutter).
 ///
@@ -40,12 +41,17 @@ Future<void> main() async {
   // primer frame es SharedPreferences. Antes tier y prefs eran dos
   // futuros y el primer frame esperaba la cadena completa.
   final tier = _resolveTierSync();
+  // 1.0.8+92: la fuente (Inter, gemela legal de SF Pro) se registra
+  // en paralelo con las prefs y se espera antes del primer frame:
+  // sin parpadeo Roboto→Inter ni re-layout de la primera pantalla.
+  final fontFuture = PocoyiFont.load();
   final prefsFuture = SharedPreferences.getInstance();
   // 5.4: idioma, bandera de configuración inicial, vidrio elegido y
   // formato/calidad por defecto se precargan para que el primer
   // frame ya salga como el usuario lo dejó (sin parpadeo de idioma
   // ni de onboarding en quien ya lo completó).
   final prefs = await prefsFuture;
+  await fontFuture;
   final language = AppLanguage.fromName(
     prefs.getString(AppLanguageNotifier.preferenceKey),
   );

@@ -2,7 +2,19 @@ import 'package:flutter/animation.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart' show Ticker, TickerCallback;
 import 'package:flutter/widgets.dart'
-    show AnimationController, PageRouteBuilder, TickerProvider, WidgetsBinding;
+    show
+        AnimationController,
+        BuildContext,
+        CurvedAnimation,
+        Offset,
+        PageRouteBuilder,
+        SlideTransition,
+        State,
+        StatefulWidget,
+        TickerProvider,
+        Tween,
+        Widget,
+        WidgetsBinding;
 
 import 'mornye_tokens.dart';
 
@@ -151,6 +163,7 @@ class SteadyPageRoute<T> extends PageRouteBuilder<T> {
     super.barrierLabel,
     super.maintainState,
     super.fullscreenDialog,
+    super.settings,
   });
 
   @override
@@ -195,4 +208,56 @@ class SpringCurve extends Curve {
   @override
   double transformInternal(double t) =>
       _simulation.x(t * duration.inMicroseconds / 1e6);
+}
+
+/// Transición de deslizamiento con la curva creada UNA vez
+/// (1.0.8+92 fluidez).
+///
+/// `transitionsBuilder` de una ruta corre en cada tick de la
+/// animación (el `_ModalScope` lo envuelve en un ListenableBuilder):
+/// crear ahí un `CurvedAnimation` nuevo por tick registraba un
+/// status listener nuevo en el controlador cada frame, sin dispose,
+/// en reproductor, detalle, Biblioteca, Ajustes y Ver todo. Este
+/// widget crea el suyo en `initState`, lo dispone y por tick solo
+/// compone el `SlideTransition`.
+class MornyeSlideTransition extends StatefulWidget {
+  const MornyeSlideTransition({
+    super.key,
+    required this.animation,
+    required this.begin,
+    required this.child,
+    this.curve,
+    this.reverseCurve,
+  });
+
+  final Animation<double> animation;
+  final Offset begin;
+  final Widget child;
+  final Curve? curve;
+  final Curve? reverseCurve;
+
+  @override
+  State<MornyeSlideTransition> createState() => _MornyeSlideTransitionState();
+}
+
+class _MornyeSlideTransitionState extends State<MornyeSlideTransition> {
+  late final CurvedAnimation _curved = CurvedAnimation(
+    parent: widget.animation,
+    curve: widget.curve ?? MornyeMotion.standardCurve,
+    reverseCurve: widget.reverseCurve ?? MornyeMotion.fastCurve,
+  );
+  late final Animation<Offset> _position = Tween<Offset>(
+    begin: widget.begin,
+    end: Offset.zero,
+  ).animate(_curved);
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SlideTransition(position: _position, child: widget.child);
 }

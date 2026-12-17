@@ -554,6 +554,9 @@ class SavedItemsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final library = ref.watch(userLibraryProvider);
     final items = wishlist ? library.wishlist : library.favorites;
+    // 1.0.8+92: la cola se calcula UNA vez; antes cada fila visible
+    // hacía where+toList sobre toda la lista (O(n²) al deslizar).
+    final songQueue = items.where((e) => e.browseId == null).toList();
     return _LibraryPageScaffold(
       title: wishlist ? context.s.wishlist : context.s.favorites,
       children: <Widget>[
@@ -576,9 +579,12 @@ class SavedItemsPage extends ConsumerWidget {
                 item,
               );
               return SongRow(
+                key: ValueKey(
+                  'saved-${wishlist ? 'w' : 'f'}-${item.browseId ?? item.id}-$index',
+                ),
                 item: item,
                 heroTag: item.browseId == null ? null : heroTag,
-                queue: items.where((e) => e.browseId == null).toList(),
+                queue: songQueue,
                 subtitle: item.isArtist
                     ? context.s.artist
                     : item.isAlbum

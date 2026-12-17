@@ -563,6 +563,7 @@ class _RecentlyAddedSectionState extends ConsumerState<_RecentlyAddedSection> {
               mainAxisSpacing: 16,
               childAspectRatio: aspectRatio,
             ),
+            addAutomaticKeepAlives: false,
             itemCount: _completed.length,
             itemBuilder: (context, index) {
               final item = _completed[index];
@@ -873,15 +874,12 @@ class _DownloadRowState extends ConsumerState<_DownloadRow> {
     // `_RecentlyAddedSectionState`): el progreso y el estado de ESTA
     // descarga se actualizan en vivo, y al borrarla la fila
     // desaparece porque la lista ya no la trae.
-    final current = ref
-        .read(downloadsProvider)
-        .value
-        ?.where((d) => d.id == _item.id)
-        .firstOrNull;
+    final current = ref.read(downloadByIdProvider(_item.id));
     if (current != null) _item = current;
-    // 5.1: listenManual, no listen (ver _RecentlyAddedSectionState).
-    ref.listenManual(downloadsProvider, (_, next) {
-      _onDownloads(next.value ?? const <DownloadEntity>[]);
+    // 1.0.8+92: solo SU descarga (downloadByIdProvider), no la
+    // lista entera con where por fila en cada tick de progreso.
+    ref.listenManual(downloadByIdProvider(_item.id), (_, next) {
+      if (next != null) _onDownload(next);
     });
   }
 
@@ -897,9 +895,7 @@ class _DownloadRowState extends ConsumerState<_DownloadRow> {
     }
   }
 
-  void _onDownloads(List<DownloadEntity> items) {
-    final next = items.where((d) => d.id == _item.id).firstOrNull;
-    if (next == null) return;
+  void _onDownload(DownloadEntity next) {
     if (next.progress == _item.progress &&
         next.status == _item.status &&
         next.title == _item.title &&

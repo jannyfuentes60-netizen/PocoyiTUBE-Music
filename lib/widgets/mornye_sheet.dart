@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../core/theme/mornye_motion.dart';
 import '../core/l10n/app_strings.dart';
+import 'collapsing_title.dart';
 import 'mornye_chrome.dart';
 import 'pocoyi_pressable.dart';
 
@@ -50,7 +51,23 @@ Future<T?> showMornyeSheet<T>(
   // estado); dentro del builder de la hoja ese padding ya viene
   // recortado por la ruta del modal.
   final topMargin = fullScreen ? MediaQuery.paddingOf(context).top + 20 : 0.0;
+  // 1.0.8+92 fluidez: steady-start también en TODAS las hojas
+  // (Descargar, 3 puntos que abren hoja, A continuación, Ajustes
+  // fullScreen, transiciones...). El controlador propio con
+  // SteadyStartTicks descarta el tramo tardío de los primeros
+  // frames, cuando se construye el contenido de la hoja; sin esto
+  // la curva gastaba su arranque en el frame más pesado y la hoja
+  // pegaba un brinco. La ruta no dispone un controlador ajeno
+  // (`willDisposeAnimationController = false`), así que se dispone
+  // aquí al cerrarse. Duraciones = sheetEnter/sheetExit, igual que
+  // el AnimationStyle de abajo (la curva la sigue poniendo él).
+  final controller = AnimationController(
+    vsync: SteadyStartTicks(Navigator.of(context, rootNavigator: true)),
+    duration: MornyeMotion.sheetEnter,
+    reverseDuration: MornyeMotion.sheetExit,
+  );
   return showModalBottomSheet<T>(
+    transitionAnimationController: controller,
     context: context,
     // En el navegador raíz: la hoja queda ENCIMA del mini-
     // reproductor y la barra de secciones, que se quedan atrás.
@@ -142,7 +159,7 @@ Future<T?> showMornyeSheet<T>(
         ),
       );
     },
-  );
+  ).whenComplete(controller.dispose);
 }
 
 /// Tirador superior de las hojas (la barrita de arrastre).
@@ -376,38 +393,21 @@ class _MornyeSheetPageHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final theme = Theme.of(context);
+    // 1.0.8+92: degradado estático cacheado con opacidad animada
+    // (composición) y encabezado cacheado: el delegate llama
+    // build en cada frame de scroll de la hoja.
     return Stack(
       children: <Widget>[
         Positioned.fill(
-          child: IgnorePointer(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: overlapsContent ? 1 : 0),
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              builder: (context, progress, _) {
-                final bg = theme.scaffoldBackgroundColor;
-                return DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: <Color>[
-                        bg.withValues(alpha: 0.94 * progress),
-                        bg.withValues(alpha: 0.55 * progress),
-                        bg.withValues(alpha: 0),
-                      ],
-                      stops: const <double>[0, 0.75, 1],
-                    ),
-                  ),
-                );
-              },
-            ),
+          child: HeaderFadeGradient(
+            visible: overlapsContent,
+            topAlpha: 0.94,
+            midStop: 0.75,
           ),
         ),
         Padding(
           padding: EdgeInsets.only(top: topInset),
-          child: MornyeSheetPageHeader(title: title, onBack: onBack),
+          child: _CachedSheetPageHeader(title: title, onBack: onBack),
         ),
       ],
     );
@@ -418,4 +418,35 @@ class _MornyeSheetPageHeaderDelegate extends SliverPersistentHeaderDelegate {
       oldDelegate.title != title ||
       oldDelegate.onBack != onBack ||
       oldDelegate.topInset != topInset;
+}
+
+class _CachedSheetPageHeader extends StatefulWidget {
+  const _CachedSheetPageHeader({required this.title, required this.onBack});
+
+  final String title;
+  final VoidCallback? onBack;
+
+  @override
+  State<_CachedSheetPageHeader> createState() => _CachedSheetPageHeaderState();
+}
+
+class _CachedSheetPageHeaderState extends State<_CachedSheetPageHeader> {
+  Widget? _header;
+  String? _headerTitle;
+  VoidCallback? _headerOnBack;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_header == null ||
+        _headerTitle != widget.title ||
+        _headerOnBack != widget.onBack) {
+      _headerTitle = widget.title;
+      _headerOnBack = widget.onBack;
+      _header = MornyeSheetPageHeader(
+        title: widget.title,
+        onBack: widget.onBack,
+      );
+    }
+    return _header!;
+  }
 }

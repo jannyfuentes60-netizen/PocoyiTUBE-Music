@@ -143,6 +143,12 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
         );
       }
     }
+    // 1.0.8+92: el mapa de transiciones se lee UNA vez aquí; antes
+    // cada fila visible hacía ref.watch(...notifier).forPair dentro
+    // del itemBuilder (suscripción por fila al deslizar en modo Mix).
+    final transitions = _mixMode
+        ? ref.watch(customTransitionsProvider)
+        : const <String, CustomTransition>{};
     final isFavorite = library.isFavorite(item);
     final coverUrl = item.thumbnailUrl ?? tracks.firstOrNull?.thumbnailUrl;
     final meta = _metaLine(item, tracks);
@@ -416,19 +422,60 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                   ),
                 ),
               )
+            else if (!_mixMode)
+              // 1.0.8+92: sin Mix cada fila mide exactamente
+              // SongRow.height: extent fijo, el viewport no mide
+              // filas al deslizar.
+              SliverFixedExtentList.builder(
+                itemExtent: SongRow.height,
+                addAutomaticKeepAlives: false,
+                itemCount: tracks.length,
+                itemBuilder: (context, index) {
+                  final track = tracks[index];
+                  return SongRow(
+                    key: ValueKey('collection-${track.id}-$index'),
+                    item: track,
+                    number: index + 1,
+                    queue: tracks,
+                    onTap: () => ref
+                        .read(hostChannelProvider)
+                        .playStream(
+                          track,
+                          isVideo: track.isVideo,
+                          queue: tracks,
+                          orderedCollection: true,
+                        ),
+                    extraActions: _isUserPlaylist
+                        ? <SongMenuExtraAction>[
+                            SongMenuExtraAction(
+                              icon: CupertinoIcons.minus_circle,
+                              label: context.s.removeFromPlaylist,
+                              destructive: true,
+                              onPressed: () => ref
+                                  .read(userLibraryProvider.notifier)
+                                  .removeFromPlaylist(
+                                    widget.args.userPlaylistId!,
+                                    track,
+                                  ),
+                            ),
+                          ]
+                        : const <SongMenuExtraAction>[],
+                  );
+                },
+              )
             else
               SliverList.builder(
                 addAutomaticKeepAlives: false,
-                itemCount: _mixMode ? tracks.length * 2 - 1 : tracks.length,
+                itemCount: tracks.length * 2 - 1,
                 itemBuilder: (context, rawIndex) {
                   if (_mixMode && rawIndex.isOdd) {
                     final pair = rawIndex ~/ 2;
                     final playlistId =
                         widget.args.userPlaylistId ?? item.browseId ?? item.id;
                     return TransitionRow(
-                      transition: ref
-                          .watch(customTransitionsProvider.notifier)
-                          .forPair(playlistId, tracks[pair], tracks[pair + 1]),
+                      key: ValueKey('transition-$pair'),
+                      transition:
+                          transitions['$playlistId|${tracks[pair].id}>${tracks[pair + 1].id}'],
                       onTap: () => openTransitionEditor(
                         context,
                         playlistId: playlistId,

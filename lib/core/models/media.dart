@@ -321,6 +321,16 @@ class HomeSection {
   /// Tipo de render: 'topPicks', 'recentlyPlayed', 'quickPlay',
   /// 'recentlyAdded', 'recommended', 'ytmShelf' o 'ytmList'.
   final String kind;
+
+  static final Expando<List<MediaItem>> _songQueues = Expando<List<MediaItem>>(
+    'songQueue',
+  );
+
+  /// Cola de canciones de la sección, calculada una sola vez por
+  /// instancia (1.0.8+92 fluidez): las filas la pedían con
+  /// `where+toList` dentro de cada itemBuilder al deslizar.
+  List<MediaItem> get songQueue =>
+      _songQueues[this] ??= items.where((e) => e.browseId == null).toList();
 }
 
 /// Estado del motor yt-dlp (espejo de `EngineInitState` en Kotlin).
@@ -426,10 +436,31 @@ class AudioFormatInfo {
   static bool isLosslessFormat(String? format, String? codec, int? bitDepth) {
     String norm(String? value) =>
         (value ?? '').toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-    const lossless = {'flac', 'alac', 'wav', 'wave', 'aiff', 'ape', 'wv', 'pcm'};
+    const lossless = {
+      'flac',
+      'alac',
+      'wav',
+      'wave',
+      'aiff',
+      'ape',
+      'wv',
+      'pcm',
+    };
     const lossy = {
-      'opus', 'mp3', 'aac', 'ogg', 'oga', 'vorbis', 'wma', 'webm',
-      'm4a', 'mp4', 'amr', 'ac3', 'eac3', 'dts',
+      'opus',
+      'mp3',
+      'aac',
+      'ogg',
+      'oga',
+      'vorbis',
+      'wma',
+      'webm',
+      'm4a',
+      'mp4',
+      'amr',
+      'ac3',
+      'eac3',
+      'dts',
     };
     final f = norm(format);
     final c = norm(codec);
