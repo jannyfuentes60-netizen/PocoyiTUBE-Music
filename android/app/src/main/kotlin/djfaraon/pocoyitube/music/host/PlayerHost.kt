@@ -204,7 +204,8 @@ class PlayerHost(
             var youtube: Result<String>? = null
             val graceDeadline = started + graceMs
             while (true) {
-                if (addon != null) {
+                val addonNow = addon
+                if (addonNow != null) {
                     youtubeDeferred.cancel()
                     AppLog.logAction(
                         context,
@@ -212,7 +213,7 @@ class PlayerHost(
                             "${System.currentTimeMillis() - started}ms (${item.title})",
                     )
                     return PlaybackResolve(
-                        addon.url, addon.formatInfoMap(), null,
+                        addonNow.url, addonNow.formatInfoMap(), null,
                     )
                 }
                 val youtubeUrl = youtube?.getOrNull()
