@@ -380,19 +380,28 @@ class _MornyeSheetPageHeaderDelegate extends SliverPersistentHeaderDelegate {
     return Stack(
       children: <Widget>[
         Positioned.fill(
-          child: AnimatedOpacity(
-            opacity: overlapsContent ? 1 : 0,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: theme.scaffoldBackgroundColor.withValues(alpha: 0.88),
-                border: Border(
-                  bottom: BorderSide(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+          child: IgnorePointer(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: overlapsContent ? 1 : 0),
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              builder: (context, progress, _) {
+                final bg = theme.scaffoldBackgroundColor;
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[
+                        bg.withValues(alpha: 0.94 * progress),
+                        bg.withValues(alpha: 0.55 * progress),
+                        bg.withValues(alpha: 0),
+                      ],
+                      stops: const <double>[0, 0.75, 1],
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         ),

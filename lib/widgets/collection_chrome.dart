@@ -464,25 +464,34 @@ class _DetailTopBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final glassEnabled = ref.watch(glassActuallyEnabledProvider);
     return Stack(
       children: <Widget>[
-        // Material de la barra: solo aparece (con fundido) cuando
-        // la lista ya pasa por debajo; arriba del todo la barra es
-        // transparente y solo se ven los botones de vidrio.
+        // Sin cuadro rectangular: fondo continuo de la app y solo
+        // un desvanecido suave cuando el contenido pasa debajo de
+        // los botones flotantes. Nada de barra sólida borde a borde.
         Positioned.fill(
-          child: TweenAnimationBuilder<double>(
-            tween: Tween<double>(end: overlapsContent ? 1 : 0),
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-            builder: (context, progress, _) => MornyeGlass.navigation(
-              radius: 0,
-              refracts: false,
-              blurEnabled: glassEnabled,
-              // Sin Opacity sobre el vidrio: en 0 ni siquiera
-              // muestrea el fondo; el tinte revela el material.
-              glassProgress: progress,
-              child: const SizedBox.expand(),
+          child: IgnorePointer(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: overlapsContent ? 1 : 0),
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              builder: (context, progress, _) {
+                final bg = Theme.of(context).scaffoldBackgroundColor;
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[
+                        bg.withValues(alpha: 0.92 * progress),
+                        bg.withValues(alpha: 0.55 * progress),
+                        bg.withValues(alpha: 0),
+                      ],
+                      stops: const <double>[0, 0.72, 1],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -506,7 +515,7 @@ class _DetailTopBar extends ConsumerWidget {
                   duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOut,
                   style: TextStyle(
-                    fontSize: overlapsContent ? 20 : 26,
+                    fontSize: overlapsContent ? 22 : 26,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
                     color: Theme.of(context).colorScheme.onSurface,

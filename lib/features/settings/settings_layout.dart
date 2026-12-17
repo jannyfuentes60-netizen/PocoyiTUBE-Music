@@ -417,17 +417,19 @@ class _BitChordHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
+    final bg = Theme.of(context).scaffoldBackgroundColor;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        border: overlapsContent
-            ? Border(
-                bottom: BorderSide(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                  width: 0.5,
-                ),
-              )
-            : null,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            bg.withValues(alpha: overlapsContent ? 0.94 : 0),
+            bg.withValues(alpha: overlapsContent ? 0.55 : 0),
+            bg.withValues(alpha: 0),
+          ],
+          stops: const <double>[0, 0.75, 1],
+        ),
       ),
       child: BitChordSettingsHeader(title: title),
     );
