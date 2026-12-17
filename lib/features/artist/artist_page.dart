@@ -91,29 +91,6 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
     );
   }
 
-  Future<void> _downloadLatest(MediaItem latest) async {
-    if (latest.browseId == null) {
-      showDownloadSheet(context, ref, track: latest);
-      return;
-    }
-    final page = await ref.read(hostChannelProvider).getCollection(latest);
-    if (!mounted) return;
-    final tracks = page?.tracks ?? const <MediaItem>[];
-    if (tracks.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(context.s.noTracksHere)));
-      return;
-    }
-    showDownloadSheet(
-      context,
-      ref,
-      track: tracks.first,
-      albumTracks: tracks,
-      albumTitle: latest.title,
-      collectionExplicit: latest.explicit,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -400,14 +377,39 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                                       ],
                                     ),
                                   ),
-                                  IconButton(
-                                    icon: const Icon(
-                                      CupertinoIcons.arrow_down_circle,
+                                  if (latest.browseId == null)
+                                    SongMenuButton(
+                                      item: latest,
+                                      onDownload: (item) => showDownloadSheet(
+                                        context,
+                                        ref,
+                                        track: item,
+                                      ),
+                                    )
+                                  else
+                                    Builder(
+                                      builder: (buttonContext) => IconButton(
+                                        icon: const Icon(
+                                          CupertinoIcons.ellipsis,
+                                        ),
+                                        tooltip: context.s.moreOptions,
+                                        onPressed: () {
+                                          final box = buttonContext
+                                              .findRenderObject();
+                                          final anchor = box is RenderBox
+                                              ? box.localToGlobal(
+                                                  box.size.center(Offset.zero),
+                                                )
+                                              : const Offset(320, 300);
+                                          showCollectionContextMenu(
+                                            context,
+                                            ref,
+                                            latest,
+                                            anchor: anchor,
+                                          );
+                                        },
+                                      ),
                                     ),
-                                    tooltip: context.s.download,
-                                    onPressed: () =>
-                                        unawaited(_downloadLatest(latest)),
-                                  ),
                                 ],
                               ),
                             ),

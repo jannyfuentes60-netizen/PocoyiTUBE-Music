@@ -99,7 +99,6 @@ class SettingsGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) rows.add(SettingsRowDivider(indent: dividerIndent));
@@ -109,14 +108,17 @@ class SettingsGroupCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(
         horizontal: SettingsLayout.pageMargin,
       ),
-      child: Material(
-        color: theme.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
-        clipBehavior: Clip.antiAlias,
-        // Tarjeta plana tipo BitChord/iOS: sin sombra difuminada ni
-        // borde extra que repintar en cada frame del scroll. La
-        // separación la da el contraste de superficie, como Mornye.
-        child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+      // Botones/grupos de Ajustes con liquid glass real de Mornye.
+      // No muestrea el fondo: conserva tinte, borde y lente sin
+      // pagar un blur completo por grupo al deslizar en gama baja.
+      child: MornyeGlass.navigation(
+        radius: SettingsLayout.groupRadius,
+        blurEnabled: true,
+        samplesBackdrop: false,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+        ),
       ),
     );
   }
@@ -395,23 +397,29 @@ class BitChordSettingsHeader extends StatelessWidget {
 
 /// [BitChordSettingsHeader] pegado arriba, fondo continuo sin cuadro.
 class BitChordSettingsHeaderSliver extends StatelessWidget {
-  const BitChordSettingsHeaderSliver({super.key, required this.title});
+  const BitChordSettingsHeaderSliver({
+    super.key,
+    required this.title,
+    this.onBack,
+  });
 
   final String title;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
     return SliverPersistentHeader(
       pinned: true,
-      delegate: _BitChordHeaderDelegate(title),
+      delegate: _BitChordHeaderDelegate(title, onBack: onBack),
     );
   }
 }
 
 class _BitChordHeaderDelegate extends SliverPersistentHeaderDelegate {
-  const _BitChordHeaderDelegate(this.title);
+  const _BitChordHeaderDelegate(this.title, {this.onBack});
 
   final String title;
+  final VoidCallback? onBack;
 
   @override
   double get minExtent => 52;
@@ -440,11 +448,15 @@ class _BitChordHeaderDelegate extends SliverPersistentHeaderDelegate {
           stops: const <double>[0, 0.75, 1],
         ),
       ),
-      child: BitChordSettingsHeader(title: title, compact: compact),
+      child: BitChordSettingsHeader(
+        title: title,
+        onBack: onBack,
+        compact: compact,
+      ),
     );
   }
 
   @override
   bool shouldRebuild(covariant _BitChordHeaderDelegate oldDelegate) =>
-      oldDelegate.title != title;
+      oldDelegate.title != title || oldDelegate.onBack != onBack;
 }

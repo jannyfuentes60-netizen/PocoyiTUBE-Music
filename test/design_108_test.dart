@@ -145,23 +145,26 @@ void main() {
     var taps = 0;
     for (final theme in <ThemeData>[PocoyiTheme.dark, PocoyiTheme.light]) {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: theme,
-          home: Scaffold(
-            body: SettingsGroupCard(
-              children: <Widget>[
-                SettingsRow(
-                  icon: CupertinoIcons.globe,
-                  iconColor: Colors.white,
-                  title: 'Idioma',
-                  subtitle: 'Español',
-                  onTap: () => taps++,
-                ),
-              ],
+        ProviderScope(
+          child: MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: SettingsGroupCard(
+                children: <Widget>[
+                  SettingsRow(
+                    icon: CupertinoIcons.globe,
+                    iconColor: Colors.white,
+                    title: 'Idioma',
+                    subtitle: 'Español',
+                    onTap: () => taps++,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       );
+      expect(find.byType(MornyeGlass), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 300));
       final icon = tester.widget<Icon>(find.byIcon(CupertinoIcons.globe));
       expect(icon.size, 22);
@@ -175,6 +178,31 @@ void main() {
     expect(taps, 2);
     expect(PocoyiTheme.dark.iconTheme.color, Colors.white);
     expect(PocoyiTheme.light.iconTheme.color, Colors.black);
+  });
+
+  testWidgets('título Ajustes colapsa continuo de 34 a 20', (tester) async {
+    for (final (compact, size) in <(double, double)>[
+      (0, 34),
+      (0.5, 27),
+      (1, 20),
+    ]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: PocoyiTheme.dark,
+            home: Scaffold(
+              body: BitChordSettingsHeader(
+                title: 'Descargas',
+                compact: compact,
+              ),
+            ),
+          ),
+        ),
+      );
+      final title = tester.widget<Text>(find.text('Descargas'));
+      expect(title.style?.fontSize, size);
+      expect(find.byType(MornyeGlass), findsOneWidget);
+    }
   });
 
   testWidgets('fila: solo tres puntos, sin botón de descarga', (tester) async {

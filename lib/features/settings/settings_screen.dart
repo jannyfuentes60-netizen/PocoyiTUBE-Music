@@ -71,29 +71,12 @@ class SettingsPage extends StatelessWidget {
         bottom: false,
         child: Navigator(
           onGenerateRoute: (_) => MaterialPageRoute<void>(
-            builder: (routeContext) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                SizedBox(
-                  height: 52,
-                  child: Row(
-                    children: <Widget>[
-                      IconButton(
-                        icon: const Icon(CupertinoIcons.chevron_left, size: 22),
-                        tooltip: routeContext.s.back,
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          Navigator.of(
-                            routeContext,
-                            rootNavigator: true,
-                          ).maybePop();
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const Expanded(child: SettingsContent(showTitle: true)),
-              ],
+            builder: (routeContext) => SettingsContent(
+              showTitle: true,
+              onBack: () {
+                HapticFeedback.selectionClick();
+                Navigator.of(routeContext, rootNavigator: true).maybePop();
+              },
             ),
           ),
         ),
@@ -170,9 +153,10 @@ Color _categoryIconColor(BuildContext context, MaterialColor color) {
 /// la hoja de versión nueva la muestra el shell cuando hay una, y aquí
 /// se ve el estado (al día o error) con su SnackBar.
 class SettingsContent extends ConsumerStatefulWidget {
-  const SettingsContent({super.key, this.showTitle = false});
+  const SettingsContent({super.key, this.showTitle = false, this.onBack});
 
   final bool showTitle;
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<SettingsContent> createState() => _SettingsContentState();
@@ -393,211 +377,209 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
         'youtube discord perfil'.contains(_query.toLowerCase()) ||
         context.s.profile.toLowerCase().contains(_query.toLowerCase()) ||
         profileName.toLowerCase().contains(_query.toLowerCase());
-    return ListView(
-      // Fase 3.11: margen de página 16 en todos los lados (nada
-      // pegado al borde: la 3.6 lo dejó a 0 y el usuario pidió aire).
-      // El buscador, la tarjeta de perfil y los grupos heredan este
-      // margen: ninguno trae su propio padding horizontal.
-      padding: const EdgeInsets.fromLTRB(
-        0,
-        0,
-        0,
-        // 4.2: 96 (antes 32) para que la deslizada se extienda hasta
-        // abajo y la última fila ("Buscar actualizaciones") pueda
-        // subir hasta verse completa: en la 4.1 quedaba justo fuera
-        // de alcance y abajo solo quedaba hueco negro.
-        96,
-      ),
-      children: <Widget>[
+    return CustomScrollView(
+      slivers: <Widget>[
         if (widget.showTitle)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-            child: Text(
-              context.s.settings,
-              style: const TextStyle(
-                fontSize: 34,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
-                height: 1.1,
-              ),
-            ),
+          BitChordSettingsHeaderSliver(
+            title: context.s.settings,
+            onBack: widget.onBack,
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-          // Buscador plano tipo BitChord: cero vidrio/blur dentro de
-          // Ajustes, la lista no paga backdrop al deslizar.
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: SizedBox(
-              height: 46,
-              child: TextField(
-                controller: _searchController,
-                focusNode: _searchFocus,
-                textInputAction: TextInputAction.search,
-                onTapOutside: (_) => _searchFocus.unfocus(),
-                decoration: InputDecoration(
-                  hintText: context.s.searchSettings,
-                  hintStyle: TextStyle(
-                    fontSize: 16,
-                    letterSpacing: 0.2,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  prefixIcon: Icon(
-                    CupertinoIcons.search,
-                    size: 20,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  prefixIconConstraints: const BoxConstraints.tightFor(
-                    width: 44,
+        SliverPadding(
+          // 96 abajo para que la última fila pueda subir completa.
+          padding: const EdgeInsets.only(bottom: 96),
+          sliver: SliverList(
+            delegate: SliverChildListDelegate(<Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                // Buscador liquid glass sin muestrear fondo al deslizar.
+                child: MornyeGlass.navigation(
+                  radius: 18,
+                  blurEnabled: true,
+                  samplesBackdrop: false,
+                  child: SizedBox(
                     height: 46,
-                  ),
-                  suffixIcon: _searchController.text.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: const Icon(CupertinoIcons.clear_circled_solid),
-                          tooltip: context.s.clear,
-                          onPressed: _searchController.clear,
+                    child: TextField(
+                      controller: _searchController,
+                      focusNode: _searchFocus,
+                      textInputAction: TextInputAction.search,
+                      onTapOutside: (_) => _searchFocus.unfocus(),
+                      decoration: InputDecoration(
+                        hintText: context.s.searchSettings,
+                        hintStyle: TextStyle(
+                          fontSize: 16,
+                          letterSpacing: 0.2,
+                          color: scheme.onSurfaceVariant,
                         ),
-                  suffixIconConstraints: const BoxConstraints.tightFor(
-                    width: 44,
-                    height: 46,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(11),
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(11),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(11),
-                    borderSide: BorderSide.none,
-                  ),
-                  filled: true,
-                  fillColor: Colors.transparent,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 11,
+                        prefixIcon: Icon(
+                          CupertinoIcons.search,
+                          size: 20,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        prefixIconConstraints: const BoxConstraints.tightFor(
+                          width: 44,
+                          height: 46,
+                        ),
+                        suffixIcon: _searchController.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(
+                                  CupertinoIcons.clear_circled_solid,
+                                ),
+                                tooltip: context.s.clear,
+                                onPressed: _searchController.clear,
+                              ),
+                        suffixIconConstraints: const BoxConstraints.tightFor(
+                          width: 44,
+                          height: 46,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(11),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(11),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(11),
+                          borderSide: BorderSide.none,
+                        ),
+                        filled: true,
+                        fillColor: Colors.transparent,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 11,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
-        if (showProfile)
-          // Tarjeta de perfil (radio 28, como los grupos): el
-          // padding interno es 16h/16v, igual que las filas, para
-          // que el nombre arranque donde arrancan los títulos de
-          // las categorías (16 de página + 16 de fila = 32).
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: SettingsLayout.pageMargin,
-            ),
-            child: Material(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
-              clipBehavior: Clip.antiAlias,
-              child: PocoyiPressable(
-                visualOnly: true,
-                pressedScale: 0.99,
-                highlightAlpha: 0.04,
-                borderRadius: BorderRadius.circular(11),
-                child: InkWell(
-                  onTap: () => _openSettingsPage(
-                    context,
-                    const AccountIntegrationsScreen(),
+              if (showProfile)
+                // Tarjeta de perfil (radio 28, como los grupos): el
+                // padding interno es 16h/16v, igual que las filas, para
+                // que el nombre arranque donde arrancan los títulos de
+                // las categorías (16 de página + 16 de fila = 32).
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: SettingsLayout.pageMargin,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        // Como en la captura del Mornye original: círculo
-                        // oscuro con la personita en rojo. Sin foto real
-                        // que mostrar (no hay selector de foto en la app).
-                        AccountAvatar(
-                          photoUrl: youTubeAccount.photoUrl,
-                          size: 52,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                'Cuenta y integraciones',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontSize: 20,
-                                  letterSpacing: -0.2,
-                                  fontWeight: FontWeight.w700,
+                  child: MornyeGlass.navigation(
+                    radius: SettingsLayout.groupRadius,
+                    blurEnabled: true,
+                    samplesBackdrop: false,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: PocoyiPressable(
+                        visualOnly: true,
+                        pressedScale: 0.99,
+                        highlightAlpha: 0.04,
+                        borderRadius: BorderRadius.circular(11),
+                        child: InkWell(
+                          onTap: () => _openSettingsPage(
+                            context,
+                            const AccountIntegrationsScreen(),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                // Como en la captura del Mornye original: círculo
+                                // oscuro con la personita en rojo. Sin foto real
+                                // que mostrar (no hay selector de foto en la app).
+                                AccountAvatar(
+                                  photoUrl: youTubeAccount.photoUrl,
+                                  size: 52,
                                 ),
-                              ),
-                              Text(
-                                youTubeAccount.connected &&
-                                        (youTubeAccount.name?.isNotEmpty ??
-                                            false)
-                                    ? youTubeAccount.name!
-                                    : profileName.isNotEmpty
-                                    ? profileName
-                                    : completedCount > 0
-                                    ? context.s.downloadedCount(completedCount)
-                                    : 'Perfil, YouTube y Discord',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontSize: 14,
-                                  letterSpacing: -0.2,
-                                  color: scheme.onSurfaceVariant,
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Text(
+                                        'Cuenta y integraciones',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleLarge
+                                            ?.copyWith(
+                                              fontSize: 20,
+                                              letterSpacing: -0.2,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                      Text(
+                                        youTubeAccount.connected &&
+                                                (youTubeAccount
+                                                        .name
+                                                        ?.isNotEmpty ??
+                                                    false)
+                                            ? youTubeAccount.name!
+                                            : profileName.isNotEmpty
+                                            ? profileName
+                                            : completedCount > 0
+                                            ? context.s.downloadedCount(
+                                                completedCount,
+                                              )
+                                            : 'Perfil, YouTube y Discord',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              fontSize: 14,
+                                              letterSpacing: -0.2,
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                                Icon(
+                                  CupertinoIcons.forward,
+                                  size: SettingsLayout.chevronSize,
+                                  color: scheme.onSurfaceVariant.withValues(
+                                    alpha: 0.7,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        Icon(
-                          CupertinoIcons.forward,
-                          size: SettingsLayout.chevronSize,
-                          color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
-        if (showProfile) const SizedBox(height: SettingsLayout.groupGap),
-        for (var g = 0; g < visibleGroups.length; g++) ...<Widget>[
-          if (g > 0) const SizedBox(height: SettingsLayout.groupGap),
-          SettingsSectionHeader(title: visibleGroups[g].title),
-          SettingsGroupCard(
-            children: <Widget>[
-              for (final category in visibleGroups[g].categories)
-                _CategoryRow(
-                  category: category,
-                  onTap: () => _openSettingsPage(context, category.page),
+              if (showProfile) const SizedBox(height: SettingsLayout.groupGap),
+              for (var g = 0; g < visibleGroups.length; g++) ...<Widget>[
+                if (g > 0) const SizedBox(height: SettingsLayout.groupGap),
+                SettingsSectionHeader(title: visibleGroups[g].title),
+                SettingsGroupCard(
+                  children: <Widget>[
+                    for (final category in visibleGroups[g].categories)
+                      _CategoryRow(
+                        category: category,
+                        onTap: () => _openSettingsPage(context, category.page),
+                      ),
+                  ],
                 ),
-            ],
+              ],
+              if (_query.isNotEmpty && visibleGroups.isEmpty && !showProfile)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    context.s.noSettingsResults(_query),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+            ]),
           ),
-        ],
-        if (_query.isNotEmpty && visibleGroups.isEmpty && !showProfile)
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              context.s.noSettingsResults(_query),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
+        ),
       ],
     );
   }

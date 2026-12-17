@@ -254,6 +254,24 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+                trailing: Builder(
+                  builder: (buttonContext) => IconButton(
+                    icon: const Icon(CupertinoIcons.ellipsis),
+                    tooltip: context.s.moreOptions,
+                    onPressed: () {
+                      final box = buttonContext.findRenderObject();
+                      final anchor = box is RenderBox
+                          ? box.localToGlobal(box.size.center(Offset.zero))
+                          : const Offset(320, 200);
+                      showCollectionContextMenu(
+                        context,
+                        ref,
+                        playlist,
+                        anchor: anchor,
+                      );
+                    },
+                  ),
+                ),
                 onTap: () => context.push(
                   '/collection',
                   extra: CollectionPageArgs(item: playlist),
