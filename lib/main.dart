@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -54,7 +55,11 @@ Future<void> main() async {
   final prefs = await prefsFuture;
   // 1.0.9+99: foto de sesión para reabrir donde quedó.
   SessionStore.loadFromPrefs(prefs);
-  await fontFuture;
+  // 1.0.9+101: la fuente NO se espera. Esperarla (decodificar
+  // base64 + registrar 5 pesos) dejaba el primer frame pegado;
+  // como Mornye, la UI nace viva y la fuente entra al registrarse
+  // (fallback Roboto unos instantes, sin frame muerto).
+  unawaited(fontFuture);
   final language = AppLanguage.fromName(
     prefs.getString(AppLanguageNotifier.preferenceKey),
   );

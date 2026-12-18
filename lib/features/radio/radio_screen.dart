@@ -97,11 +97,31 @@ RadioSections groupRadioMixes(List<RadioMix> mixes) {
   );
 }
 
-class RadioScreen extends ConsumerWidget {
+class RadioScreen extends ConsumerStatefulWidget {
   const RadioScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RadioScreen> createState() => _RadioScreenState();
+}
+
+class _RadioScreenState extends ConsumerState<RadioScreen> {
+  /// Mix que se está abriendo (1.0.9+101): el toque responde al
+  /// instante con indicador iOS sobre la tarjeta y no se aceptan
+  /// más toques hasta que arranca o falla con error real.
+  String? _openingKey;
+
+  Future<void> _open(MediaItem item) async {
+    if (_openingKey != null) return;
+    setState(() => _openingKey = item.browseId ?? item.title);
+    try {
+      await startRadio(context, ref, item);
+    } finally {
+      if (mounted) setState(() => _openingKey = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final strings = context.s;
     final mixes = ref.watch(radioMixesProvider);
     return Stack(
@@ -175,7 +195,11 @@ class RadioScreen extends ConsumerWidget {
                 return <Widget>[
                   if (sections.stations.isNotEmpty)
                     SliverToBoxAdapter(
-                      child: _StationGrid(items: sections.stations),
+                      child: _StationGrid(
+                        items: sections.stations,
+                        openingKey: _openingKey,
+                        onOpen: _open,
+                      ),
                     ),
                   if (sections.yours.isNotEmpty)
                     SliverToBoxAdapter(
@@ -183,6 +207,8 @@ class RadioScreen extends ConsumerWidget {
                         title: strings.radioYours,
                         items: sections.yours,
                         cardWidth: 240,
+                        openingKey: _openingKey,
+                        onOpen: _open,
                       ),
                     ),
                   for (final mood in sections.moods)
@@ -191,6 +217,8 @@ class RadioScreen extends ConsumerWidget {
                         title: mood.name,
                         items: mood.items,
                         cardWidth: 168,
+                        openingKey: _openingKey,
+                        onOpen: _open,
                       ),
                     ),
                   const SliverToBoxAdapter(child: BottomClearanceSpace()),
@@ -244,12 +272,18 @@ class _RadioMessage extends StatelessWidget {
 /// Mixes con nombre como tiles cuadrados, tres por fila, con la
 /// portada real de fondo y el nombre encima (como las estaciones
 /// de BitChord/Apple Music).
-class _StationGrid extends ConsumerWidget {
-  const _StationGrid({required this.items});
+class _StationGrid extends StatelessWidget {
+  const _StationGrid({
+    required this.items,
+    required this.openingKey,
+    required this.onOpen,
+  });
   final List<MediaItem> items;
+  final String? openingKey;
+  final Future<void> Function(MediaItem item) onOpen;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
       child: GridView.builder(
@@ -264,7 +298,7 @@ class _StationGrid extends ConsumerWidget {
         itemBuilder: (context, index) {
           final item = items[index];
           return PocoyiPressable(
-            onTap: () => unawaited(startRadio(context, ref, item)),
+            onTap: () => unawaited(onOpen(item)),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: Stack(
@@ -297,6 +331,16 @@ class _StationGrid extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  if (openingKey == (item.browseId ?? item.title))
+                    const ColoredBox(
+                      color: Color(0x66000000),
+                      child: Center(
+                        child: CupertinoActivityIndicator(
+                          radius: 14,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -307,18 +351,22 @@ class _StationGrid extends ConsumerWidget {
   }
 }
 
-class _MixShelf extends ConsumerWidget {
+class _MixShelf extends StatelessWidget {
   const _MixShelf({
     required this.title,
     required this.items,
     required this.cardWidth,
+    required this.openingKey,
+    required this.onOpen,
   });
   final String title;
   final List<MediaItem> items;
   final double cardWidth;
+  final String? openingKey;
+  final Future<void> Function(MediaItem item) onOpen;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 20),
       child: Column(
@@ -344,17 +392,34 @@ class _MixShelf extends ConsumerWidget {
                 return SizedBox(
                   width: cardWidth,
                   child: PocoyiPressable(
-                    onTap: () => unawaited(startRadio(context, ref, item)),
+                    onTap: () => unawaited(onOpen(item)),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         ClipRRect(
                           borderRadius: BorderRadius.circular(14),
-                          child: CoverImage.forItem(
-                            item,
-                            width: cardWidth,
-                            height: cardWidth,
-                            decodeLogicalSize: cardWidth,
+                          child: Stack(
+                            children: <Widget>[
+                              CoverImage.forItem(
+                                item,
+                                width: cardWidth,
+                                height: cardWidth,
+                                decodeLogicalSize: cardWidth,
+                              ),
+                              if (openingKey ==
+                                  (item.browseId ?? item.title))
+                                Positioned.fill(
+                                  child: ColoredBox(
+                                    color: const Color(0x66000000),
+                                    child: const Center(
+                                      child: CupertinoActivityIndicator(
+                                        radius: 14,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                         const SizedBox(height: 8),

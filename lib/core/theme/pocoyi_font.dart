@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show ByteData, FontLoader;
@@ -30,17 +31,24 @@ abstract final class PocoyiFont {
   static Future<void> load() async {
     if (_loaded) return;
     _loaded = true;
+    // 1.0.9+101: decodificar ~520 KB de base64 en el hilo
+    // principal antes del primer frame lo dejaba pegado; se
+    // decodifica en un isolate y main ya no espera la fuente.
+    final decoded = await Isolate.run(
+      () => const <String>[
+        kInterRegularBase64,
+        kInterMediumBase64,
+        kInterSemiBoldBase64,
+        kInterBoldBase64,
+        kInterExtraBoldBase64,
+      ].map(base64Decode).toList(),
+    );
     final loader = FontLoader(family);
-    for (final encoded in const <String>[
-      kInterRegularBase64,
-      kInterMediumBase64,
-      kInterSemiBoldBase64,
-      kInterBoldBase64,
-      kInterExtraBoldBase64,
-    ]) {
-      final bytes = base64Decode(encoded);
+    for (final bytes in decoded) {
       loader.addFont(
-        Future<ByteData>.value(ByteData.view(Uint8List.fromList(bytes).buffer)),
+        Future<ByteData>.value(
+          ByteData.view(Uint8List.fromList(bytes).buffer),
+        ),
       );
     }
     await loader.load();

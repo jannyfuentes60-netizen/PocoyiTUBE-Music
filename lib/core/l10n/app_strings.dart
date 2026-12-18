@@ -810,6 +810,9 @@ class AppStrings {
   String get autoplayLibrary =>
       _t('Autoplay desde la biblioteca', 'Autoplay from the library');
   String get startRadio => _t('Iniciar radio', 'Start radio');
+  String get playNext => _t('Reproducir siguiente', 'Play next');
+  String get playNextDone =>
+      _t('Sonará después de la actual', 'Will play after the current song');
   String get radioInfinite => _t('Radio infinita', 'Infinite radio');
   String get exitRadio => _t('Salir de la radio', 'Exit radio');
   String radioFrom(String title) => _t('Radio de $title', '$title radio');
@@ -820,6 +823,11 @@ class AppStrings {
     'Radio could not load more songs.',
   );
   String get radioStarted => _t('Radio infinita activada', 'Infinite radio on');
+  String get radioOpening => _t('Abriendo el mix…', 'Opening the mix…');
+  String radioOpenFailed(String reason) => _t(
+    'No se pudo abrir el mix. $reason',
+    'Could not open the mix. $reason',
+  );
   String get radio => _t('Radio', 'Radio');
   String get radioSubtitle => _t(
     'Mixes de YouTube Music según tus gustos',

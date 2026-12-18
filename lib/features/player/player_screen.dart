@@ -1716,6 +1716,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       ref.watch(userLibraryProvider).isFavorite(_currentItem(player)) ||
       player.isLiked;
 
+  /// 1.0.9+101: ya descargada = sin «Descargar» en el menú ⋯
+  /// (misma regla que Biblioteca). Se revisa el catálogo real de
+  /// descargas por videoId; un archivo local tampoco lo muestra.
+  bool _isDownloaded(PlayerState player) {
+    if (!looksLikeYoutubeVideoId(player.videoId)) return true;
+    return ref
+        .read(downloadCatalogProvider)
+        .any(
+          (d) =>
+              d.videoId == player.videoId &&
+              (d.status == 'COMPLETED' || d.filePath != null),
+        );
+  }
+
   bool _isFavoriteRead(PlayerState player) =>
       ref.read(userLibraryProvider).isFavorite(_currentItem(player)) ||
       player.isLiked;
@@ -1782,12 +1796,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       dense: true,
       width: 320,
       quickActions: <MornyeMenuAction>[
-        MornyeMenuAction(
-          icon: CupertinoIcons.arrow_down_circle,
-          label: context.s.download,
-          onPressed: () =>
-              showDownloadSheet(context, ref, track: _currentItem(player)),
-        ),
+        if (!_isDownloaded(player))
+          MornyeMenuAction(
+            icon: CupertinoIcons.arrow_down_circle,
+            label: context.s.download,
+            onPressed: () =>
+                showDownloadSheet(context, ref, track: _currentItem(player)),
+          ),
         MornyeMenuAction(
           icon: _isFavoriteRead(player)
               ? CupertinoIcons.star_fill

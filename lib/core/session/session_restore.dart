@@ -35,16 +35,31 @@ class SessionSnapshot {
 
   bool get hasTrack => queue.isNotEmpty;
 
-  Map<String, dynamic> toJson() => <String, dynamic>{
-    'tabIndex': tabIndex,
-    'searchQuery': searchQuery,
-    'queue': queue.map((item) => item.toJson()).toList(),
-    'currentIndex': currentIndex,
+  /// 1.0.9+101: la cola de radio crece sin fin; guardar/leer
+  /// miles de canciones hacía jsonDecode pesado ANTES del primer
+  /// frame y el arranque se quedaba en el primer frame. Se guarda
+  /// una ventana alrededor de la canción actual (20 atrás, 80
+  /// adelante) y el índice se ajusta a esa ventana.
+  ({List<MediaItem> queue, int index}) get _window {
+    if (queue.length <= 100) return (queue: queue, index: currentIndex);
+    final safe = currentIndex.clamp(0, queue.length - 1);
+    final start = (safe - 20).clamp(0, queue.length - 100);
+    return (queue: queue.sublist(start, start + 100), index: safe - start);
+  }
+
+  Map<String, dynamic> toJson() {
+    final window = _window;
+    return <String, dynamic>{
+      'tabIndex': tabIndex,
+      'searchQuery': searchQuery,
+      'queue': window.queue.map((item) => item.toJson()).toList(),
+      'currentIndex': window.index,
     'positionMs': positionMs,
     'durationMs': durationMs,
-    'radioActive': radioActive,
-    'radioTitle': radioTitle,
-  };
+      'radioActive': radioActive,
+      'radioTitle': radioTitle,
+    };
+  }
 
   static SessionSnapshot? fromJson(Map<String, dynamic> json) {
     final queue = (json['queue'] as List<dynamic>? ?? <dynamic>[])
@@ -52,11 +67,21 @@ class SessionSnapshot {
         .map((e) => MediaItem.fromJson(Map<String, dynamic>.from(e)))
         .where((item) => item.id.isNotEmpty && item.title.isNotEmpty)
         .toList();
+    // Foto vieja con cola enorme: se recorta a la ventana útil
+    // para no parsear/restaurar miles de canciones al abrir.
+    var index = (json['currentIndex'] as num?)?.toInt() ?? 0;
+    var windowed = queue;
+    if (queue.length > 100) {
+      final safe = index.clamp(0, queue.length - 1);
+      final start = (safe - 20).clamp(0, queue.length - 100);
+      windowed = queue.sublist(start, start + 100);
+      index = safe - start;
+    }
     return SessionSnapshot(
       tabIndex: (json['tabIndex'] as num?)?.toInt() ?? 0,
       searchQuery: json['searchQuery'] as String? ?? '',
-      queue: queue,
-      currentIndex: (json['currentIndex'] as num?)?.toInt() ?? 0,
+      queue: windowed,
+      currentIndex: index,
       positionMs: (json['positionMs'] as num?)?.toInt() ?? 0,
       durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
       radioActive: json['radioActive'] as bool? ?? false,

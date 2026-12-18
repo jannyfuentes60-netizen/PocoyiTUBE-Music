@@ -73,6 +73,9 @@ abstract interface class WindowsInnertubeClient {
 
   Future<List<RadioMix>> getRadioMixes();
 
+  /// Canciones de un mix de Radio: una página, máx. 50.
+  Future<List<MediaItem>> getRadioTracks(MediaItem item);
+
   Future<CategorizedSearchResults> searchCategorized(
     String query, {
     int limit = 40,
@@ -118,6 +121,10 @@ class WindowsInnertubeAdapter implements WindowsInnertubeClient {
 
   @override
   Future<List<RadioMix>> getRadioMixes() => _client.getRadioMixes();
+
+  @override
+  Future<List<MediaItem>> getRadioTracks(MediaItem item) =>
+      _client.getRadioTracks(item);
 
   @override
   Future<CategorizedSearchResults> searchCategorized(
@@ -2052,7 +2059,23 @@ class WindowsHost extends HostChannel {
   @override
   Future<List<RadioMix>> getRadioMixes() async {
     await _ensureState();
-    return _client.getRadioMixes();
+    return _client.getRadioMixes().timeout(const Duration(seconds: 20));
+  }
+
+  @override
+  Future<List<MediaItem>> getRadioTracks(MediaItem item) async {
+    if (item.browseId == null || item.browseId!.isEmpty) {
+      return const <MediaItem>[];
+    }
+    try {
+      return await _client
+          .getRadioTracks(item)
+          .timeout(const Duration(seconds: 15));
+    } catch (error) {
+      lastError = '$error';
+      await logLine('radio mix FALLO (${item.browseId}): $error');
+      return const <MediaItem>[];
+    }
   }
 
   @override
@@ -2780,6 +2803,29 @@ class WindowsHost extends HostChannel {
       _radioLoading = false;
     }
     await _openTrack(0, generation: generation, isVideo: isVideo);
+  }
+
+  @override
+  Future<bool> playNext(MediaItem media) async {
+    await _ensureState();
+    if (_currentIndex < 0 || _queue.isEmpty) {
+      await playStream(media, isVideo: media.isVideo);
+      return true;
+    }
+    // Justo después de la actual; las ya cargadas (radio o cola
+    // normal) esperan después, sin borrarse ni reordenarse.
+    final insertAt = (_currentIndex + 1).clamp(0, _queue.length);
+    if (insertAt < _queue.length && _queue[insertAt].id == media.id) {
+      return true;
+    }
+    _queue = <MediaItem>[
+      ..._queue.sublist(0, insertAt),
+      media,
+      ..._queue.sublist(insertAt).where((item) => item.id != media.id),
+    ];
+    if (!_shuffle) _originalQueue = List<MediaItem>.of(_queue);
+    _emitPlayer();
+    return true;
   }
 
   @override

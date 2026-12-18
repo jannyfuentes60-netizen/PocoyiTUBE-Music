@@ -630,12 +630,15 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
       ref.read(autoMixProvider);
       ref.read(customTransitionsProvider);
       ref.read(audioProcessingProvider);
+      // Discord Rich Presence: publicar sin abrir Conexiones,
+      // pero sin frenar el primer frame.
+      ref.read(discordPresenceProvider);
     });
     // Calentar el vidrio poco después del primer frame (1.0.6+61:
     // antes tarea idle, que con Inicio cargando red/portadas podía
     // tardar segundos y la primera animación pagaba los shaders).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future<void>.delayed(const Duration(milliseconds: 350), _warmUp);
+      Future<void>.delayed(const Duration(milliseconds: 1500), _warmUp);
     });
   }
 
@@ -870,10 +873,8 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
         ),
       );
     });
-    // Discord Rich Presence (1.0.7): se instancia desde el arranque
-    // para publicar la rola sin abrir Conexiones; sin cuenta
-    // conectada no hace nada.
-    ref.watch(discordPresenceProvider);
+    // Discord Rich Presence (1.0.7): se instancia tras el primer
+    // frame (ver initState), no en el build del arranque.
     // Fallo de reproducción: el motivo real se muestra, nunca
     // silencio (Windows lo manda en errorMessage al fallar la carga).
     ref.listen(playerStateProvider.select((s) => s.errorMessage), (

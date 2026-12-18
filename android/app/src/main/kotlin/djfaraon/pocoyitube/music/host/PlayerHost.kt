@@ -138,6 +138,73 @@ class PlayerHost(
 
     /** Sale de la radio: la cola ya cargada sigue y el autoplay
      * normal retoma el relleno con su margen de siempre. */
+    // 1.0.9+101 «Reproducir siguiente»: sin canción sonando,
+    // reproduce; con una sonando, resuelve y la mete justo
+    // después sin cortarla (en radio, las ya cargadas esperan).
+    fun playNext(item: MediaItem, onDone: (Boolean, String?) -> Unit) {
+        val state = playerManager.state.value
+        if (state.current == null || state.queue.isEmpty()) {
+            if (item.id.startsWith("local:")) {
+                playLocal(item.id.removePrefix("local:"), onDone)
+            } else {
+                playStream(item, item.isVideo, emptyList(), false) { ok, msg ->
+                    onDone(ok, msg)
+                }
+            }
+            return
+        }
+        scope.launch {
+            val isLocal = item.id.startsWith("local:")
+            val url: String?
+            var formatInfo: Map<String, Any?>? = null
+            if (isLocal) {
+                val entity = runCatching {
+                    container.database.downloadDao()
+                        .getById(item.id.removePrefix("local:"))
+                }.getOrNull()
+                url = entity?.fileUri ?: entity?.filePath
+                    ?: item.webpageUrl.takeIf {
+                        it.startsWith("file://") || it.startsWith("content://")
+                    }
+                if (url.isNullOrBlank() || !localFileExists(url)) {
+                    onDone(false, "Archivo no encontrado")
+                    return@launch
+                }
+                formatInfo = readLocalFormatInfo(url)
+            } else {
+                val resolved = resolveForPlayback(
+                    item, item.isVideo, bitrateTier = 0,
+                    label = "reproducir siguiente",
+                )
+                url = resolved.url
+                formatInfo = resolved.formatInfo
+                if (url.isNullOrBlank()) {
+                    onDone(
+                        false,
+                        resolved.error?.message
+                            ?: "No se pudo cargar la canción"
+                    )
+                    return@launch
+                }
+            }
+            val videoId = item.id.takeIf {
+                it.matches(Regex("[A-Za-z0-9_-]{11}"))
+            }.orEmpty()
+            val ok = playerManager.insertNextTrack(
+                url, item.title, item.channel, item.thumbnailUrl,
+                item.isVideo, videoId,
+                explicit = item.explicit,
+                artistBrowseId = item.artistBrowseId,
+                albumBrowseId = item.albumBrowseId,
+                albumTitle = item.albumTitle,
+                artists = item.artists,
+                formatInfo = formatInfo
+            )
+            if (radioActive && videoId.isNotBlank()) rememberRadio(videoId)
+            onDone(ok, if (ok) null else "No hay canción sonando")
+        }
+    }
+
     fun stopRadio() {
         radioActive = false
         radioTitle = null

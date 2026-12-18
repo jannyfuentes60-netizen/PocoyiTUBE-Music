@@ -215,8 +215,18 @@ class HostChannel {
   /// Mixes de Radio (1.0.9+99): FEmusic_mixed_for_you con la
   /// cuenta iniciada; sin sesión, mixes recomendados reales.
   Future<List<RadioMix>> getRadioMixes() async {
-    final result = await _call<List<Object?>>('getRadioMixes');
-    if (result == null) return <RadioMix>[];
+    // 1.0.9+101: timeout duro; Radio restaurada al abrir no se
+    // queda en spinner infinito, sale error real con Reintentar.
+    final result = await _call<List<Object?>>('getRadioMixes').timeout(
+      const Duration(seconds: 20),
+      onTimeout: () {
+        lastError = 'YouTube Music tardó demasiado en responder';
+        return null;
+      },
+    );
+    if (result == null) {
+      throw StateError(lastError ?? 'No se pudieron cargar los mixes');
+    }
     return (_deepCast(result) as List<dynamic>)
         .map((e) => RadioMix.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -224,6 +234,35 @@ class HostChannel {
 
   /// Restaura la sesión guardada (1.0.9+99): cola/posición/radio
   /// en pausa, sin autoplay. Solo si el host no tiene rola viva.
+  /// Canciones de un mix de Radio (1.0.9+101): UNA sola página,
+  /// máximo 50, sin continuaciones. Antes se abría con
+  /// getCollection, que sigue hasta 12 continuaciones / 1000
+  /// pistas: en un mix (cola sin fin) eso tardaba tanto que la
+  /// app parecía congelada y el mix nunca abría. Timeout duro:
+  /// si el host no contesta, error real en lastError.
+  Future<List<MediaItem>> getRadioTracks(MediaItem item) async {
+    final browseId = item.browseId;
+    if (browseId == null || browseId.isEmpty) return const <MediaItem>[];
+    final result = await _call<List<Object?>>(
+      'getRadioTracks',
+      <String, dynamic>{
+        ...item.toJson(),
+        'browseId': browseId,
+        'browseParams': item.browseParams,
+      },
+    ).timeout(
+      const Duration(seconds: 15),
+      onTimeout: () {
+        lastError = 'YouTube Music tardó demasiado en responder';
+        return null;
+      },
+    );
+    if (result == null) return const <MediaItem>[];
+    return (_deepCast(result) as List<dynamic>)
+        .map((e) => MediaItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<void> restoreSession(Map<String, dynamic> snapshot) =>
       _call<void>('restoreSession', snapshot);
 
@@ -422,6 +461,23 @@ class HostChannel {
       'radio': radio,
       'radioTitle': radioTitle,
     });
+  }
+
+  /// Reproducir siguiente (1.0.9+101): mete la canción justo
+  /// después de la actual sin cortarla; en radio, las ya cargadas
+  /// esperan después de ella. True si quedó en cola.
+  Future<bool> playNext(MediaItem media) async {
+    final result = await _call<bool>(
+      'playNext',
+      <String, dynamic>{...media.toJson(), 'isVideo': media.isVideo},
+    ).timeout(
+      const Duration(seconds: 20),
+      onTimeout: () {
+        lastError = 'YouTube Music tardó demasiado en responder';
+        return null;
+      },
+    );
+    return result ?? false;
   }
 
   /// Sale de la radio: la cola que ya está sigue sonando y el

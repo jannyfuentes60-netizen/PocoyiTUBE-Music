@@ -842,17 +842,36 @@ class YoutubeDlRepository(
 
     suspend fun fetchRadioMixes(): Result<List<RadioMix>> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            // 1.0.9+101: timeout duro. Sin él, es+en en serie y el
+            // respaldo home+charts podían dejar Radio (y el arranque
+            // restaurado en Radio) en spinner casi infinito.
+            runCatching { withTimeout(18_000L) { fetchRadioMixesInner() } }
+                .onFailure {
+                    AppLog.logAction(context, "radio mixes FALLO: ${it.message}")
+                    throw it
+                }
+        }
+
+    private suspend fun fetchRadioMixesInner(): List<RadioMix> {
+            run {
                 if (YouTubeSession.isConnected(context)) {
-                    val shownRoot = ytmusicBrowseJson("FEmusic_mixed_for_you", null)
-                    val shown = shownRoot?.let { collectTwoRowCollections(it) }
-                        .orEmpty()
+                    // Español e inglés EN PARALELO (antes en serie:
+                    // dos browse seguidos al abrir Radio/arrancar).
+                    val (shown, english) = coroutineScope {
+                        val shownDeferred = async {
+                            ytmusicBrowseJson("FEmusic_mixed_for_you", null)
+                                ?.let { collectTwoRowCollections(it) }.orEmpty()
+                        }
+                        val englishDeferred = async {
+                            runCatching {
+                                ytmusicBrowseJson(
+                                    "FEmusic_mixed_for_you", null, language = "en"
+                                )?.let { collectTwoRowCollections(it) }.orEmpty()
+                            }.getOrDefault(emptyList())
+                        }
+                        shownDeferred.await() to englishDeferred.await()
+                    }
                     if (shown.isNotEmpty()) {
-                        val english = runCatching {
-                            ytmusicBrowseJson(
-                                "FEmusic_mixed_for_you", null, language = "en"
-                            )?.let { collectTwoRowCollections(it) }.orEmpty()
-                        }.getOrDefault(emptyList())
                         val englishTitles = english.associate {
                             (it.browseId ?: it.title) to it.title
                         }
@@ -860,7 +879,7 @@ class YoutubeDlRepository(
                             context,
                             "radio mixes: cuenta -> ${shown.size} mixes"
                         )
-                        return@runCatching shown.map { item ->
+                        return shown.map { item ->
                             RadioMix(
                                 item,
                                 englishTitles[item.browseId ?: item.title]
@@ -874,8 +893,11 @@ class YoutubeDlRepository(
                     )
                 }
                 // Sin sesión: mixes recomendados reales del home/charts.
-                val sections = listOf("FEmusic_home", "FEmusic_charts")
-                    .flatMap { fetchYtmusicPage(it).getOrNull().orEmpty() }
+                val sections = coroutineScope {
+                    listOf("FEmusic_home", "FEmusic_charts")
+                        .map { async { fetchYtmusicPage(it).getOrNull().orEmpty() } }
+                        .awaitAll().flatten()
+                }
                 val seen = HashSet<String>()
                 val mixes = mutableListOf<RadioMix>()
                 for (section in sections) {
@@ -898,8 +920,43 @@ class YoutubeDlRepository(
                     error("YouTube Music no devolvió mixes de radio")
                 }
                 mixes
+            }
+    }
+
+    // 1.0.9+101: canciones de UN mix, UNA sola página (máx. 50),
+    // sin continuaciones. Antes tocar un mix lo abría con
+    // fetchCollectionPage: hasta 12 continuaciones / 1000 pistas
+    // en serie, y un mix es una cola sin fin, así que la app se
+    // lagueaba y el mix nunca abría. La cola sigue con el relleno
+    // infinito de la +98 al acabarse estas 50.
+    suspend fun fetchRadioMixTracks(seed: MediaItem): Result<List<MediaItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                withTimeout(12_000L) {
+                    val browseId = seed.browseId?.takeIf { it.isNotBlank() }
+                        ?: error("El mix no trae browseId")
+                    val started = System.currentTimeMillis()
+                    val root = ytmusicBrowseJson(browseId, seed.browseParams)
+                        ?: error("Sin respuesta de YouTube Music")
+                    var tracks = collectionTracksFrom(root).first
+                    if (tracks.isEmpty()) {
+                        val collected = mutableListOf<MediaItem>()
+                        collectYtmusicSongs(root, collected, HashSet())
+                        tracks = collected
+                    }
+                    val out = fillCollectionTracks(tracks.take(50), seed)
+                    AppLog.logAction(
+                        context,
+                        "radio mix: $browseId -> ${out.size} canciones " +
+                            "(${System.currentTimeMillis() - started}ms)"
+                    )
+                    if (out.isEmpty()) {
+                        error("YouTube Music no devolvió canciones del mix")
+                    }
+                    out
+                }
             }.onFailure {
-                AppLog.logAction(context, "radio mixes FALLO: ${it.message}")
+                AppLog.logAction(context, "radio mix FALLO: ${it.message}")
                 throw it
             }
         }

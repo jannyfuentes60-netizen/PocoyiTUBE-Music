@@ -1962,6 +1962,33 @@ class InnerTubeClient {
     return mixes;
   }
 
+  /// Canciones de un mix de Radio (1.0.9+101): UNA página del
+  /// browse, máximo 50, sin seguir continuaciones (un mix es una
+  /// cola sin fin; seguirla dejaba la app colgada sin abrir).
+  Future<List<MediaItem>> getRadioTracks(MediaItem seed) async {
+    final browseId = seed.browseId;
+    if (browseId == null || browseId.trim().isEmpty) {
+      throw const InnerTubeException('El mix no trae browseId');
+    }
+    final root = await _browseJson(browseId, seed.browseParams);
+    if (root == null) {
+      throw const InnerTubeException('Sin respuesta de YouTube Music');
+    }
+    var tracks = InnerTubeParser.collectionTracksFrom(root).tracks;
+    if (tracks.isEmpty) {
+      tracks = InnerTubeParser.collectYtmusicSongs(root);
+    }
+    final item = InnerTubeParser.collectionItemFromHeader(
+      seed,
+      browseId,
+      null,
+    );
+    return InnerTubeParser.fillCollectionTracks(
+      tracks.take(50).toList(),
+      item,
+    );
+  }
+
   /// Sugerencias en vivo (music/get_search_suggestions), espejo
   /// del host Android. Vacío si no contesta.
   Future<List<String>> searchSuggestions(String query) async {

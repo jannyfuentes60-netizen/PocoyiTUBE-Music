@@ -689,54 +689,130 @@ Future<void> showAddToPlaylistSheet(
   );
 }
 
-/// 1.0.9+98 radio infinita: desde una rola suena esa y siguen
-/// similares sin fin; desde artista/álbum/playlist la semilla es
-/// su primera rola real y la radio lleva el nombre de la
-/// colección. Sin rolas reales, error visible, nada inventado.
+/// 1.0.9+98 radio infinita: desde una canción suena esa y siguen
+/// similares sin fin; desde artista/álbum/playlist/mix la semilla
+/// es su primera canción real y la radio lleva el nombre de la
+/// colección. Sin canciones reales, error visible, nada inventado.
+///
+/// 1.0.9+101: un mix se abre con getRadioTracks (una página, máx.
+/// 50), NO con getCollection (hasta 12 continuaciones / 1000
+/// pistas: en un mix, cola sin fin, la app se lagueaba y nunca
+/// abría). Guardia de reentrada, timeouts y error real con
+/// Reintentar; los botones nunca quedan muertos.
+bool _startingRadio = false;
+
 Future<void> startRadio(
   BuildContext context,
   WidgetRef ref,
   MediaItem item,
 ) async {
+  if (_startingRadio) return;
+  _startingRadio = true;
   final host = ref.read(hostChannelProvider);
   final strings = context.s;
-  if (item.browseId == null && !item.id.startsWith('local:')) {
+  void fail(String reason) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(strings.radioOpenFailed(reason)),
+        action: SnackBarAction(
+          label: strings.retry,
+          onPressed: () => unawaited(startRadio(context, ref, item)),
+        ),
+      ),
+    );
+  }
+
+  try {
+    // 1.0.9+101: radio desde Biblioteca/descargada/local. La
+    // canción local suena primero (su archivo) y la cola sigue
+    // con similares reales de YouTube Music: semilla por su
+    // videoId real si lo trae, o buscando título+artista. Antes
+    // caía a getRadioTracks sin browseId y la radio no jalaba.
+    if (item.isLocal || item.id.startsWith('local:')) {
+      var seedId = looksLikeYoutubeVideoId(item.id) ? item.id : null;
+      if (seedId == null) {
+        final query = '${item.title} ${item.channel}'.trim();
+        final results = await host
+            .searchYtmusic(query, limit: 5)
+            .timeout(
+              const Duration(seconds: 15),
+              onTimeout: () => const <MediaItem>[],
+            );
+        seedId = results
+            .where((t) => looksLikeYoutubeVideoId(t.id))
+            .firstOrNull
+            ?.id;
+      }
+      if (!context.mounted) return;
+      if (seedId == null) {
+        fail(host.lastError ?? strings.noTracksHere);
+        return;
+      }
+      final similar = await host.fetchAutoplay(seedId).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => const <MediaItem>[],
+      );
+      if (!context.mounted) return;
+      final queue = <MediaItem>[
+        item,
+        ...similar.where((t) => t.id != seedId).take(49),
+      ];
+      await host.playStream(
+        item,
+        queue: queue,
+        orderedCollection: true,
+        radio: true,
+        radioTitle: item.channel.isEmpty
+            ? item.title
+            : '${item.title} · ${item.channel}',
+      );
+      if (context.mounted) _snack(context, strings.radioStarted);
+      return;
+    }
+    if (item.browseId == null) {
+      await host.playStream(
+        item,
+        isVideo: item.isVideo,
+        radio: true,
+        radioTitle: item.channel.isEmpty
+            ? item.title
+            : '${item.title} · ${item.channel}',
+      );
+      if (context.mounted) _snack(context, strings.radioStarted);
+      return;
+    }
+    final tracks = item.isArtist
+        ? (await host.getArtistPage(item).timeout(
+                const Duration(seconds: 15),
+                onTimeout: () => null,
+              ))?.topSongs ??
+            const <MediaItem>[]
+        : await host.getRadioTracks(item);
+    final queue = tracks
+        .where((t) => t.browseId == null && t.id.isNotEmpty)
+        .take(50)
+        .toList();
+    if (!context.mounted) return;
+    if (queue.isEmpty) {
+      fail(host.lastError ?? strings.noTracksHere);
+      return;
+    }
+    // El mix entra con su cola real en orden y al acabarse sigue
+    // el relleno infinito de similares de la +98.
     await host.playStream(
-      item,
-      isVideo: item.isVideo,
+      queue.first,
+      queue: queue,
+      orderedCollection: true,
       radio: true,
-      radioTitle: item.channel.isEmpty
-          ? item.title
-          : '${item.title} · ${item.channel}',
+      radioTitle: item.title,
     );
     if (context.mounted) _snack(context, strings.radioStarted);
-    return;
+  } catch (error) {
+    fail('$error');
+  } finally {
+    _startingRadio = false;
   }
-  final tracks = item.isArtist
-      ? (await host.getArtistPage(item))?.topSongs ?? const <MediaItem>[]
-      : (await host.getCollection(item))?.tracks ?? const <MediaItem>[];
-  final seed = tracks
-      .where((t) => t.browseId == null && t.id.isNotEmpty)
-      .firstOrNull;
-  if (!context.mounted) return;
-  if (seed == null) {
-    _snack(context, strings.noTracksHere);
-    return;
-  }
-  // 1.0.9+99: el mix entra con su cola real en orden y al
-  // acabarse sigue el relleno infinito de similares.
-  final queue = tracks
-      .where((t) => t.browseId == null && t.id.isNotEmpty)
-      .take(50)
-      .toList();
-  await host.playStream(
-    seed,
-    queue: queue,
-    orderedCollection: true,
-    radio: true,
-    radioTitle: item.title,
-  );
-  if (context.mounted) _snack(context, strings.radioStarted);
 }
 
 bool _canDownload(MediaItem item) =>
@@ -809,10 +885,27 @@ Future<void> showSongContextMenu(
     ],
     groups: <List<MornyeMenuAction>>[
       <MornyeMenuAction>[
-        if (!item.id.startsWith('local:'))
-          MornyeMenuAction(
-            icon: CupertinoIcons.antenna_radiowaves_left_right,
-            label: strings.startRadio,
+        MornyeMenuAction(
+          icon: CupertinoIcons.text_insert,
+          label: strings.playNext,
+          onPressed: () => unawaited(() async {
+            final ok = await ref.read(hostChannelProvider).playNext(item);
+            if (context.mounted) {
+              _snack(
+                context,
+                ok
+                    ? strings.playNextDone
+                    : strings.radioOpenFailed(
+                        ref.read(hostChannelProvider).lastError ??
+                            strings.noTracksHere,
+                      ),
+              );
+            }
+          }()),
+        ),
+        MornyeMenuAction(
+          icon: CupertinoIcons.antenna_radiowaves_left_right,
+          label: strings.startRadio,
             onPressed: () => unawaited(startRadio(context, ref, item)),
           ),
         goToAlbumAction(context, ref, item),

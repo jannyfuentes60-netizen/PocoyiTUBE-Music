@@ -974,7 +974,9 @@ class PlayerManager(private val context: Context) {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                val index = mediaItem?.mediaId?.substringBefore('|')?.toIntOrNull() ?: return
+                // Índice REAL del timeline: al insertar «Reproducir
+                // siguiente» los mediaId (índice viejo) se desplazan.
+                val index = player.currentMediaItemIndex
                 val queue = _state.value.queue
                 if (index in queue.indices) {
                     // Fase 3.3: cambió la canción (no un re-resolve del
@@ -1311,6 +1313,59 @@ class PlayerManager(private val context: Context) {
         // siguiente de la que suena, su primer pedazo se descarga al
         // caché local mientras suena la actual.
         maybePrebufferNext()
+    }
+
+    /**
+     * 1.0.9+101 «Reproducir siguiente»: inserta justo después de
+     * la actual sin cortarla. En radio, las ya cargadas esperan
+     * después de la elegida (no se borran ni se reordenan) y el
+     * relleno sigue tras ellas. Si ya era la siguiente, no duplica;
+     * si estaba más adelante, se mueve a siguiente. El deck
+     * standby de AutoMix recibe la misma inserción para mezclar
+     * a la elegida.
+     */
+    fun insertNextTrack(
+        url: String, title: String, channel: String, thumbnail: String,
+        isVideo: Boolean, videoId: String = "", explicit: Boolean = false,
+        artistBrowseId: String? = null, albumBrowseId: String? = null,
+        albumTitle: String? = null, formatInfo: Map<String, Any?>? = null,
+        artists: List<ArtistRef> = emptyList()
+    ): Boolean {
+        val state = _state.value
+        if (state.current == null || state.queue.isEmpty()) return false
+        val insertAt = (state.currentIndex + 1).coerceIn(0, state.queue.size)
+        if (insertAt < state.queue.size &&
+            videoId.isNotBlank() && state.queue[insertAt].videoId == videoId
+        ) return true
+        val track = PlayerTrack(
+            title, channel, thumbnail, url, isVideo, videoId,
+            explicit, artistBrowseId, albumBrowseId, albumTitle, formatInfo,
+            artists = artists
+        )
+        val rest = state.queue.drop(insertAt)
+            .filter { videoId.isBlank() || it.videoId != videoId }
+        val queue = state.queue.take(insertAt) + track + rest
+        originalQueue = queue
+        _state.update { it.copy(queue = queue) }
+        runCatching {
+            // Quitar la copia vieja más adelante y meter la elegida
+            // en su sitio, en ambos decks.
+            fun apply(deck: ExoPlayer) {
+                if (videoId.isNotBlank()) {
+                    for (i in deck.mediaItemCount - 1 downTo insertAt) {
+                        val id = deck.getMediaItemAt(i).mediaId
+                            .substringAfter('|', "")
+                        if (id == videoId) deck.removeMediaItem(i)
+                    }
+                }
+                deck.addMediaItem(insertAt, track.toMediaItem(insertAt.toString()))
+            }
+            apply(player)
+            if (armedKey != null) mixPlayerInstance?.let { apply(it) }
+        }
+        maybePrebufferNext()
+        AppLog.logAction(context, "player reproducir siguiente: $title")
+        return true
     }
 
     /**

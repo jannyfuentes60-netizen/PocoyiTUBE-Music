@@ -303,6 +303,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "ensureEngineReady" -> ensureEngineReady(result)
                 "getHomeSections" -> getHomeSections(result)
                 "getRadioMixes" -> getRadioMixes(result)
+                "getRadioTracks" -> getRadioTracks(call, result)
                 "restoreSession" -> restoreSession(call, result)
                 "searchYtmusic" -> searchYtmusic(call, result)
                 "searchSuggestions" -> searchSuggestions(call, result)
@@ -382,6 +383,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "setHomeLayout" -> setHomeLayout(call, result)
                 // Reproductor (fase 3): PlayerManager + PlayerHost.
                 "playStream" -> playStream(call, result)
+                "playNext" -> playNext(call, result)
                 "stopRadio" -> runPlayerOp(result) { playerHost().stopRadio() }
                 "retryRadio" -> runPlayerOp(result) { playerHost().retryRadio() }
                 "loadMoreRadio" -> runPlayerOp(result) {
@@ -848,6 +850,33 @@ class MainActivity : FlutterFragmentActivity() {
                 result.error(
                     "radio_mixes",
                     t.message ?: "No se pudieron cargar los mixes",
+                    null
+                )
+            }
+        }
+    }
+
+    // 1.0.9+101: canciones de un mix en una página (ver
+    // fetchRadioMixTracks); error real si la fuente falla.
+    private fun getRadioTracks(call: MethodCall, result: MethodChannel.Result) {
+        hostScope.launch {
+            try {
+                val args = callArgs(call)
+                val seed = mediaFromJson(args)
+                val browseId = (args["browseId"] as? String)
+                    ?.takeIf { it.isNotBlank() } ?: seed.browseId
+                val tracks = container().youtubeDlRepository.fetchRadioMixTracks(
+                    seed.copy(
+                        browseId = browseId,
+                        browseParams = (args["browseParams"] as? String)
+                            ?: seed.browseParams
+                    )
+                ).getOrThrow()
+                result.success(tracks.map { mediaToMap(it) })
+            } catch (t: Throwable) {
+                result.error(
+                    "radio_tracks",
+                    t.message ?: "No se pudo abrir el mix",
                     null
                 )
             }
@@ -1330,6 +1359,24 @@ class MainActivity : FlutterFragmentActivity() {
         playerHost().playStream(media, isVideo, queueContext, fromSearch, orderedCollection, radio, radioTitle) { ok, message ->
             if (ok) result.success(true)
             else result.error("PLAY_FAILED", message ?: "No se pudo cargar la canción", null)
+        }
+    }
+
+    // 1.0.9+101: Reproducir siguiente justo tras la actual.
+    private fun playNext(call: MethodCall, result: MethodChannel.Result) {
+        val args = callArgs(call)
+        val media = mediaFromJson(args)
+        if (media.browseId != null) {
+            result.error("BROWSE", "Es una lista, no una canción", null)
+            return
+        }
+        playerHost().playNext(media) { ok, message ->
+            if (ok) result.success(true)
+            else result.error(
+                "PLAY_NEXT_FAILED",
+                message ?: "No se pudo poner como siguiente",
+                null
+            )
         }
     }
 
