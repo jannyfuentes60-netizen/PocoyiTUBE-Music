@@ -417,7 +417,13 @@ class PlayerHost(
             playerManager.playStream(
                 url, item.title, item.channel, item.thumbnailUrl,
                 isVideo, item.id, resolveMs = resolveMs,
-                bitrateTier = startupTier,
+                // FLAC de caché no es arranque barato: sin tier,
+                // para que la subida a 251 nunca lo degrade.
+                bitrateTier = if (currentFormatInfo != null) {
+                    0
+                } else {
+                    startupTier
+                },
                 explicit = item.explicit,
                 artistBrowseId = item.artistBrowseId,
                 albumBrowseId = item.albumBrowseId,

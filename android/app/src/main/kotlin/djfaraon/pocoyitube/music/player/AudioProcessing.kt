@@ -201,7 +201,7 @@ class PocoyiAudioProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
-    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+    override fun onFlush() {
         // Seek / nueva rola en el mismo deck: estados a cero para
         // no arrastrar la cola del filtro anterior. El perfil y la
         // clave de rola se conservan (un seek no cambia de rola).

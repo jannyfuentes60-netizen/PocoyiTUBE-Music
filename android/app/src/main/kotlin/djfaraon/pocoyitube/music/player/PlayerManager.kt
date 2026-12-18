@@ -986,6 +986,16 @@ class PlayerManager(private val context: Context) {
                     if (queue[index].videoId != oldVideoId) {
                         streamRefreshAttempts = 0
                         streamRefreshInFlight = false
+                        // La siguiente de cola ya viene en tier 0:
+                        // no hereda el arranque barato del tap ni
+                        // dispara una subida innecesaria. El cambio
+                        // de playlist del tap conserva su tier.
+                        if (reason !=
+                            Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+                        ) {
+                            currentBitrateTier = 0
+                            qualityUpgradedThisTrack = false
+                        }
                     }
                     activeDspProcessor.setTrackKey(
                         analysisKey(queue[index])
@@ -1405,6 +1415,8 @@ class PlayerManager(private val context: Context) {
     private fun maybeUpgradeQuality() {
         if (currentBitrateTier <= 0 || qualityUpgradedThisTrack) return
         val current = _state.value.current ?: return
+        // FLAC/lossless jamás se "sube" a YouTube 251.
+        if (current.formatInfo != null) return
         if (current.videoId.isBlank() || !current.uri.startsWith("http")) return
         if (playingSinceMs == 0L ||
             System.currentTimeMillis() - playingSinceMs < 20_000L
