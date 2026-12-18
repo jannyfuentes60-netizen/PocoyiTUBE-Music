@@ -68,10 +68,10 @@ void main() {
     expect(restored.radioTitle, 'Mi supermix');
   });
 
-  test('versión 1.0.9+101 y update.json sigue oficial 1.0.8', () {
+  test('versión 1.0.9+102 y update.json sigue oficial 1.0.8', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 1.0.9+101'),
+      contains('version: 1.0.9+102'),
     );
     final update = File('update.json').readAsStringSync();
     expect(update, contains('1.0.8'));

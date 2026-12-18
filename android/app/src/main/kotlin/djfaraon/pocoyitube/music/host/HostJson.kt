@@ -114,7 +114,8 @@ fun ytmSearchResultToMap(result: YtmSearchResult): Map<String, Any?> = mapOf(
 fun collectionPageToMap(page: CollectionPage): Map<String, Any?> = mapOf(
     "item" to mediaToMap(page.item),
     "tracks" to page.tracks.map { mediaToMap(it) },
-    "description" to page.description
+    "description" to page.description,
+    "metaText" to page.metaText
 )
 
 fun artistPageToMap(page: ArtistPage): Map<String, Any?> = mapOf(

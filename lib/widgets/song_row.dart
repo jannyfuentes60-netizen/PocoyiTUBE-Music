@@ -176,6 +176,7 @@ class SongRow extends ConsumerStatefulWidget {
     this.extraActions = const <SongMenuExtraAction>[],
     this.showMenu = true,
     this.heroTag,
+    this.showDuration = false,
   });
 
   final MediaItem item;
@@ -190,6 +191,10 @@ class SongRow extends ConsumerStatefulWidget {
   /// Transición compartida de la portada al abrir álbum/artista/
   /// detalle desde esta fila. Null = sin vuelo (rolas que suenan).
   final String? heroTag;
+
+  /// 1.0.9+102: duración a la derecha, como la lista del mix de
+  /// BitChord. Solo donde se pide; el resto de filas igual.
+  final bool showDuration;
 
   @override
   ConsumerState<SongRow> createState() => _SongRowState();
@@ -317,6 +322,20 @@ class _SongRowState extends ConsumerState<SongRow> {
                     ],
                   ),
                 ),
+                if (widget.showDuration && (item.durationMs ?? 0) > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Text(
+                      formatTrackDuration(item.durationMs!),
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (showMenu)
                   SongMenuButton(
                     item: item,
@@ -338,4 +357,15 @@ class _SongRowState extends ConsumerState<SongRow> {
       child: row,
     );
   }
+}
+
+/// Duración de canción «2:07» / «1:02:03» (1.0.9+102).
+String formatTrackDuration(int durationMs) {
+  final totalSeconds = (durationMs / 1000).round();
+  final hours = totalSeconds ~/ 3600;
+  final minutes = (totalSeconds % 3600) ~/ 60;
+  final seconds = totalSeconds % 60;
+  final ss = seconds.toString().padLeft(2, '0');
+  if (hours > 0) return '$hours:${minutes.toString().padLeft(2, '0')}:$ss';
+  return '$minutes:$ss';
 }

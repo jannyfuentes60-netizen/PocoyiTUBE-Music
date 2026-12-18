@@ -194,7 +194,7 @@ final homeSectionsProvider = FutureProvider<List<HomeSection>>((ref) async {
   // lo piden al momento si el usuario llega antes.
   unawaited(
     Future<void>.delayed(
-      const Duration(seconds: 4),
+      const Duration(seconds: 8),
       () => host.ensureEngineReady(),
     ),
   );

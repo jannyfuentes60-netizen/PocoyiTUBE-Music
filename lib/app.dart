@@ -13,6 +13,7 @@ import 'core/providers/providers.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/mornye_motion.dart';
 import 'core/theme/mornye_tokens.dart';
+import 'core/models/media.dart';
 import 'core/models/navigation_args.dart';
 import 'core/session/session_restore.dart';
 import 'features/album/album_page.dart';
@@ -26,6 +27,7 @@ import 'features/home/edit_home_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/onboarding/initial_setup_screen.dart';
 import 'features/player/player_screen.dart';
+import 'features/radio/radio_mix_page.dart';
 import 'features/radio/radio_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/settings/settings_screen.dart';
@@ -286,6 +288,18 @@ class PocoyiTubeApp extends ConsumerWidget {
           context,
           state,
           args == null ? const AlbumPageNoArgs() : AlbumPage(args: args),
+        );
+      },
+    ),
+    GoRoute(
+      // 1.0.9+102: página del mix de Radio como BitChord.
+      path: '/radio-mix',
+      pageBuilder: (context, state) {
+        final item = state.extra as MediaItem?;
+        return _detailPage(
+          context,
+          state,
+          item == null ? const AlbumPageNoArgs() : RadioMixPage(item: item),
         );
       },
     ),
@@ -598,7 +612,7 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     // repite al reanudar ni al cambiar de sección, y Ajustes ya
     // no tiene botón manual. Espera corta para no competir con
     // la carga de Inicio al abrir.
-    Future<void>.delayed(const Duration(seconds: 2), () {
+    Future<void>.delayed(const Duration(seconds: 6), () {
       if (mounted) {
         ref.read(updateControllerProvider.notifier).checkUpdate();
       }
@@ -611,12 +625,18 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     // 1.0.9+99: restaurar rola/cola/posición/radio en pausa si
     // el proceso murió; si el servicio seguía vivo, el host no
     // toca nada. Sin autoplay sorpresivo.
+    // 1.0.9+102: restaurar tras una espera corta. Crear el
+    // reproductor/servicio en el primer frame competía con la
+    // primera pintura; la canción sigue quedando como estaba,
+    // en pausa, sin autoplay.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final snapshot = SessionStore.current;
-      if (!mounted || snapshot == null || !snapshot.hasTrack) return;
-      unawaited(
-        ref.read(hostChannelProvider).restoreSession(snapshot.toJson()),
-      );
+      Future<void>.delayed(const Duration(milliseconds: 450), () {
+        final snapshot = SessionStore.current;
+        if (!mounted || snapshot == null || !snapshot.hasTrack) return;
+        unawaited(
+          ref.read(hostChannelProvider).restoreSession(snapshot.toJson()),
+        );
+      });
     });
     _shareSubscription = ref
         .read(hostChannelProvider)
@@ -625,20 +645,24 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     // 1.0.6+61: ajustes que se empujan al motor (AutoMix y
     // transiciones creadas) tras el primer frame, no en el build
     // raíz: su carga de prefs + canal no compite con el arranque.
+    // 1.0.9+102: AutoMix/transiciones/ecualizador/Discord se
+    // instancian ya asentada la primera pantalla, no en el
+    // primer frame: su carga de prefs + canal + red competía
+    // con la apertura en el A07.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      ref.read(autoMixProvider);
-      ref.read(customTransitionsProvider);
-      ref.read(audioProcessingProvider);
-      // Discord Rich Presence: publicar sin abrir Conexiones,
-      // pero sin frenar el primer frame.
-      ref.read(discordPresenceProvider);
+      Future<void>.delayed(const Duration(milliseconds: 1400), () {
+        if (!mounted) return;
+        ref.read(autoMixProvider);
+        ref.read(customTransitionsProvider);
+        ref.read(audioProcessingProvider);
+        ref.read(discordPresenceProvider);
+      });
     });
     // Calentar el vidrio poco después del primer frame (1.0.6+61:
     // antes tarea idle, que con Inicio cargando red/portadas podía
     // tardar segundos y la primera animación pagaba los shaders).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future<void>.delayed(const Duration(milliseconds: 1500), _warmUp);
+      Future<void>.delayed(const Duration(seconds: 4), _warmUp);
     });
   }
 
@@ -775,7 +799,14 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
   }
 
   Future<void> _handleLaunchShare() async {
-    unawaited(ref.read(hostChannelProvider).importKotlinDownloads());
+    // 1.0.9+102: importar descargas viejas no es del arranque;
+    // espera a que la app ya esté usable.
+    unawaited(
+      Future<void>.delayed(
+        const Duration(seconds: 3),
+        () => ref.read(hostChannelProvider).importKotlinDownloads(),
+      ),
+    );
     final url = await ref.read(hostChannelProvider).consumePendingShareUrl();
     if (url != null && url.isNotEmpty) _openShareSheet(url);
   }

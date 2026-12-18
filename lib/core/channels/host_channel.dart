@@ -263,6 +263,33 @@ class HostChannel {
         .toList();
   }
 
+  /// Página de un mix de Radio (1.0.9+102), como BitChord: tocar
+  /// el mix abre su página tipo lista (portada, artistas, conteo y
+  /// duración reales, canciones), no reproduce a ciegas. UNA sola
+  /// página del servidor, sin continuaciones: carga rápida.
+  Future<CollectionPageData?> getRadioMixPage(MediaItem item) async {
+    final browseId = item.browseId;
+    if (browseId == null || browseId.isEmpty) return null;
+    final result = await _call<Map<Object?, Object?>>(
+      'getRadioMixPage',
+      <String, dynamic>{
+        ...item.toJson(),
+        'browseId': browseId,
+        'browseParams': item.browseParams,
+      },
+    ).timeout(
+      const Duration(seconds: 15),
+      onTimeout: () {
+        lastError = 'YouTube Music tardó demasiado en responder';
+        return null;
+      },
+    );
+    if (result == null) return null;
+    return CollectionPageData.fromJson(
+      _deepCast(result) as Map<String, dynamic>,
+    );
+  }
+
   Future<void> restoreSession(Map<String, dynamic> snapshot) =>
       _call<void>('restoreSession', snapshot);
 

@@ -2078,6 +2078,15 @@ class WindowsHost extends HostChannel {
     }
   }
 
+  /// 1.0.9+102: página del mix en PC desde la misma página única
+  /// de canciones; el conteo/duración se calculan de lo cargado.
+  @override
+  Future<CollectionPageData?> getRadioMixPage(MediaItem item) async {
+    final tracks = await getRadioTracks(item);
+    if (tracks.isEmpty) return null;
+    return CollectionPageData(item: item, tracks: tracks);
+  }
+
   @override
   Future<List<String>> searchSuggestions(String query) async {
     try {

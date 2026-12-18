@@ -824,6 +824,12 @@ class AppStrings {
   );
   String get radioStarted => _t('Radio infinita activada', 'Infinite radio on');
   String get radioOpening => _t('Abriendo el mix…', 'Opening the mix…');
+  String get filterInList => _t('Filtrar en la lista', 'Filter in list');
+  String get saveToLibrary => _t('Guardar en la biblioteca', 'Save to library');
+  String get savedToLibrary =>
+      _t('Guardado en la biblioteca', 'Saved to library');
+  String get removedFromLibrary =>
+      _t('Quitado de la biblioteca', 'Removed from library');
   String radioOpenFailed(String reason) => _t(
     'No se pudo abrir el mix. $reason',
     'Could not open the mix. $reason',

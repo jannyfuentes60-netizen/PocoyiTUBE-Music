@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +9,7 @@ import '../../widgets/bottom_clearance.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import '../../widgets/profile_glass_button.dart';
-import '../../widgets/song_actions.dart';
+import 'radio_mix_page.dart';
 
 /// Radio (1.0.9+99), como BitChord: los mixes que YouTube Music
 /// hace según los gustos de la cuenta iniciada (página
@@ -20,8 +18,9 @@ import '../../widgets/song_actions.dart';
 /// mixes con nombre (My Supermix, Discover Mix…) como tiles,
 /// tus mixes en carrusel destacado y una estantería por
 /// ambiente (Supermix primero, luego los numerados).
-/// Picar un mix arranca ese mix al instante con su cola real y
-/// el relleno infinito de la +98.
+/// Tocar un mix abre su página como BitChord (1.0.9+102):
+/// portada, artistas, conteo/duración reales y canciones; desde
+/// ahí Reproducir arranca el mix con radio infinita.
 class RadioSections {
   const RadioSections({
     this.stations = const <MediaItem>[],
@@ -105,20 +104,10 @@ class RadioScreen extends ConsumerStatefulWidget {
 }
 
 class _RadioScreenState extends ConsumerState<RadioScreen> {
-  /// Mix que se está abriendo (1.0.9+101): el toque responde al
-  /// instante con indicador iOS sobre la tarjeta y no se aceptan
-  /// más toques hasta que arranca o falla con error real.
-  String? _openingKey;
-
-  Future<void> _open(MediaItem item) async {
-    if (_openingKey != null) return;
-    setState(() => _openingKey = item.browseId ?? item.title);
-    try {
-      await startRadio(context, ref, item);
-    } finally {
-      if (mounted) setState(() => _openingKey = null);
-    }
-  }
+  /// 1.0.9+102: tocar un mix abre su página al instante (nace con
+  /// portada/nombre de la tarjeta y carga con indicador), como
+  /// BitChord. Ya no reproduce a ciegas.
+  void _open(MediaItem item) => openRadioMix(context, item);
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +186,6 @@ class _RadioScreenState extends ConsumerState<RadioScreen> {
                     SliverToBoxAdapter(
                       child: _StationGrid(
                         items: sections.stations,
-                        openingKey: _openingKey,
                         onOpen: _open,
                       ),
                     ),
@@ -207,7 +195,6 @@ class _RadioScreenState extends ConsumerState<RadioScreen> {
                         title: strings.radioYours,
                         items: sections.yours,
                         cardWidth: 240,
-                        openingKey: _openingKey,
                         onOpen: _open,
                       ),
                     ),
@@ -217,7 +204,6 @@ class _RadioScreenState extends ConsumerState<RadioScreen> {
                         title: mood.name,
                         items: mood.items,
                         cardWidth: 168,
-                        openingKey: _openingKey,
                         onOpen: _open,
                       ),
                     ),
@@ -273,14 +259,9 @@ class _RadioMessage extends StatelessWidget {
 /// portada real de fondo y el nombre encima (como las estaciones
 /// de BitChord/Apple Music).
 class _StationGrid extends StatelessWidget {
-  const _StationGrid({
-    required this.items,
-    required this.openingKey,
-    required this.onOpen,
-  });
+  const _StationGrid({required this.items, required this.onOpen});
   final List<MediaItem> items;
-  final String? openingKey;
-  final Future<void> Function(MediaItem item) onOpen;
+  final void Function(MediaItem item) onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -298,7 +279,7 @@ class _StationGrid extends StatelessWidget {
         itemBuilder: (context, index) {
           final item = items[index];
           return PocoyiPressable(
-            onTap: () => unawaited(onOpen(item)),
+            onTap: () => onOpen(item),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: Stack(
@@ -331,16 +312,6 @@ class _StationGrid extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (openingKey == (item.browseId ?? item.title))
-                    const ColoredBox(
-                      color: Color(0x66000000),
-                      child: Center(
-                        child: CupertinoActivityIndicator(
-                          radius: 14,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -356,14 +327,12 @@ class _MixShelf extends StatelessWidget {
     required this.title,
     required this.items,
     required this.cardWidth,
-    required this.openingKey,
     required this.onOpen,
   });
   final String title;
   final List<MediaItem> items;
   final double cardWidth;
-  final String? openingKey;
-  final Future<void> Function(MediaItem item) onOpen;
+  final void Function(MediaItem item) onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -392,7 +361,7 @@ class _MixShelf extends StatelessWidget {
                 return SizedBox(
                   width: cardWidth,
                   child: PocoyiPressable(
-                    onTap: () => unawaited(onOpen(item)),
+                    onTap: () => onOpen(item),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -406,19 +375,6 @@ class _MixShelf extends StatelessWidget {
                                 height: cardWidth,
                                 decodeLogicalSize: cardWidth,
                               ),
-                              if (openingKey ==
-                                  (item.browseId ?? item.title))
-                                Positioned.fill(
-                                  child: ColoredBox(
-                                    color: const Color(0x66000000),
-                                    child: const Center(
-                                      child: CupertinoActivityIndicator(
-                                        radius: 14,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ),
                             ],
                           ),
                         ),

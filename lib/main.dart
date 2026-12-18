@@ -46,7 +46,6 @@ Future<void> main() async {
   // 1.0.8+92: la fuente (Inter, gemela legal de SF Pro) se registra
   // en paralelo con las prefs y se espera antes del primer frame:
   // sin parpadeo Roboto→Inter ni re-layout de la primera pantalla.
-  final fontFuture = PocoyiFont.load();
   final prefsFuture = SharedPreferences.getInstance();
   // 5.4: idioma, bandera de configuración inicial, vidrio elegido y
   // formato/calidad por defecto se precargan para que el primer
@@ -55,11 +54,11 @@ Future<void> main() async {
   final prefs = await prefsFuture;
   // 1.0.9+99: foto de sesión para reabrir donde quedó.
   SessionStore.loadFromPrefs(prefs);
-  // 1.0.9+101: la fuente NO se espera. Esperarla (decodificar
-  // base64 + registrar 5 pesos) dejaba el primer frame pegado;
-  // como Mornye, la UI nace viva y la fuente entra al registrarse
-  // (fallback Roboto unos instantes, sin frame muerto).
-  unawaited(fontFuture);
+  // 1.0.9+102: la fuente ni se espera ni compite: decodificar
+  // ~520 KB en un isolate durante los primeros frames robaba CPU
+  // al arranque en el A07. Entra tras el primer frame con una
+  // espera corta; la UI nace viva (fallback Roboto unos
+  // instantes, sin frame muerto), como Mornye.
   final language = AppLanguage.fromName(
     prefs.getString(AppLanguageNotifier.preferenceKey),
   );
@@ -121,6 +120,14 @@ Future<void> main() async {
       child: const PocoyiTubeApp(),
     ),
   );
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(
+      Future<void>.delayed(
+        const Duration(milliseconds: 700),
+        PocoyiFont.load,
+      ),
+    );
+  });
 }
 
 class RuntimeTier {

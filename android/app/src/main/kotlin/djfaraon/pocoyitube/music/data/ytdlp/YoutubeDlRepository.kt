@@ -963,6 +963,79 @@ class YoutubeDlRepository(
             }
         }
 
+    // 1.0.9+102: página del mix como BitChord. Tocar el mix abre
+    // su página tipo lista (portada, artistas, conteo/duración
+    // reales y canciones), no reproduce a ciegas. UNA sola página
+    // del servidor (encabezado + primera estantería, máx. 100),
+    // sin continuaciones: carga rápida y la cola sigue con el
+    // relleno infinito al reproducir.
+    suspend fun fetchRadioMixPage(seed: MediaItem): Result<CollectionPage> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                withTimeout(12_000L) {
+                    val browseId = seed.browseId?.takeIf { it.isNotBlank() }
+                        ?: error("El mix no trae browseId")
+                    val started = System.currentTimeMillis()
+                    val root = ytmusicBrowseJson(browseId, seed.browseParams)
+                        ?: error("Sin respuesta de YouTube Music")
+                    val header = browseHeaderRenderer(
+                        root,
+                        listOf(
+                            "musicResponsiveHeaderRenderer",
+                            "musicDetailHeaderRenderer",
+                            "musicImmersiveHeaderRenderer",
+                            "musicVisualHeaderRenderer"
+                        )
+                    )
+                    val item = collectionItemFromHeader(seed, browseId, header)
+                    var tracks = collectionTracksFrom(root).first
+                    if (tracks.isEmpty()) {
+                        val collected = mutableListOf<MediaItem>()
+                        collectYtmusicSongs(root, collected, HashSet())
+                        tracks = collected
+                    }
+                    val out = fillCollectionTracks(tracks.take(100), item)
+                    if (out.isEmpty()) {
+                        error("YouTube Music no devolvió canciones del mix")
+                    }
+                    // Conteo/duración reales del encabezado: el
+                    // segundo subtítulo («500 canciones • 26 horas,
+                    // 9 minutos») o la parte del subtítulo que los
+                    // trae. Sin inventar: si no viene, null y Dart
+                    // calcula desde lo cargado.
+                    val second = runsText(
+                        header?.optJSONObject("secondSubtitle")
+                    ).trim()
+                    val subtitle = runsText(
+                        header?.optJSONObject("subtitle")
+                    ).trim()
+                    val meta = listOf(second, subtitle).firstOrNull {
+                        it.contains("cancion", true) ||
+                            it.contains("song", true) ||
+                            it.contains("pista", true) ||
+                            it.contains("track", true)
+                    }?.takeIf { it.isNotBlank() }
+                    AppLog.logAction(
+                        context,
+                        "radio mix pagina: $browseId -> ${out.size} " +
+                            "canciones (${System.currentTimeMillis() - started}ms)"
+                    )
+                    CollectionPage(
+                        item = item,
+                        tracks = out,
+                        description = headerDescription(header)
+                            .ifBlank { null },
+                        metaText = meta
+                    )
+                }
+            }.onFailure {
+                AppLog.logAction(
+                    context, "radio mix pagina FALLO: ${it.message}"
+                )
+                throw it
+            }
+        }
+
     // Tarjetas de colección (musicTwoRowItemRenderer con browseId)
     // en cualquier profundidad del JSON, sin duplicados: la página
     // Mixed for you es una lista plana de esas tarjetas.
@@ -1719,7 +1792,10 @@ class YoutubeDlRepository(
     data class CollectionPage(
         val item: MediaItem,
         val tracks: List<MediaItem>,
-        val description: String?
+        val description: String?,
+        // 1.0.9+102: conteo/duración del encabezado tal como los
+        // manda YouTube Music («500 canciones • 26 horas…»).
+        val metaText: String? = null
     )
 
     // Ítem de la colección desde el encabezado

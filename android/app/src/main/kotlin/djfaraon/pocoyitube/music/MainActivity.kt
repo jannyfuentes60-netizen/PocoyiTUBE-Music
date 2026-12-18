@@ -304,6 +304,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "getHomeSections" -> getHomeSections(result)
                 "getRadioMixes" -> getRadioMixes(result)
                 "getRadioTracks" -> getRadioTracks(call, result)
+                "getRadioMixPage" -> getRadioMixPage(call, result)
                 "restoreSession" -> restoreSession(call, result)
                 "searchYtmusic" -> searchYtmusic(call, result)
                 "searchSuggestions" -> searchSuggestions(call, result)
@@ -876,6 +877,33 @@ class MainActivity : FlutterFragmentActivity() {
             } catch (t: Throwable) {
                 result.error(
                     "radio_tracks",
+                    t.message ?: "No se pudo abrir el mix",
+                    null
+                )
+            }
+        }
+    }
+
+    // 1.0.9+102: página del mix como BitChord (encabezado real +
+    // canciones de una página); error real si la fuente falla.
+    private fun getRadioMixPage(call: MethodCall, result: MethodChannel.Result) {
+        hostScope.launch {
+            try {
+                val args = callArgs(call)
+                val seed = mediaFromJson(args)
+                val browseId = (args["browseId"] as? String)
+                    ?.takeIf { it.isNotBlank() } ?: seed.browseId
+                val page = container().youtubeDlRepository.fetchRadioMixPage(
+                    seed.copy(
+                        browseId = browseId,
+                        browseParams = (args["browseParams"] as? String)
+                            ?: seed.browseParams
+                    )
+                ).getOrThrow()
+                result.success(collectionPageToMap(page))
+            } catch (t: Throwable) {
+                result.error(
+                    "radio_mix_page",
                     t.message ?: "No se pudo abrir el mix",
                     null
                 )

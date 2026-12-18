@@ -56,8 +56,13 @@ class AppContainer(val application: Application) {
 
 class LiquidDropApp : FlutterApplication() {
 
-    lateinit var container: AppContainer
-        private set
+    // 1.0.9+102 arranque: el contenedor (Room, DataStore,
+    // repositorio yt-dlp y su carga de clases) ya NO se crea en
+    // Application.onCreate, en el hilo principal antes de que
+    // Flutter pinte el primer frame. Nace perezoso en el primer
+    // uso real (primer llamada del host o servicio), igual que
+    // playerManager/downloadManager ya eran perezosos.
+    val container: AppContainer by lazy { AppContainer(this) }
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -67,29 +72,20 @@ class LiquidDropApp : FlutterApplication() {
         // Descargas/"PocoyiTUBE Music"/crash.log antes de que el proceso muera.
         AppLog.installCrashHandler(this)
         appInstance = this
-        // Breadcrumb de arranque (v1.12.0 fix3, helper en AppLog desde
-        // fix4): no depende de MediaStore (los writes de AppLog pueden
-        // fallar en silencio). Si la app muere al abrirla, este archivo
-        // dice hasta dónde llegó: Android/data/<package>/files/startup.log
-        AppLog.startupLog(this, "onCreate: antes de AppContainer")
-        try {
-            container = AppContainer(this)
-            AppLog.startupLog(this, "onCreate: AppContainer OK")
-        } catch (t: Throwable) {
-            AppLog.startupLog(
-                this,
-                "onCreate: AppContainer FALLO: ${t::class.java.name}: ${t.message}\n" +
-                    Log.getStackTraceString(t)
-            )
-            throw t
-        }
-        // El motor yt-dlp ya NO arranca aquí: se inicializa perezoso en el
-        // primer uso real (buscar, analizar un enlace o descargar), para
-        // que la app abra y reproduzca archivos locales sin cargar Python.
-        AppLog.logAction(this, "app iniciada (motor yt-dlp en espera)")
-        // 1.0.8+81: el karaoke se quitó; liberar el modelo y los
-        // stems que las pruebas +76..+80 dejaron en el teléfono.
+        // 1.0.9+102 arranque: NADA de disco en el hilo principal
+        // antes del primer frame. Antes onCreate escribía dos
+        // breadcrumbs a archivo y un logAction que consulta/inserta
+        // en MediaStore y escribe en Descargas, todo síncrono en
+        // main: en el A07 eso frenaba la apertura. Los registros de
+        // arranque van en IO; el handler de fallos sí queda puesto
+        // desde el inicio. El motor yt-dlp sigue perezoso.
         appScope.launch {
+            AppLog.startupLog(this@LiquidDropApp, "onCreate: app iniciada")
+            AppLog.logAction(
+                this@LiquidDropApp,
+                "app iniciada (motor yt-dlp en espera)"
+            )
+            // 1.0.8+81: liberar modelo/stems del karaoke retirado.
             runCatching { File(filesDir, "karaoke-model").deleteRecursively() }
             runCatching { File(cacheDir, "karaoke-stems").deleteRecursively() }
         }

@@ -284,6 +284,7 @@ class CollectionPageData {
     required this.item,
     this.tracks = const <MediaItem>[],
     this.description,
+    this.metaText,
   });
 
   factory CollectionPageData.fromJson(Map<String, dynamic> json) {
@@ -295,12 +296,19 @@ class CollectionPageData {
           .map((e) => MediaItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
       description: json['description'] as String?,
+      metaText: json['metaText'] as String?,
     );
   }
 
   final MediaItem item;
   final List<MediaItem> tracks;
   final String? description;
+
+  /// 1.0.9+102: conteo/duración reales del encabezado del mix
+  /// («500 canciones • 26 horas, 9 minutos»), tal como los manda
+  /// YouTube Music. Null si el encabezado no los trae: la página
+  /// calcula desde las canciones cargadas, sin inventar.
+  final String? metaText;
 }
 
 /// Perfil de artista de YouTube Music (browse real del artista).
