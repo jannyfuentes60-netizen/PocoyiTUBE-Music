@@ -6,9 +6,9 @@ import 'package:pocoyitube_music/features/update/whats_new.dart';
 
 void main() {
   group('1.0.8 oficial base 97', () {
-    test('pubspec instala encima de la prueba +96', () {
+    test('pubspec instala encima de la oficial 1.0.8+97', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 1.0.8+97'));
+      expect(pubspec, contains('version: 1.0.9+98'));
     });
 
     test('novedades 97 reales en español e inglés, sin karaoke', () {
@@ -24,11 +24,12 @@ void main() {
       expect(en.toLowerCase(), isNot(contains('karaoke')));
     });
 
-    test('update.json sigue anunciando 1.0.7 hasta publicar oficial', () {
-      final update = jsonDecode(File('update.json').readAsStringSync())
-          as Map<String, dynamic>;
-      expect(update['versionName'], '1.0.7');
-      expect(update['versionCode'], 73);
+    test('update.json sigue anunciando la 1.0.8 oficial', () {
+      final update = jsonDecode(
+        File('update.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      expect(update['versionName'], '1.0.8');
+      expect(update['versionCode'], 97);
       expect(update['windowsVersionName'], '1.0.2');
       expect(update['windowsVersionCode'], 34);
     });

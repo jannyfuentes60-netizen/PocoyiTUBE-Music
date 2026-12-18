@@ -380,6 +380,11 @@ class MainActivity : FlutterFragmentActivity() {
                 "setHomeLayout" -> setHomeLayout(call, result)
                 // Reproductor (fase 3): PlayerManager + PlayerHost.
                 "playStream" -> playStream(call, result)
+                "stopRadio" -> runPlayerOp(result) { playerHost().stopRadio() }
+                "retryRadio" -> runPlayerOp(result) { playerHost().retryRadio() }
+                "loadMoreRadio" -> runPlayerOp(result) {
+                    playerHost().loadMoreRadio()
+                }
                 "togglePlay" -> runPlayerOp(result) {
                     container().playerManager.togglePlay()
                 }
@@ -1254,6 +1259,8 @@ class MainActivity : FlutterFragmentActivity() {
         val isVideo = args["isVideo"] as? Boolean ?: false
         val fromSearch = args["fromSearch"] as? Boolean ?: false
         val orderedCollection = args["orderedCollection"] as? Boolean ?: false
+        val radio = args["radio"] as? Boolean ?: false
+        val radioTitle = args["radioTitle"] as? String
         val queueContext = (args["queue"] as? List<*>)
             ?.mapNotNull { (it as? Map<*, *>)?.entries?.associate { (k, v) -> k.toString() to v } }
             ?.map { mediaFromJson(it) }
@@ -1275,7 +1282,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
             return
         }
-        playerHost().playStream(media, isVideo, queueContext, fromSearch, orderedCollection) { ok, message ->
+        playerHost().playStream(media, isVideo, queueContext, fromSearch, orderedCollection, radio, radioTitle) { ok, message ->
             if (ok) result.success(true)
             else result.error("PLAY_FAILED", message ?: "No se pudo cargar la rola", null)
         }
@@ -1558,7 +1565,11 @@ class MainActivity : FlutterFragmentActivity() {
                                 // Formato de la pista ACTUAL: al pasar
                                 // con siguiente a otra rola, la
                                 // etiqueta sigue a esa pista.
-                                pm.state.value.current?.formatInfo
+                                pm.state.value.current?.formatInfo,
+                                playerHost().radioActive,
+                                playerHost().radioTitle,
+                                playerHost().radioLoading,
+                                playerHost().radioError
                             )
                             if (map != last) {
                                 last = map

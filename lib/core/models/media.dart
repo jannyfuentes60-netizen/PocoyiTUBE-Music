@@ -535,6 +535,10 @@ class PlayerState {
     this.queue = const <PlayerTrack>[],
     this.formatInfo,
     this.errorMessage,
+    this.radioActive = false,
+    this.radioTitle,
+    this.radioLoading = false,
+    this.radioError,
   });
 
   factory PlayerState.fromJson(Map<String, dynamic> json) {
@@ -574,6 +578,10 @@ class PlayerState {
           ? AudioFormatInfo.fromJson(rawFormat)
           : null,
       errorMessage: json['errorMessage'] as String?,
+      radioActive: json['radioActive'] as bool? ?? false,
+      radioTitle: json['radioTitle'] as String?,
+      radioLoading: json['radioLoading'] as bool? ?? false,
+      radioError: json['radioError'] as String?,
     );
   }
 
@@ -607,6 +615,10 @@ class PlayerState {
     List<PlayerTrack>? queue,
     AudioFormatInfo? formatInfo,
     String? errorMessage,
+    bool? radioActive,
+    String? radioTitle,
+    bool? radioLoading,
+    String? radioError,
   }) => PlayerState(
     title: title ?? this.title,
     channel: channel ?? this.channel,
@@ -638,6 +650,10 @@ class PlayerState {
     queue: queue ?? this.queue,
     formatInfo: formatInfo ?? this.formatInfo,
     errorMessage: errorMessage ?? this.errorMessage,
+    radioActive: radioActive ?? this.radioActive,
+    radioTitle: radioTitle ?? this.radioTitle,
+    radioLoading: radioLoading ?? this.radioLoading,
+    radioError: radioError ?? this.radioError,
   );
 
   /// No hay pista cargada: la pastilla no se muestra.
@@ -686,6 +702,13 @@ class PlayerState {
   /// lo muestra: un fallo nunca se traga en silencio. Android lo
   /// puede mandar por el canal; Windows lo pone al fallar la carga.
   final String? errorMessage;
+
+  /// 1.0.9+98 radio infinita: activa, semilla visible, cargando
+  /// más rolas y error real de la fuente (con reintento en la UI).
+  final bool radioActive;
+  final String? radioTitle;
+  final bool radioLoading;
+  final String? radioError;
 }
 
 /// Una palabra de la letra con sus tiempos (espejo de `LyricWord`).

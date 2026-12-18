@@ -485,6 +485,44 @@ Future<void> showAddToPlaylistSheet(
   );
 }
 
+/// 1.0.9+98 radio infinita: desde una rola suena esa y siguen
+/// similares sin fin; desde artista/álbum/playlist la semilla es
+/// su primera rola real y la radio lleva el nombre de la
+/// colección. Sin rolas reales, error visible, nada inventado.
+Future<void> startRadio(
+  BuildContext context,
+  WidgetRef ref,
+  MediaItem item,
+) async {
+  final host = ref.read(hostChannelProvider);
+  final strings = context.s;
+  if (item.browseId == null && !item.id.startsWith('local:')) {
+    await host.playStream(
+      item,
+      isVideo: item.isVideo,
+      radio: true,
+      radioTitle: item.channel.isEmpty
+          ? item.title
+          : '${item.title} · ${item.channel}',
+    );
+    if (context.mounted) _snack(context, strings.radioStarted);
+    return;
+  }
+  final tracks = item.isArtist
+      ? (await host.getArtistPage(item))?.topSongs ?? const <MediaItem>[]
+      : (await host.getCollection(item))?.tracks ?? const <MediaItem>[];
+  final seed = tracks
+      .where((t) => t.browseId == null && t.id.isNotEmpty)
+      .firstOrNull;
+  if (!context.mounted) return;
+  if (seed == null) {
+    _snack(context, strings.noTracksHere);
+    return;
+  }
+  await host.playStream(seed, radio: true, radioTitle: item.title);
+  if (context.mounted) _snack(context, strings.radioStarted);
+}
+
 bool _canDownload(MediaItem item) =>
     item.id.isNotEmpty &&
     !item.id.startsWith('local:') &&
@@ -555,6 +593,12 @@ Future<void> showSongContextMenu(
     ],
     groups: <List<MornyeMenuAction>>[
       <MornyeMenuAction>[
+        if (!item.id.startsWith('local:'))
+          MornyeMenuAction(
+            icon: CupertinoIcons.antenna_radiowaves_left_right,
+            label: strings.startRadio,
+            onPressed: () => unawaited(startRadio(context, ref, item)),
+          ),
         MornyeMenuAction(
           icon: CupertinoIcons.square_stack,
           label: strings.goToAlbum,
@@ -708,6 +752,11 @@ Future<void> showCollectionContextMenu(
     ],
     groups: <List<MornyeMenuAction>>[
       <MornyeMenuAction>[
+        MornyeMenuAction(
+          icon: CupertinoIcons.antenna_radiowaves_left_right,
+          label: strings.startRadio,
+          onPressed: () => unawaited(startRadio(context, ref, item)),
+        ),
         if (!item.isArtist)
           MornyeMenuAction(
             icon: CupertinoIcons.mic,

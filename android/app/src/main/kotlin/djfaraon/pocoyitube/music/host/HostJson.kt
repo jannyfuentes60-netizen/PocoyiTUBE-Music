@@ -182,6 +182,10 @@ fun playerStateToMap(
     state: PlayerState,
     positionMs: Long,
     formatInfo: Map<String, Any?>?,
+    radioActive: Boolean = false,
+    radioTitle: String? = null,
+    radioLoading: Boolean = false,
+    radioError: String? = null,
 ): Map<String, Any?> = mapOf(
     "title" to state.current?.title,
     "channel" to state.current?.channel,
@@ -214,7 +218,11 @@ fun playerStateToMap(
     "isLiked" to state.isLiked,
     "currentIndex" to state.currentIndex,
     "queue" to state.queue.map { playerTrackToMap(it) },
-    "formatInfo" to formatInfo
+    "formatInfo" to formatInfo,
+    "radioActive" to radioActive,
+    "radioTitle" to radioTitle,
+    "radioLoading" to radioLoading,
+    "radioError" to radioError
 )
 
 // Letra para Dart (SyncedLyricsView): líneas con tiempos y palabras

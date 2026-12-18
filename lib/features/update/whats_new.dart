@@ -158,6 +158,25 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
             'player/sections split and Search with the keyboard '
             'without the bar jumping to the top.',
       ),
+      98: (
+        es:
+            'PocoyiTUBE Music 1.0.9 (prueba)\n\n'
+            '• Radio infinita: iníciala desde los 3 puntos de una '
+            'rola, artista, álbum o playlist, o desde el menú del '
+            'reproductor, y siguen rolas parecidas sin acabarse.\n'
+            '• La radio carga más antes de que se acabe la cola, '
+            'sin repetir en corto; en A continuación ves qué sigue, '
+            'puedes salir de la radio y reintentar si la fuente '
+            'falla.',
+        en:
+            'PocoyiTUBE Music 1.0.9 (test)\n\n'
+            '• Infinite radio: start it from the 3-dot menu of a '
+            'song, artist, album or playlist, or from the player '
+            'menu, and similar songs keep coming.\n'
+            '• Radio loads more before the queue runs out, without '
+            'short repeats; Up Next shows what is coming, lets you '
+            'exit radio and retry if the source fails.',
+      ),
     };
 
 /// Notas de novedades para [baseVersionCode] en [languageCode]

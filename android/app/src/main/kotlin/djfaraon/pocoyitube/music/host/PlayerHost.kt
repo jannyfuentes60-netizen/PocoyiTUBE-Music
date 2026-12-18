@@ -106,6 +106,66 @@ class PlayerHost(
     // pisar la rola nueva con la URL vieja.
     private var streamGeneration = 0
 
+    // 1.0.9+98 radio infinita: modo explícito sobre el autoplay
+    // real de YouTube Music. La cola es solo de similares, el
+    // relleno entra con margen amplio (quedan <=6) y se repite
+    // sin fin; el estado viaja a Dart en cada PlayerState.
+    @Volatile var radioActive = false
+        private set
+    @Volatile var radioTitle: String? = null
+        private set
+    @Volatile var radioLoading = false
+        private set
+    @Volatile var radioError: String? = null
+        private set
+    // Últimas rolas que entraron a la radio: no se repiten en
+    // corto aunque el servidor las vuelva a mandar.
+    private val radioRecentIds = LinkedHashSet<String>()
+
+    private fun rememberRadio(id: String) {
+        if (id.isBlank()) return
+        synchronized(radioRecentIds) {
+            radioRecentIds.remove(id)
+            radioRecentIds.add(id)
+            while (radioRecentIds.size > 60) {
+                radioRecentIds.remove(radioRecentIds.first())
+            }
+        }
+    }
+
+    private fun radioRecentSnapshot(): Set<String> =
+        synchronized(radioRecentIds) { radioRecentIds.toSet() }
+
+    /** Sale de la radio: la cola ya cargada sigue y el autoplay
+     * normal retoma el relleno con su margen de siempre. */
+    fun stopRadio() {
+        radioActive = false
+        radioTitle = null
+        radioLoading = false
+        radioError = null
+        AppLog.logAction(context, "radio: apagada por el usuario")
+    }
+
+    /** Reintento tras fallo de la fuente: rellena ya, y si el
+     * reproductor estaba en ENDED, al apendar sigue sonando. */
+    fun retryRadio() {
+        if (!radioActive) return
+        radioError = null
+        lastAutoplaySeed = null
+        refillSeed = null
+        refillAutoplay(fromEnded = true, force = true)
+    }
+
+    /** Más rolas ya (al bajar en A continuación): rellena si
+     * quedan menos de 15 detrás de la actual. */
+    fun loadMoreRadio() {
+        if (!radioActive || radioLoading) return
+        val state = playerManager.state.value
+        if (state.queue.size - 1 - state.currentIndex >= 15) return
+        lastAutoplaySeed = null
+        refillAutoplay(fromEnded = false, force = true)
+    }
+
     /** Formato del archivo local que suena (null en streams). */
     @Volatile
     var currentFormatInfo: Map<String, Any?>? = null
@@ -296,12 +356,29 @@ class PlayerHost(
         queueContext: List<MediaItem>,
         fromSearch: Boolean,
         orderedCollection: Boolean = false,
+        radio: Boolean = false,
+        radioTitle: String? = null,
         onDone: (Boolean, String?) -> Unit,
     ) {
         connectAutoplayRefill()
         streamJob?.cancel()
         visiblePrebufferJob?.cancel()
         resetAutoplay()
+        radioActive = radio
+        this.radioTitle = if (radio) {
+            radioTitle?.takeIf { it.isNotBlank() } ?: item.title
+        } else {
+            null
+        }
+        radioError = null
+        radioLoading = radio
+        synchronized(radioRecentIds) { radioRecentIds.clear() }
+        if (radio) {
+            rememberRadio(item.id)
+            AppLog.logAction(
+                context, "radio: inicia de ${this.radioTitle}"
+            )
+        }
         currentFormatInfo = null
         currentLocalUri = null
         // Cola de respaldo: la rola tocada + las siguientes canciones
@@ -313,8 +390,8 @@ class PlayerHost(
         // se resuelven todas de golpe.
         val startIndex =
             queueContext.indexOfFirst { it.id == item.id }.takeIf { it >= 0 } ?: 0
-        orderedCollectionActive = orderedCollection && queueContext.isNotEmpty()
-        val queueItems = if (queueContext.isEmpty() || fromSearch) {
+        orderedCollectionActive = !radio && orderedCollection && queueContext.isNotEmpty()
+        val queueItems = if (radio || queueContext.isEmpty() || fromSearch) {
             listOf(item)
         } else if (orderedCollectionActive) {
             listOf(item) + queueContext.drop(startIndex + 1)
@@ -473,9 +550,22 @@ class PlayerHost(
                         val tail = when {
                             autoplay.isNotEmpty() -> autoplay
                             recommendations.isNotEmpty() -> recommendations.shuffled()
+                            radio -> emptyList()
                             else -> queueItems.drop(1)
                         }
+                        if (radio && tail.isEmpty()) {
+                            // Sin cola falsa: error real visible
+                            // con reintento en A continuación.
+                            radioError = "La radio no encontró rolas " +
+                                "parecidas para ${this@PlayerHost.radioTitle}. " +
+                                "Revisa tu conexión y reintenta."
+                            AppLog.logAction(
+                                context,
+                                "radio: sin similares de ${item.title}"
+                            )
+                        }
                         resolveAndAppendTail(tail, isVideo)
+                        if (radio) radioLoading = false
                     }
                     prefetchKnown.await()
                     tailJob.await()
@@ -502,6 +592,10 @@ class PlayerHost(
         streamJob?.cancel()
         visiblePrebufferJob?.cancel()
         resetAutoplay()
+        radioActive = false
+        radioTitle = null
+        radioLoading = false
+        radioError = null
         orderedCollectionActive = false
         currentFormatInfo = null
         currentLocalUri = null
@@ -627,6 +721,10 @@ class PlayerHost(
         items: List<MediaItem>,
         isVideo: Boolean,
     ) {
+        // En radio la cola es el producto: apendar sigue aunque
+        // la rola actual avance mientras se resuelve el tail
+        // (antes el cambio de rola cortaba el tail a la mitad).
+        val followQueue = radioActive
         if (items.isEmpty()) return
         // Dedupe (fase 3.1, H1a): el prefetch paralelo y el tail del
         // autoplay pueden traer el mismo videoId (p. ej. el fallback
@@ -636,7 +734,7 @@ class PlayerHost(
         val pending = items.filter { it.id !in queuedIds }
         if (pending.isEmpty()) return
         val seedVideoId = playerManager.state.value.current?.videoId.orEmpty()
-        if (!awaitPlaying(seedVideoId)) return
+        if (!awaitPlaying(seedVideoId, followQueue)) return
         for ((index, track) in pending.withIndex()) {
             // 4.3 (Bug B): un local en la cola (p. ej. la siguiente rola
             // de una lista con descargadas) NO se resuelve por yt-dlp:
@@ -644,9 +742,9 @@ class PlayerHost(
             // respaldo del repo (resolveStreamUrl) también lo rechaza.
             if (track.id.startsWith("local:")) continue
             val current = playerManager.state.value.current ?: return
-            if (current.videoId != seedVideoId) return
+            if (!followQueue && current.videoId != seedVideoId) return
             if (index >= 1) {
-                if (!awaitBufferHeadroom(seedVideoId)) return
+                if (!awaitBufferHeadroom(seedVideoId, followQueue)) return
             }
             var tailFormatInfo: Map<String, Any?>? = null
             val url = prefetchMutex.withLock {
@@ -660,7 +758,17 @@ class PlayerHost(
                 tailFormatInfo = resolved.formatInfo
                 resolved.url
             } ?: continue
-            if (playerManager.state.value.current?.videoId != seedVideoId) return
+            if (!followQueue &&
+                playerManager.state.value.current?.videoId != seedVideoId
+            ) {
+                return
+            }
+            if (radioActive) {
+                rememberRadio(track.id)
+                // Ya hay cola sonando detrás: el resto del tail
+                // sigue en fondo sin marcar "cargando" eterno.
+                radioLoading = false
+            }
             playerManager.appendStreamTrack(
                 url, track.title, track.channel, track.thumbnailUrl,
                 isVideo, track.id,
@@ -685,12 +793,12 @@ class PlayerHost(
     // (este tail ya no vale); si pasan 30 s sin sonar, se sigue de
     // todos modos (la cola no se queda muerta: p. ej. red muy lenta
     // que tarda en arrancar). En locales no hay red que pelear: true.
-    private suspend fun awaitPlaying(seedVideoId: String): Boolean {
+    private suspend fun awaitPlaying(seedVideoId: String, followQueue: Boolean = false): Boolean {
         if (seedVideoId.isBlank()) return true
         val started = System.currentTimeMillis()
         while (true) {
             val current = playerManager.state.value.current ?: return false
-            if (current.videoId != seedVideoId) return false
+            if (!followQueue && current.videoId != seedVideoId) return false
             val player = playerManager.player
             if (player.playbackState == Player.STATE_READY && player.isPlaying) {
                 return true
@@ -712,12 +820,12 @@ class PlayerHost(
     // cambió la rola que suena (este tail ya no vale) o pasaron 90 s
     // sin colchón (la cola no se queda muerta para siempre: se sigue
     // de todos modos). En locales no hay red que pelear: true.
-    private suspend fun awaitBufferHeadroom(seedVideoId: String): Boolean {
+    private suspend fun awaitBufferHeadroom(seedVideoId: String, followQueue: Boolean = false): Boolean {
         if (seedVideoId.isBlank()) return true
         val started = System.currentTimeMillis()
         while (true) {
             val current = playerManager.state.value.current ?: return false
-            if (current.videoId != seedVideoId) return false
+            if (!followQueue && current.videoId != seedVideoId) return false
             val aheadMs = runCatching {
                 playerManager.player.bufferedPosition -
                     playerManager.player.currentPosition
@@ -754,19 +862,19 @@ class PlayerHost(
     // misma seed (H2b); la siguiente conocida se resuelve ANTES del
     // autoplay (H2d); y si el refill disparado por ENDED falla, se
     // reintenta con backoff (5 s, 15 s) antes de rendirse (H2c).
-    private fun refillAutoplay(fromEnded: Boolean = false) {
+    private fun refillAutoplay(fromEnded: Boolean = false, force: Boolean = false) {
         val state = playerManager.state.value
         val seed = state.current?.takeIf { it.videoId.isNotBlank() }
             ?: return
         if (state.repeatMode != RepeatMode.OFF) return
-        if (lastAutoplaySeed == seed.videoId) return
+        if (!radioActive && lastAutoplaySeed == seed.videoId) return
         // H2b: un refill en vuelo para la MISMA seed no se cancela: el
         // aviso nuevo (p. ej. ENDED tras RunningLow) lo deja terminar.
         if (autoplayJob?.isActive == true && refillSeed == seed.videoId) return
         refillSeed = seed.videoId
         autoplayJob?.cancel()
         autoplayJob = scope.launch {
-            val added = refillAutoplayOnce(seed.videoId, seed.title, seed.isVideo)
+            val added = refillAutoplayOnce(seed.videoId, seed.title, seed.isVideo, force)
             if (!added && fromEnded) {
                 // H2c: la música está parada y el refill falló: reintento
                 // con backoff antes de dejar la cola muerta en silencio.
@@ -781,7 +889,7 @@ class PlayerHost(
                     if (playerManager.state.value.current?.videoId != seed.videoId) {
                         return@launch
                     }
-                    if (refillAutoplayOnce(seed.videoId, seed.title, seed.isVideo)) {
+                    if (refillAutoplayOnce(seed.videoId, seed.title, seed.isVideo, force)) {
                         return@launch
                     }
                 }
@@ -800,13 +908,23 @@ class PlayerHost(
         seedVideoId: String,
         seedTitle: String,
         seedIsVideo: Boolean,
+        force: Boolean = false,
     ): Boolean {
         val state = playerManager.state.value
         val seed = state.current?.takeIf { it.videoId == seedVideoId }
             ?: return false
         if (state.repeatMode != RepeatMode.OFF) return false
-        if (lastAutoplaySeed == seedVideoId) return false
+        if (!radioActive && lastAutoplaySeed == seedVideoId) return false
         val before = state.queue.size
+        // Margen: radio rellena con <=6 detrás (antes de que se
+        // acabe, sin corte); autoplay normal sigue con <=2. El
+        // guarda va ANTES de pedir a la red.
+        val remaining = state.queue.size - 1 - state.currentIndex
+        val threshold = if (radioActive) 6 else 2
+        val ended = playerManager.player.playbackState ==
+            Player.STATE_ENDED
+        if (!force && remaining > threshold && !ended) return false
+        if (radioActive) radioLoading = true
         // 1.0 colección en orden: mientras queden rolas de la
         // colección sin apendar, entran las siguientes EN ORDEN y
         // no se pide música similar. Lo similar solo cuando ya no
@@ -837,7 +955,7 @@ class PlayerHost(
         // se apenda ANTES de pedir el autoplay: la sucesora no espera
         // a los 2 POSTs de youtubei/v1/next.
         val seedIndex = lastQueueContext.indexOfFirst { it.id == seedVideoId }
-        val knownNext = if (seedIndex >= 0) {
+        val knownNext = if (!radioActive && seedIndex >= 0) {
             lastQueueContext.getOrNull(seedIndex + 1)?.takeIf { known ->
                 state.queue.none { it.videoId == known.id }
             }
@@ -854,23 +972,53 @@ class PlayerHost(
             repo.fetchRecommendations(seedVideoId, 15).shuffled()
         }
         if (tail.isEmpty()) {
+            if (radioActive) {
+                radioLoading = false
+                radioError = "La radio no pudo cargar más rolas " +
+                    "parecidas. Revisa tu conexión y reintenta."
+                AppLog.logAction(
+                    context, "radio: refill sin rolas de $seedTitle"
+                )
+            }
             return playerManager.state.value.queue.size > before
         }
         val freshState = playerManager.state.value
-        val freshCurrent = freshState.current ?: return false
-        if (freshCurrent.videoId != seedVideoId) return false
-        // H2a: margen de 2 rolas — rellenar cuando quedan ≤2 después de
-        // la actual (antes: ≤1, solo cuando sonaba la última).
-        if (freshState.queue.size - 1 - freshState.currentIndex > 2) {
+        val freshCurrent = freshState.current ?: run {
+            if (radioActive) radioLoading = false
+            return false
+        }
+        // En radio la tanda vale aunque la rola haya avanzado
+        // mientras se pedía: son similares de la misma semilla.
+        if (!radioActive && freshCurrent.videoId != seedVideoId) {
+            return false
+        }
+        // H2a: margen — radio <=6, normal <=2 detrás de la actual.
+        if (!force &&
+            freshState.queue.size - 1 - freshState.currentIndex > threshold &&
+            playerManager.player.playbackState != Player.STATE_ENDED
+        ) {
+            if (radioActive) radioLoading = false
             return playerManager.state.value.queue.size > before
         }
         val queuedIds = freshState.queue.map { it.videoId }.toSet()
-        val fresh = tail.filter { it.id != seedVideoId && it.id !in queuedIds }
+        val recent = if (radioActive) radioRecentSnapshot() else emptySet()
+        val fresh = tail.filter {
+            it.id != seedVideoId && it.id !in queuedIds && it.id !in recent
+        }
         if (fresh.isEmpty()) {
+            if (radioActive) {
+                radioLoading = false
+                radioError = "La radio no encontró rolas nuevas " +
+                    "parecidas. Reintenta en un momento."
+            }
             return playerManager.state.value.queue.size > before
         }
         resolveAndAppendTail(fresh, seedIsVideo)
         val grown = playerManager.state.value.queue.size > before
+        if (radioActive) {
+            radioLoading = false
+            if (grown) radioError = null
+        }
         if (grown) {
             lastAutoplaySeed = seedVideoId
             AppLog.logAction(

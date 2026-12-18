@@ -809,6 +809,17 @@ class AppStrings {
       _t('El autoplay lo maneja el host', 'Autoplay is handled by the host');
   String get autoplayLibrary =>
       _t('Autoplay desde la biblioteca', 'Autoplay from the library');
+  String get startRadio => _t('Iniciar radio', 'Start radio');
+  String get radioInfinite => _t('Radio infinita', 'Infinite radio');
+  String get exitRadio => _t('Salir de la radio', 'Exit radio');
+  String radioFrom(String title) => _t('Radio de $title', '$title radio');
+  String get radioLoadingMore =>
+      _t('Cargando más rolas…', 'Loading more songs…');
+  String get radioFailed => _t(
+    'La radio no pudo cargar más rolas.',
+    'Radio could not load more songs.',
+  );
+  String get radioStarted => _t('Radio infinita activada', 'Infinite radio on');
   String get queueLocked => _t('Cola bloqueada', 'Queue locked');
   String get lockQueue => _t('Bloquear cola', 'Lock queue');
   String get emptyQueue => _t('La cola está vacía', 'The queue is empty');

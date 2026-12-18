@@ -71,6 +71,31 @@ class UpNextPage extends ConsumerStatefulWidget {
 }
 
 class _UpNextPageState extends ConsumerState<UpNextPage> {
+  final ScrollController _scroll = ScrollController();
+  DateTime _lastLoadMore = DateTime.fromMillisecondsSinceEpoch(0);
+
+  @override
+  void initState() {
+    super.initState();
+    // Radio: al bajar cerca del final se piden más rolas ya,
+    // sin esperar a que la cola casi se acabe.
+    _scroll.addListener(() {
+      if (!widget.player.radioActive || !_scroll.hasClients) return;
+      final pos = _scroll.position;
+      if (pos.pixels < pos.maxScrollExtent - 480) return;
+      final now = DateTime.now();
+      if (now.difference(_lastLoadMore).inSeconds < 5) return;
+      _lastLoadMore = now;
+      ref.read(hostChannelProvider).loadMoreRadio();
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   /// Bloqueo de cola (Mornye `queueLocked`): ajuste local; el host no
   /// expone reordenar, así que solo queda el estado del candado.
   bool _locked = false;
@@ -196,7 +221,20 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                         color: Colors.white,
                       ),
                     ),
-                    if (autoplayOn && player.repeatMode == 0 && !widget.compact)
+                    if (player.radioActive && !widget.compact)
+                      Text(
+                        player.radioTitle == null
+                            ? context.s.radioInfinite
+                            : context.s.radioFrom(player.radioTitle!),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.7),
+                        ),
+                      )
+                    else if (autoplayOn &&
+                        player.repeatMode == 0 &&
+                        !widget.compact)
                       Text(
                         context.s.autoplayLibrary,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -228,6 +266,42 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
             ],
           ),
         ),
+        if (player.radioActive && !widget.compact)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 0, 28, 8),
+            child: Row(
+              children: <Widget>[
+                const Icon(
+                  CupertinoIcons.antenna_radiowaves_left_right,
+                  size: 18,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    player.radioError ??
+                        (player.radioLoading
+                            ? context.s.radioLoadingMore
+                            : context.s.radioInfinite),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
+                if (player.radioError != null)
+                  TextButton(
+                    onPressed: () => host.retryRadio(),
+                    child: Text(context.s.retry),
+                  ),
+                TextButton(
+                  onPressed: () => host.stopRadio(),
+                  child: Text(context.s.exitRadio),
+                ),
+              ],
+            ),
+          ),
         if (upcoming.isEmpty)
           Flexible(
             child: SingleChildScrollView(
@@ -247,11 +321,32 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
         else
           Expanded(
             child: ListView.builder(
+              controller: _scroll,
               addAutomaticKeepAlives: false,
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-              itemCount: upcoming.length,
+              itemCount: upcoming.length + (player.radioLoading ? 1 : 0),
               itemExtent: 60,
               itemBuilder: (context, index) {
+                if (index >= upcoming.length) {
+                  return Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const CupertinoActivityIndicator(
+                          radius: 8,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          context.s.radioLoadingMore,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
                 final track = upcoming[index];
                 return ListTile(
                   key: ValueKey('upnext-${track.videoId}-${start + index}'),

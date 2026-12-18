@@ -2611,6 +2611,11 @@ class WindowsHost extends HostChannel {
   String? _currentLocalPath;
   AudioFormatInfo? _currentFormatInfo;
   String? _playbackError;
+  // 1.0.9+98 radio infinita (mismo autoplay real que Android).
+  bool _radioActive = false;
+  String? _radioTitle;
+  bool _radioLoading = false;
+  String? _radioError;
 
   WindowsPlayerEngine _resolveEngine() {
     final existing = _engine;
@@ -2680,6 +2685,10 @@ class WindowsHost extends HostChannel {
       queue: _queue.map(_trackOf).toList(),
       formatInfo: _currentFormatInfo,
       errorMessage: _playbackError,
+      radioActive: _radioActive,
+      radioTitle: _radioTitle,
+      radioLoading: _radioLoading,
+      radioError: _radioError,
     );
     _playerState = next;
     if (!_playerController.isClosed) _playerController.add(next);
@@ -2718,13 +2727,20 @@ class WindowsHost extends HostChannel {
     List<MediaItem> queue = const <MediaItem>[],
     bool fromSearch = false,
     bool orderedCollection = false,
+    bool radio = false,
+    String? radioTitle,
   }) async {
     await _ensureState();
     final generation = ++_playGeneration;
     _refilledSeeds.clear();
     final isLocal = media.isLocal || media.id.startsWith('local:');
-    _orderedCollection = orderedCollection && queue.isNotEmpty && !isLocal;
-    _queue = isLocal
+    _radioActive = radio && !isLocal;
+    _radioTitle = _radioActive ? (radioTitle ?? media.title) : null;
+    _radioError = null;
+    _radioLoading = _radioActive;
+    _orderedCollection =
+        !_radioActive && orderedCollection && queue.isNotEmpty && !isLocal;
+    _queue = isLocal || _radioActive
         ? <MediaItem>[media]
         : windowsQueueItems(
             media,
@@ -2747,12 +2763,51 @@ class WindowsHost extends HostChannel {
     await _openTrack(0, generation: generation, isVideo: isVideo);
   }
 
+  @override
+  Future<void> stopRadio() async {
+    _radioActive = false;
+    _radioTitle = null;
+    _radioLoading = false;
+    _radioError = null;
+    _emitPlayer();
+  }
+
+  @override
+  Future<void> retryRadio() async {
+    if (!_radioActive) return;
+    _radioError = null;
+    _refilledSeeds.clear();
+    await _maybeRefill();
+  }
+
+  @override
+  Future<void> loadMoreRadio() async {
+    if (!_radioActive || _radioLoading) return;
+    if (_queue.length - 1 - _currentIndex >= 15) return;
+    _refilledSeeds.clear();
+    await _maybeRefill();
+  }
+
   /// Cola no ordenada: detrás de la actual (y de la siguiente
   /// conocida de su lista, si la hay) entra el autoplay real. Sin
   /// autoplay, la cola se queda como venía.
   Future<void> _attachAutoplayTail(MediaItem seed, int generation) async {
     final autoplay = await fetchAutoplay(seed.id);
-    if (generation != _playGeneration || autoplay.isEmpty) return;
+    if (generation != _playGeneration) return;
+    if (autoplay.isEmpty) {
+      if (_radioActive) {
+        _radioLoading = false;
+        _radioError =
+            'La radio no encontró rolas parecidas. '
+            'Revisa tu conexión y reintenta.';
+        _emitPlayer();
+      }
+      return;
+    }
+    if (_radioActive) {
+      _radioLoading = false;
+      _radioError = null;
+    }
     if (_currentItem?.id != seed.id || _shuffle) return;
     final head = _queue.take(2).toList();
     final headIds = head.map((item) => item.id).toSet();
@@ -2904,20 +2959,48 @@ class WindowsHost extends HostChannel {
     if (seed == null || seed.isLocal || seed.id.startsWith('local:')) {
       return;
     }
-    if (_queue.length - 1 - _currentIndex > 2) return;
-    if (_refilledSeeds.contains(seed.id)) return;
+    final threshold = _radioActive ? 6 : 2;
+    if (_queue.length - 1 - _currentIndex > threshold && !_ended) return;
+    if (!_radioActive && _refilledSeeds.contains(seed.id)) return;
     _refillInFlight = true;
     try {
+      if (_radioActive) {
+        _radioLoading = true;
+        _emitPlayer();
+      }
       final autoplay = await fetchAutoplay(seed.id);
       final current = _currentItem;
-      if (current?.id != seed.id || autoplay.isEmpty) return;
-      if (_queue.length - 1 - _currentIndex > 2 && !_ended) return;
+      if (autoplay.isEmpty) {
+        if (_radioActive) {
+          _radioLoading = false;
+          _radioError =
+              'La radio no pudo cargar más rolas parecidas. '
+              'Revisa tu conexión y reintenta.';
+          _emitPlayer();
+        }
+        return;
+      }
+      if (!_radioActive && current?.id != seed.id) return;
+      if (_queue.length - 1 - _currentIndex > threshold && !_ended) return;
       final queuedIds = _queue.map((item) => item.id).toSet();
       final fresh = autoplay
           .where((item) => item.id != seed.id && !queuedIds.contains(item.id))
           .toList();
-      if (fresh.isEmpty) return;
+      if (fresh.isEmpty) {
+        if (_radioActive) {
+          _radioLoading = false;
+          _radioError =
+              'La radio no encontró rolas nuevas parecidas. '
+              'Reintenta en un momento.';
+          _emitPlayer();
+        }
+        return;
+      }
       _refilledSeeds.add(seed.id);
+      if (_radioActive) {
+        _radioLoading = false;
+        _radioError = null;
+      }
       _queue = <MediaItem>[..._queue, ...fresh];
       if (!_shuffle) _originalQueue = List<MediaItem>.of(_queue);
       if (_orderedCollection) {

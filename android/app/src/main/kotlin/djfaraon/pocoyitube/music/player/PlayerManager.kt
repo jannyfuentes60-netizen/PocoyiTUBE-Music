@@ -1013,7 +1013,7 @@ class PlayerManager(private val context: Context) {
                     // para ella; avisar aquí duplicaba el fetch (2
                     // POSTs) y el resolve del tail. Con cola de 1 el
                     // respaldo es el ENDED (refill con reintento).
-                    if (queue.size >= 2 && index >= queue.size - 2) {
+                    if (queue.size >= 2 && index >= queue.size - 7) {
                         onQueueRunningLow?.invoke(queue[index])
                     }
                     // Fase 3.2 (logs): si veníamos de STATE_ENDED, la
@@ -2673,7 +2673,7 @@ class PlayerManager(private val context: Context) {
         // siguiente. En el intercambio no hay transición que lo
         // dispare porque el deck ya venía sonando esta rola.
         if (swapped) {
-            if (queue.size >= 2 && index >= queue.size - 2) {
+            if (queue.size >= 2 && index >= queue.size - 7) {
                 onQueueRunningLow?.invoke(track)
             }
             maybePrebufferNext()

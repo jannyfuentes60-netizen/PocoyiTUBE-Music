@@ -391,6 +391,8 @@ class HostChannel {
     List<MediaItem> queue = const <MediaItem>[],
     bool fromSearch = false,
     bool orderedCollection = false,
+    bool radio = false,
+    String? radioTitle,
   }) async {
     await _call<void>('playStream', <String, dynamic>{
       ...media.toJson(),
@@ -400,8 +402,22 @@ class HostChannel {
       // 1.0: álbum/playlist/artista suena EN ORDEN; la música
       // similar entra solo al llegar al final de la colección.
       'orderedCollection': orderedCollection,
+      // 1.0.9+98 radio infinita: cola solo de similares reales,
+      // relleno anticipado y estado visible en PlayerState.
+      'radio': radio,
+      'radioTitle': radioTitle,
     });
   }
+
+  /// Sale de la radio: la cola que ya está sigue sonando y el
+  /// autoplay normal retoma el relleno.
+  Future<void> stopRadio() => _call<void>('stopRadio');
+
+  /// Reintenta cargar más rolas de radio tras un fallo real.
+  Future<void> retryRadio() => _call<void>('retryRadio');
+
+  /// Pide más rolas de radio ya (al bajar en A continuación).
+  Future<void> loadMoreRadio() => _call<void>('loadMoreRadio');
 
   Future<void> togglePlay() => _call<void>('togglePlay');
   Future<void> seekTo(int ms) =>

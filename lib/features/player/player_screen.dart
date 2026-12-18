@@ -1398,6 +1398,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               s.mixingNextTitle,
               s.isSeeking,
               s.formatInfo?.qualityLabel,
+              s.radioActive,
               s.playbackSpeed,
               s.volume,
             ),
@@ -1530,6 +1531,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                               _QualityBadge(
                                                 label:
                                                     context.s.enhancementBadge,
+                                              ),
+                                            ],
+                                            if (player.radioActive) ...<Widget>[
+                                              if (qualityLabel.isNotEmpty ||
+                                                  enhancementOn)
+                                                const SizedBox(width: 6),
+                                              _QualityBadge(
+                                                label: context.s.radioInfinite,
                                               ),
                                             ],
                                             if (showTempoBadge) ...<Widget>[
@@ -1813,6 +1822,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       ],
       groups: <List<MornyeMenuAction>>[
         <MornyeMenuAction>[
+          MornyeMenuAction(
+            icon: CupertinoIcons.antenna_radiowaves_left_right,
+            label: player.radioActive
+                ? context.s.exitRadio
+                : context.s.startRadio,
+            subtitle: player.radioActive ? player.radioTitle : null,
+            onPressed: () {
+              if (player.radioActive) {
+                host.stopRadio();
+              } else {
+                host.playStream(
+                  _currentItem(player),
+                  radio: true,
+                  radioTitle: player.channel == null || player.channel!.isEmpty
+                      ? player.title
+                      : '${player.title} · ${player.channel}',
+                );
+              }
+            },
+          ),
           MornyeMenuAction(
             icon: CupertinoIcons.square_stack,
             label: context.s.goToAlbum,
