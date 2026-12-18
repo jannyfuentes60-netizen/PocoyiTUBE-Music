@@ -27,7 +27,11 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import djfaraon.pocoyitube.music.data.ytdlp.VISIONOS_USER_AGENT
@@ -208,15 +212,70 @@ class PlayerManager(private val context: Context) {
     // dos AudioTrack nunca se alinea de verdad midiendo posiciones.
     // Sin seek no hay nada que alinear: la rola entrante nunca deja
     // de sonar ni se repite un pedazo.
-    var player: ExoPlayer = buildDeck()
+    // 1.0.8+95: un procesador DSP por deck (EQ Manual/Dinámico +
+    // mejora por rola + balance). Viaja con su deck en el
+    // intercambio AutoMix: ni deck sin EQ ni EQ doble.
+    private var activeDspProcessor = PocoyiAudioProcessor()
+    private var standbyDspProcessor: PocoyiAudioProcessor? = null
+
+    var player: ExoPlayer = buildDeck(activeDspProcessor)
         private set
+
+    /** Ajustes de EQ/mejora desde Dart; aplica en vivo a ambos decks. */
+    fun setAudioProcessing(settings: Map<String, Any?>) {
+        val config = AudioProcessingController.update(settings)
+        AppLog.logAction(
+            context,
+            "audio DSP: EQ=${config.equalizerEnabled} " +
+                "modo=${if (config.dynamicMode) "dinámico" else "manual"} " +
+                "mejora=${config.enhancementEnabled} " +
+                "intensidad=${config.enhancementIntensity} " +
+                "balance=${config.balance}" +
+                if (isCasting) {
+                    " (Cast: el receptor no recibe EQ/mejora local)"
+                } else {
+                    ""
+                }
+        )
+    }
 
     // Avisa a PlaybackService que el deck activo cambió, para que
     // la sesión multimedia apunte al nuevo (MediaSession.setPlayer).
     var onActiveDeckChanged: ((ExoPlayer) -> Unit)? = null
 
-    private fun buildDeck(): ExoPlayer {
-        val deck = ExoPlayer.Builder(context)
+    private fun buildDeck(dspProcessor: PocoyiAudioProcessor): ExoPlayer {
+        // Cadena por defecto de Media3 (silencio + Sonic para
+        // tempo/pitch) con nuestro procesador delante: el tempo de
+        // AutoMix y el ±10 s no se tocan.
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            @androidx.annotation.OptIn(
+                androidx.media3.common.util.UnstableApi::class
+            )
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+                enableOffload: Boolean,
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(
+                        enableAudioTrackPlaybackParams
+                    )
+                    .setOffloadMode(
+                        if (enableOffload) {
+                            DefaultAudioSink.OFFLOAD_MODE_ENABLED_GAPLESS_REQUIRED
+                        } else {
+                            DefaultAudioSink.OFFLOAD_MODE_DISABLED
+                        }
+                    )
+                    .setAudioProcessors(
+                        arrayOf<AudioProcessor>(dspProcessor)
+                    )
+                    .build()
+            }
+        }
+        val deck = ExoPlayer.Builder(context, renderersFactory)
         .setWakeMode(C.WAKE_MODE_LOCAL)
         // 1.0 oficial: controles externos (audífonos/bocinas/carro).
         // Al desconectar audífonos o bocina, pausa en vez de seguir
@@ -430,6 +489,14 @@ class PlayerManager(private val context: Context) {
         // El ExoPlayer local se pausa: si no, la rola sonaría en el
         // teléfono Y en el TV a la vez.
         player.pause()
+        val dsp = AudioProcessingController.config
+        if (!dsp.isBypass) {
+            AppLog.logAction(
+                context,
+                "cast: EQ/mejora DSP no se aplican en el receptor " +
+                    "(${track.title}); suena la fuente tal cual"
+            )
+        }
         sink.load(url, track)
         if (positionMs > 0L) sink.seekTo(positionMs)
         startTicker()
@@ -455,6 +522,7 @@ class PlayerManager(private val context: Context) {
         if (tracks.isEmpty() || index !in tracks.indices) return
         val track = tracks[index]
         if (track.uri.isBlank()) return
+        activeDspProcessor.setTrackKey(analysisKey(track))
         applyToPlayer(tracks, index, positionMs)
         player.prepare()
         if (wasPlaying) player.play()
@@ -919,6 +987,9 @@ class PlayerManager(private val context: Context) {
                         streamRefreshAttempts = 0
                         streamRefreshInFlight = false
                     }
+                    activeDspProcessor.setTrackKey(
+                        analysisKey(queue[index])
+                    )
                     _state.update {
                         it.copy(
                             current = queue[index],
@@ -1032,6 +1103,7 @@ class PlayerManager(private val context: Context) {
                 isLiked = isLiked(tracks[index])
             )
         }
+        activeDspProcessor.setTrackKey(analysisKey(tracks[index]))
         applyToPlayer(tracks, index, 0L)
         player.prepare()
         player.play()
@@ -1098,6 +1170,7 @@ class PlayerManager(private val context: Context) {
         )
         originalQueue = listOf(track)
         _state.update { it.copy(queue = listOf(track), current = track, currentIndex = 0, shuffle = false, isLoadingStream = false) }
+        activeDspProcessor.setTrackKey(analysisKey(track))
         if (isCasting) {
             // La rola nueva va al TV, no al ExoPlayer local. El "sonó
             // en" es local: se limpia para que no se loguee rancio en
@@ -1185,6 +1258,64 @@ class PlayerManager(private val context: Context) {
         // siguiente de la que suena, su primer pedazo se descarga al
         // caché local mientras suena la actual.
         maybePrebufferNext()
+    }
+
+    /**
+     * 1.0.8+95: lossless verificado que llegó en segundo plano.
+     * Solo reemplaza una rola FUTURA de la cola que aún no suena
+     * ni está armada como entrante AutoMix: sin corte, sin seek y
+     * sin retroceso. La que suena jamás se cambia por esta vía
+     * (quedó en caché para la próxima reproducción/repeat).
+     */
+    fun replaceQueuedTrackWithLossless(
+        videoId: String,
+        url: String,
+        formatInfo: Map<String, Any?>?,
+    ): Boolean {
+        val state = _state.value
+        val index = state.queue.indexOfFirst { it.videoId == videoId }
+        if (index <= state.currentIndex || index !in state.queue.indices) {
+            return false
+        }
+        val old = state.queue[index]
+        if (old.formatInfo != null || !old.uri.startsWith("http")) {
+            return false
+        }
+        if (armedKey != null && armedKey == analysisKey(old)) {
+            AppLog.logAction(
+                context,
+                "lossless fondo: ${old.title} ya está armada en " +
+                    "AutoMix; queda en caché, no se toca la mezcla"
+            )
+            return false
+        }
+        val track = old.copy(uri = url, formatInfo = formatInfo)
+        val queue = state.queue.toMutableList().also { it[index] = track }
+        originalQueue = originalQueue.map {
+            if (it.videoId == videoId) track else it
+        }
+        _state.update { it.copy(queue = queue) }
+        runCatching {
+            player.replaceMediaItem(index, track.toMediaItem(index.toString()))
+            if (armedKey != null) {
+                mixPlayerInstance?.replaceMediaItem(
+                    index, track.toMediaItem(index.toString())
+                )
+            }
+        }.onFailure {
+            AppLog.logAction(
+                context,
+                "lossless fondo: no se pudo poner en cola " +
+                    "${track.title}: ${it.message}"
+            )
+            return false
+        }
+        AppLog.logAction(
+            context,
+            "lossless fondo: ${track.title} entra en la cola " +
+                "(posición ${index + 1}) sin cortar la que suena"
+        )
+        return true
     }
 
     // Fase 3.3: reanuda la rola actual con una URL recién resuelta,
@@ -1728,6 +1859,8 @@ class PlayerManager(private val context: Context) {
         player.stop()
         abandonAudioFocus()
         originalQueue = emptyList()
+        activeDspProcessor.setTrackKey(null)
+        standbyDspProcessor?.setTrackKey(null)
         _positionMs.value = 0L
         _lyricsPositionMs.value = 0L
         // El volumen es propiedad del player (persiste entre rolas): no
@@ -2020,7 +2153,9 @@ class PlayerManager(private val context: Context) {
         // queda como principal, así que nace con la misma
         // configuración (buffer, noisy, caché). El foco de audio es
         // manual y único para la app (ver audioFocusListener).
-        val created = buildDeck()
+        val processor = standbyDspProcessor ?: PocoyiAudioProcessor()
+            .also { standbyDspProcessor = it }
+        val created = buildDeck(processor)
         mixPlayerInstance = created
         return created
     }
@@ -2031,6 +2166,7 @@ class PlayerManager(private val context: Context) {
         armedKey = key
         runCatching {
             val incoming = mixPlayer()
+            standbyDspProcessor?.setTrackKey(key)
             incoming.stop()
             incoming.clearMediaItems()
             incoming.volume = 0f
@@ -2105,6 +2241,7 @@ class PlayerManager(private val context: Context) {
         val incoming = mixPlayer()
         runCatching {
             if (armedKey != analysisKey(next)) {
+                standbyDspProcessor?.setTrackKey(analysisKey(next))
                 incoming.stop()
                 incoming.clearMediaItems()
                 val queue = _state.value.queue
@@ -2441,6 +2578,8 @@ class PlayerManager(private val context: Context) {
             }
             sessionOnIncoming = false
             onActiveDeckChanged?.invoke(player)
+            activeDspProcessor.setTrackKey(analysisKey(next))
+            standbyDspProcessor?.setTrackKey(null)
             finishAutoMix(next, nextIndex, matchedSpeed, swapped = false)
             return
         }
@@ -2466,6 +2605,15 @@ class PlayerManager(private val context: Context) {
         outgoing.removeListener(playerListener)
         player = incoming
         mixPlayerInstance = outgoing
+        // El procesador viaja con su deck: el entrante sigue con
+        // su perfil y el saliente queda standby limpio.
+        val incomingProcessor = standbyDspProcessor
+        standbyDspProcessor = activeDspProcessor
+        if (incomingProcessor != null) {
+            activeDspProcessor = incomingProcessor
+        }
+        activeDspProcessor.setTrackKey(analysisKey(actualTrack))
+        standbyDspProcessor?.setTrackKey(null)
         incoming.addListener(playerListener)
         sessionOnIncoming = false
         onActiveDeckChanged?.invoke(incoming)
@@ -2561,6 +2709,7 @@ class PlayerManager(private val context: Context) {
                 }
                 armedKey = null
             }
+            standbyDspProcessor?.setTrackKey(null)
             autoMixForKey = null
             return
         }
@@ -2579,6 +2728,7 @@ class PlayerManager(private val context: Context) {
         autoMixActive = false
         autoMixForKey = null
         armedKey = null
+        standbyDspProcessor?.setTrackKey(null)
         _state.update {
                 it.copy(
                     isMixing = false,

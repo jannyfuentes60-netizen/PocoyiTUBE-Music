@@ -422,6 +422,13 @@ class MainActivity : FlutterFragmentActivity() {
                         .filterIsInstance<Map<String, Any?>>()
                     container().playerManager.setCustomTransitions(transitions)
                 }
+                // 1.0.8+95: ecualizador Manual/Dinámico + mejora
+                // DSP por rola; aplica en vivo a ambos decks.
+                "setAudioProcessing" -> runPlayerOp(result) {
+                    container().playerManager.setAudioProcessing(
+                        callArgs(call)
+                    )
+                }
                 "getAutoMixAnalysis" -> {
                     val args = callArgs(call)
                     result.success(

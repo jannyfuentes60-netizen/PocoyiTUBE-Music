@@ -11,7 +11,6 @@ import djfaraon.pocoyitube.music.player.PlayerManager
 import djfaraon.pocoyitube.music.player.RepeatMode
 import djfaraon.pocoyitube.music.util.AppLog
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -20,8 +19,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.onTimeout
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -71,6 +68,11 @@ class PlayerHost(
     // la rola que suena (el registro 3.9 muestra ~15 resolves en
     // 1-2 s tras el tap mientras el exo no recibía ni un byte en 5 s).
     private val prefetchMutex = Mutex()
+
+    // 1.0.8+95: lossless SOLO en segundo plano, uno a la vez y
+    // sin repetir la misma rola mientras ya se está buscando.
+    private val losslessMutex = Mutex()
+    private val losslessScheduled = mutableSetOf<String>()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val playerManager: PlayerManager get() = container.playerManager
@@ -143,125 +145,149 @@ class PlayerHost(
     )
 
     /**
-     * 1.0.8+84: addon lossless y YouTube EN CARRERA, nunca en serie.
+     * 1.0.8+95: arranque SIN espera lossless (orden de Linejaque:
+     * "DSP y lossless en segundo plano sin retrasar").
      *
-     * Antes el tap esperaba primero al addon (tope 20 s: search +
-     * stream + verificación de cabecera) y solo después empezaba el
-     * resolve de YouTube; lo mismo pasaba con cada siguiente de la
-     * cola. Esa espera serial era el "tarda mucho al picarle / al
-     * cambiar". Ahora:
-     * - FLAC ya en caché: gana al instante, sin red.
-     * - Si el addon verifica FLAC dentro de la gracia, suena FLAC.
-     * - Si YouTube llega primero y pasa la gracia, suena YouTube y
-     *   el addon sigue en fondo solo para llenar su caché.
-     * - Si YouTube tarda más que el addon, el FLAC verificado gana
-     *   aunque llegue después de la gracia.
+     * - FLAC verificado ya en caché: gana al instante, sin red.
+     * - Si no está en caché, suena ya la fuente rápida de YouTube
+     *   con la mejora DSP; NO hay gracia ni carrera que retenga
+     *   el arranque.
+     * - La búsqueda lossless se programa aparte, en segundo
+     *   plano y con colchón de buffer (scheduleLosslessBackground):
+     *   si llega, entra en una rola futura de la cola sin corte
+     *   o queda en caché para la próxima reproducción/repeat.
      * La descarga FLAC no pasa por aquí: sigue pidiendo addon
      * primero con su paciencia completa.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun resolveForPlayback(
         item: MediaItem,
         isVideo: Boolean,
         bitrateTier: Int,
-        graceMs: Long,
         label: String,
     ): PlaybackResolve {
-        if (isVideo || !LosslessAddons.hasAddons(context)) {
-            val result = repo.resolveStreamUrl(item, isVideo, bitrateTier)
-            return PlaybackResolve(
-                result.getOrNull(), null, result.exceptionOrNull(),
-            )
+        if (!isVideo && LosslessAddons.hasAddons(context)) {
+            LosslessAddons.peekCached(
+                item.title, item.channel, item.durationSeconds,
+            )?.let { cached ->
+                AppLog.logAction(
+                    context,
+                    "carga: $label FLAC de caché (${item.title})"
+                )
+                return PlaybackResolve(
+                    cached.url, cached.formatInfoMap(), null
+                )
+            }
         }
-        LosslessAddons.peekCached(
-            item.title, item.channel, item.durationSeconds,
-        )?.let { cached ->
-            AppLog.logAction(context, "carga: $label FLAC de caché (${item.title})")
-            return PlaybackResolve(cached.url, cached.formatInfoMap(), null)
+        val result = repo.resolveStreamUrl(item, isVideo, bitrateTier)
+        return PlaybackResolve(
+            result.getOrNull(), null, result.exceptionOrNull(),
+        )
+    }
+
+    /**
+     * Busca lossless verificado en segundo plano para la rola que
+     * suena o la siguiente inmediata. Nunca retrasa tap, Next ni
+     * AutoMix: espera a que la actual suene con colchón, corre de
+     * una en una y, si encuentra, solo toca una rola futura no
+     * armada en AutoMix; la que suena no se cambia (sin seek).
+     */
+    private fun scheduleLosslessBackground(
+        item: MediaItem,
+        isVideo: Boolean,
+        label: String,
+    ) {
+        if (isVideo || item.id.isBlank() ||
+            item.id.startsWith("local:") ||
+            !LosslessAddons.hasAddons(context)
+        ) {
+            return
         }
-        val started = System.currentTimeMillis()
-        // Los intentos cuelgan del scope del host, NO de un
-        // coroutineScope: el perdedor bloqueante (HttpURLConnection
-        // del addon) no se interrumpe con cancel() y un
-        // coroutineScope esperaría a que terminara, reteniendo al
-        // ganador. Aquí el ganador suena y el perdedor solo llena
-        // caché en fondo.
-        run {
-            val addonDeferred = scope.async(Dispatchers.IO) {
-                runCatching {
-                    withTimeoutOrNull(6_000) {
+        if (LosslessAddons.peekCached(
+                item.title, item.channel, item.durationSeconds,
+            ) != null
+        ) {
+            return
+        }
+        val key = "${item.id}|${item.title}|${item.channel}"
+        synchronized(losslessScheduled) {
+            if (!losslessScheduled.add(key)) return
+        }
+        scope.launch(Dispatchers.IO) {
+            try {
+                val started = System.currentTimeMillis()
+                while (true) {
+                    val state = playerManager.state.value
+                    val relevant = state.queue.any { it.videoId == item.id }
+                    val elapsed = System.currentTimeMillis() - started
+                    if (!relevant && elapsed > 5_000L) return@launch
+                    if (playerManager.isCasting) {
+                        // El receptor suena por su cuenta; no
+                        // competir con su arranque.
+                        if (elapsed >= 3_000L) break
+                    } else {
+                        val player = playerManager.player
+                        val aheadMs = runCatching {
+                            player.bufferedPosition - player.currentPosition
+                        }.getOrDefault(0L)
+                        if (player.playbackState == Player.STATE_READY &&
+                            player.isPlaying && aheadMs >= 10_000L
+                        ) {
+                            break
+                        }
+                        if (elapsed > 60_000L) break
+                    }
+                    delay(500L)
+                }
+                losslessMutex.withLock {
+                    if (playerManager.state.value.queue.none {
+                            it.videoId == item.id
+                        }
+                    ) {
+                        return@withLock
+                    }
+                    val searchStarted = System.currentTimeMillis()
+                    val resolved = withTimeoutOrNull(25_000L) {
                         LosslessAddons.resolve(
                             context, item.title, item.channel,
                             item.durationSeconds,
-                            fastPlayback = true,
+                            fastPlayback = false,
                         )
                     }
-                }.getOrNull()
-            }
-            val youtubeDeferred = scope.async {
-                repo.resolveStreamUrl(item, isVideo, bitrateTier)
-            }
-            var addonDone = false
-            var youtubeDone = false
-            var addon: LosslessAddons.Resolved? = null
-            var youtube: Result<String>? = null
-            val graceDeadline = started + graceMs
-            while (true) {
-                val addonNow = addon
-                if (addonNow != null) {
-                    youtubeDeferred.cancel()
+                    if (resolved == null) {
+                        AppLog.logAction(
+                            context,
+                            "lossless fondo: $label sin FLAC " +
+                                "verificado (${item.title}); sigue " +
+                                "la fuente rápida con DSP"
+                        )
+                        return@withLock
+                    }
+                    val replaced = withContext(Dispatchers.Main) {
+                        playerManager.replaceQueuedTrackWithLossless(
+                            item.id, resolved.url,
+                            resolved.formatInfoMap(),
+                        )
+                    }
                     AppLog.logAction(
                         context,
-                        "carga: $label ganó addon FLAC en " +
-                            "${System.currentTimeMillis() - started}ms (${item.title})",
-                    )
-                    return PlaybackResolve(
-                        addonNow.url, addonNow.formatInfoMap(), null,
-                    )
-                }
-                val youtubeUrl = youtube?.getOrNull()
-                if (youtubeUrl != null &&
-                    (addonDone || System.currentTimeMillis() >= graceDeadline)
-                ) {
-                    addonDeferred.cancel()
-                    AppLog.logAction(
-                        context,
-                        "carga: $label ganó YouTube en " +
-                            "${System.currentTimeMillis() - started}ms (${item.title})",
-                    )
-                    return PlaybackResolve(youtubeUrl, null, null)
-                }
-                if (addonDone && youtubeDone) {
-                    return PlaybackResolve(
-                        null, null, youtube?.exceptionOrNull(),
+                        "lossless fondo: $label FLAC verificado en " +
+                            "${System.currentTimeMillis() - searchStarted}ms " +
+                            "(${item.title}) -> " +
+                            if (replaced) {
+                                "entra en cola futura sin corte"
+                            } else {
+                                "queda en caché para próxima " +
+                                    "reproducción/repeat, sin tocar " +
+                                    "la que suena"
+                            }
                     )
                 }
-                val waitMs = if (youtubeUrl != null && !addonDone) {
-                    (graceDeadline - System.currentTimeMillis()).coerceAtLeast(1L)
-                } else {
-                    null
-                }
-                select<Unit> {
-                    if (!addonDone) {
-                        addonDeferred.onAwait { result ->
-                            addonDone = true
-                            addon = result
-                        }
-                    }
-                    if (!youtubeDone) {
-                        youtubeDeferred.onAwait { result ->
-                            youtubeDone = true
-                            youtube = result
-                        }
-                    }
-                    if (waitMs != null) {
-                        onTimeout(waitMs) { }
-                    }
+            } finally {
+                synchronized(losslessScheduled) {
+                    losslessScheduled.remove(key)
                 }
             }
         }
-        @Suppress("UNREACHABLE_CODE")
-        return PlaybackResolve(null, null, null)
     }
 
     fun playStream(
@@ -352,17 +378,17 @@ class PlayerHost(
             // nada: solo los fallos permanentes van a la memoria de
             // 10 min del repo, así que el segundo intento resuelve
             // de verdad.
-            // 1.0.8+84: addon y YouTube en carrera (ver
-            // resolveForPlayback). Gracia corta en el tap: el FLAC
-            // verificado gana si llega a tiempo o si YouTube tarda
-            // más; un addon lento ya no frena el arranque.
+            // 1.0.8+95: sin espera lossless en el tap (ver
+            // resolveForPlayback). Solo FLAC ya en caché gana al
+            // instante; si no, suena YouTube con DSP y el lossless
+            // se busca en segundo plano ya sonando.
             var resolvedUrl: String? = null
             var resolveError: Throwable? = null
             var attempt = 0
             while (resolvedUrl == null) {
                 val result = resolveForPlayback(
                     item, isVideo, startupTier,
-                    graceMs = 1_200L, label = "tap",
+                    label = "tap",
                 )
                 resolvedUrl = result.url
                 currentFormatInfo = result.formatInfo
@@ -403,6 +429,11 @@ class PlayerHost(
                 "carga: ${item.title} URL en ${resolveMs}ms"
             )
             onDone(true, null)
+            // 1.0.8+95: ya sonando la fuente rápida con DSP, el
+            // lossless se busca en fondo sin retrasar nada.
+            if (currentFormatInfo == null) {
+                scheduleLosslessBackground(item, isVideo, "actual")
+            }
             // Fase 3.1 (H1a): la siguiente rola conocida se
             // resuelve EN PARALELO al fetch de autoplay, sin
             // esperar a sus 15. Si hay contexto de lista, es
@@ -613,13 +644,12 @@ class PlayerHost(
             }
             var tailFormatInfo: Map<String, Any?>? = null
             val url = prefetchMutex.withLock {
-                // La siguiente tiene más gracia que el tap (suena la
-                // actual mientras tanto), pero tampoco espera 20 s
-                // en serie: si el addon no verifica a tiempo, la URL
-                // de YouTube queda lista para Next/AutoMix.
+                // La siguiente tampoco espera lossless: su URL de
+                // YouTube queda lista para Next/AutoMix y el FLAC
+                // se busca en fondo para entrar en la cola.
                 val resolved = resolveForPlayback(
                     track, isVideo, bitrateTier = 0,
-                    graceMs = 4_000L, label = "siguiente",
+                    label = "siguiente",
                 )
                 tailFormatInfo = resolved.formatInfo
                 resolved.url
@@ -634,6 +664,11 @@ class PlayerHost(
                 albumTitle = track.albumTitle,
                 formatInfo = tailFormatInfo
             )
+            // Solo las dos siguientes: preparar Next/AutoMix sin
+            // convertir el fondo en una ráfaga de búsquedas.
+            if (tailFormatInfo == null && index < 2) {
+                scheduleLosslessBackground(track, isVideo, "siguiente")
+            }
             if (index < pending.lastIndex) delay(PREFETCH_GAP_MS)
         }
     }

@@ -14,6 +14,8 @@ import '../../core/theme/mornye_motion.dart';
 import '../../widgets/bottom_clearance.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../player/audio_output_sheet.dart';
+import '../player/equalizer_screen.dart';
+import '../../widgets/desktop_platform.dart';
 import '../update/update_controller.dart';
 import 'appearance_screen.dart';
 import 'connections_screen.dart';
@@ -833,6 +835,7 @@ class _PlaybackSettingsPage extends ConsumerWidget {
       ),
     );
     final autoMix = ref.watch(autoMixProvider);
+    final audioProcessing = ref.watch(audioProcessingProvider);
     final repeat = switch (player.repeatMode) {
       1 => context.s.repeatAll,
       2 => context.s.repeatOne,
@@ -849,6 +852,15 @@ class _PlaybackSettingsPage extends ConsumerWidget {
               subtitle: context.s.audioOutputSubtitle,
               onTap: () => showAudioOutputSheet(context, ref),
             ),
+            if (!isDesktopPlatform)
+              _InfoTile(
+                icon: CupertinoIcons.slider_horizontal_3,
+                title: context.s.equalizer,
+                subtitle: audioProcessing.equalizerEnabled
+                    ? '${audioProcessing.mode == EqualizerMode.dynamic ? context.s.equalizerDynamic : context.s.equalizerPresetName(audioProcessing.presetId)} · ${audioProcessing.enhancementEnabled ? context.s.enhancementBadge : context.s.disabled}'
+                    : context.s.disabled,
+                onTap: () => openEqualizerPage(context),
+              ),
           ],
         ),
         SettingsSectionHeader(title: context.s.autoMix),

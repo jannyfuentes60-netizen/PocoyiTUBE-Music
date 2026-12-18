@@ -597,6 +597,7 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
       if (!mounted) return;
       ref.read(autoMixProvider);
       ref.read(customTransitionsProvider);
+      ref.read(audioProcessingProvider);
     });
     // Calentar el vidrio poco después del primer frame (1.0.6+61:
     // antes tarea idle, que con Inicio cargando red/portadas podía

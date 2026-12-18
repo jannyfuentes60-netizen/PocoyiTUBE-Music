@@ -427,6 +427,11 @@ class HostChannel {
     'harmonic': harmonic,
   });
 
+  /// Ecualizador Dinámico/Manual + mejora DSP por rola (1.0.8+95):
+  /// el mapa completo va al procesador nativo de ambos decks.
+  Future<void> setAudioProcessing(Map<String, dynamic> settings) =>
+      _call<void>('setAudioProcessing', settings);
+
   /// Transiciones creadas por el usuario entre dos rolas de una
   /// playlist (tipo Spotify Mix): se aplican a ese par aunque
   /// AutoMix general esté apagado.

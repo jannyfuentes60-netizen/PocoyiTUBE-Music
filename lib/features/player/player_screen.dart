@@ -10,6 +10,7 @@ import '../../core/models/media.dart';
 import '../../core/models/navigation_args.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/mornye_motion.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/desktop_platform.dart';
@@ -21,6 +22,7 @@ import 'animated_artwork.dart';
 import 'mixing_cover.dart';
 import 'audio_info_sheet.dart';
 import 'audio_output_sheet.dart';
+import 'equalizer_screen.dart';
 import 'synced_lyrics_view.dart';
 import 'thin_slider.dart';
 import 'up_next_sheet.dart';
@@ -1442,6 +1444,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 final positionMs = ref.watch(
                   playerStateProvider.select((s) => s.positionMs),
                 );
+                final enhancementOn =
+                    !isDesktopPlatform &&
+                    ref.watch(
+                      audioProcessingProvider.select(
+                        (s) => s.enhancementEnabled,
+                      ),
+                    );
                 final sliderValue = _seeking
                     ? _seekValue
                     : (player.durationMs > 0
@@ -1515,8 +1524,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                               _QualityBadge(
                                                 label: qualityLabel,
                                               ),
-                                            if (showTempoBadge) ...<Widget>[
+                                            if (enhancementOn) ...<Widget>[
                                               if (qualityLabel.isNotEmpty)
+                                                const SizedBox(width: 6),
+                                              _QualityBadge(
+                                                label:
+                                                    context.s.enhancementBadge,
+                                              ),
+                                            ],
+                                            if (showTempoBadge) ...<Widget>[
+                                              if (qualityLabel.isNotEmpty ||
+                                                  enhancementOn)
                                                 const SizedBox(width: 6),
                                               _TempoBadge(
                                                 speed: player.playbackSpeed,
@@ -1743,7 +1761,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// (la página existe pero el estado del reproductor no trae el
   /// álbum: ni nombre ni browseId; Mornye solo muestra el ítem
   /// cuando el álbum no está vacío), Ir al artista (no hay pantalla
-  /// de artista), Equalizer ni Speed and pitch (no existen). Al
+  /// de artista), Speed and pitch (no existe); Equalizer sí existe desde 1.0.8+95. Al
   /// cerrarse el menú, el botón ⋯ vuelve a su sitio
   /// (`MornyeMenuReturn`).
   Future<void> _showActionsSheet(
@@ -1888,6 +1906,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             ),
         ],
         <MornyeMenuAction>[
+          if (!isDesktopPlatform)
+            MornyeMenuAction(
+              icon: CupertinoIcons.slider_horizontal_3,
+              label: context.s.equalizer,
+              subtitle: _equalizerSubtitle(context),
+              onPressed: () => openEqualizerPage(context),
+            ),
           MornyeMenuAction(
             icon: CupertinoIcons.gauge,
             label: context.s.tempo,
@@ -1911,6 +1936,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       ],
     );
     _menuReturnKey.currentState?.push();
+  }
+
+  String _equalizerSubtitle(BuildContext context) {
+    final settings = ref.read(audioProcessingProvider);
+    if (!settings.equalizerEnabled && !settings.enhancementEnabled) {
+      return context.s.disabled;
+    }
+    final mode = settings.mode == EqualizerMode.dynamic
+        ? context.s.equalizerDynamic
+        : context.s.equalizerPresetName(settings.presetId);
+    return settings.enhancementEnabled
+        ? '$mode · ${context.s.enhancementBadge}'
+        : mode;
   }
 
   void _shareLyrics(BuildContext context, PlayerState player) {

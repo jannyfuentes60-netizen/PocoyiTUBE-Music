@@ -351,8 +351,10 @@ class AppStrings {
   String get appearance => _t('Apariencia', 'Appearance');
   String get appearanceSubtitle => _t('Modo de vidrio', 'Glass mode');
   String get playback => _t('Reproducción', 'Playback');
-  String get playbackSubtitle =>
-      _t('Reproductor y salida de audio', 'Player and audio output');
+  String get playbackSubtitle => _t(
+    'Ecualizador, mejora de audio y salida',
+    'Equalizer, audio enhancement, and output',
+  );
   String get lyrics => _t('Letra', 'Lyrics');
   String get lyricsSubtitle =>
       _t('Letra sincronizada y proveedores', 'Synced lyrics and providers');
@@ -509,6 +511,60 @@ class AppStrings {
     'Elige dónde suena la música: teléfono, Bluetooth…',
     'Choose where music plays: phone, Bluetooth…',
   );
+  String get equalizer => _t('Ecualizador', 'Equalizer');
+  String get equalizerSubtitle => _t(
+    'Moldea el sonido dentro de PocoyiTUBE, antes de que llegue al sistema.',
+    'Shapes the sound inside PocoyiTUBE, before it reaches the system.',
+  );
+  String get equalizerDynamic => _t('Dinámico', 'Dynamic');
+  String get equalizerManual => _t('Manual', 'Manual');
+  String get preset => _t('Preset', 'Preset');
+  String get bands => _t('Bandas', 'Bands');
+  String get resetAllBands =>
+      _t('Restablecer todas las bandas', 'Reset all bands');
+  String get manualBandNote => _t(
+    'Al mover una banda dejas el preset y la curva pasa a ser tuya.',
+    'Moving a band leaves the preset behind and the curve becomes your own.',
+  );
+  String get tone => _t('Tono', 'Tone');
+  String get toneNote => _t(
+    'Arrastra a la izquierda para un sonido más cálido y a la derecha para uno más brillante; abajo los medios se van atrás y arriba vienen al frente.',
+    'Drag left for a warmer sound and right for a brighter one; down pulls the mids back, up brings them forward.',
+  );
+  String get broad => _t('Amplio', 'Broad');
+  String get focused => _t('Enfocado', 'Focused');
+  String get balance => _t('Balance', 'Balance');
+  String get balanceLeft => _t('Izquierda', 'Left');
+  String get balanceRight => _t('Derecha', 'Right');
+  String get balanceCenter => _t('Centro', 'Center');
+  String get preamp => _t('Preamplificador', 'Preamp');
+  String get audioEnhancement =>
+      _t('Mejora de audio por rola', 'Per-song audio enhancement');
+  String get audioEnhancementSubtitle => _t(
+    'Analiza los primeros instantes y ajusta nivel, graves, brillo y dinámica al momento. No convierte una rola con pérdida en lossless.',
+    'Analyzes the first moments and adjusts level, bass, brightness, and dynamics right away. It does not turn a lossy song into lossless.',
+  );
+  String get enhancementIntensity => _t('Intensidad', 'Intensity');
+  String get enhancementBadge => _t('Mejora DSP', 'DSP enhance');
+  String get castProcessingNote => _t(
+    'En Cast, el receptor reproduce sin este procesamiento.',
+    'On Cast, the receiver plays without this processing.',
+  );
+  String get warmthBrightness => _t('Calidez / brillo', 'Warmth / brightness');
+  String get mids => _t('Medios', 'Mids');
+  String equalizerPresetName(String id) => switch (id) {
+    'flat' => _t('Plano', 'Flat'),
+    'bass' => _t('Graves', 'Bass'),
+    'treble' => _t('Agudos', 'Treble'),
+    'vocal' => _t('Vocal', 'Vocal'),
+    'pop' => 'Pop',
+    'rock' => 'Rock',
+    'electronic' => _t('Electrónica', 'Electronic'),
+    'reggaeton' => _t('Reguetón', 'Reggaeton'),
+    'regional' => _t('Regional', 'Regional'),
+    'headphones' => _t('Audífonos', 'Headphones'),
+    _ => _t('Personalizado', 'Custom'),
+  };
   String get currentState => _t('Estado actual', 'Current state');
   String get nothingPlaying => _t('No hay nada sonando', 'Nothing is playing');
   String get stateAppearsWhenPlaying => _t(

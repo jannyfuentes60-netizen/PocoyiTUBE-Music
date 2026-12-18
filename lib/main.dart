@@ -77,6 +77,7 @@ Future<void> main() async {
         : 16,
     videoHeight: savedHeight == null || savedHeight < 0 ? null : savedHeight,
   );
+  final audioProcessing = AudioProcessingSettings.fromPrefs(prefs);
   final imageCache = PaintingBinding.instance.imageCache;
   imageCache.maximumSize = tier.imageCacheMaximumSize;
   imageCache.maximumSizeBytes = tier.imageCacheMaximumSizeBytes;
@@ -104,6 +105,9 @@ Future<void> main() async {
         ),
         downloadDefaultsProvider.overrideWith(
           () => DownloadDefaultsNotifier(downloadDefaults),
+        ),
+        audioProcessingProvider.overrideWith(
+          () => AudioProcessingNotifier(audioProcessing),
         ),
       ],
       child: const PocoyiTubeApp(),

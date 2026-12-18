@@ -263,7 +263,6 @@ class AutoMixSettings {
     this.harmonic = true,
   });
 
-
   final bool enabled;
   final int seconds;
   final bool harmonic;
@@ -353,3 +352,414 @@ class AutoMixNotifier extends Notifier<AutoMixSettings> {
 final autoMixProvider = NotifierProvider<AutoMixNotifier, AutoMixSettings>(
   AutoMixNotifier.new,
 );
+
+/// Ecualizador Dinámico/Manual + mejora DSP por rola (1.0.8+95).
+///
+/// El estado manual y el dinámico se guardan por separado, como en
+/// BitChord: cambiar de modo no borra la curva del otro. La mejora
+/// DSP es un interruptor aparte; con ecualizador y mejora apagados
+/// (y balance al centro) el procesador nativo copia los bytes sin
+/// tocarlos.
+enum EqualizerMode { dynamic, manual }
+
+enum EqualizerWidth { broad, focused }
+
+class EqualizerPreset {
+  const EqualizerPreset(this.id, this.bandsDb, this.preampDb);
+
+  final String id;
+  final List<double> bandsDb;
+  final double preampDb;
+}
+
+class AudioProcessingSettings {
+  const AudioProcessingSettings({
+    this.equalizerEnabled = true,
+    this.mode = EqualizerMode.dynamic,
+    this.presetId = 'flat',
+    this.bandsDb = const <double>[0, 0, 0, 0, 0, 0, 0],
+    this.preampDb = 0,
+    this.toneX = 0.25,
+    this.toneY = 0.25,
+    this.width = EqualizerWidth.broad,
+    this.balance = 0,
+    this.enhancementEnabled = true,
+    this.enhancementIntensity = 0.5,
+  });
+
+  static const List<int> bandFrequenciesHz = <int>[
+    60,
+    150,
+    400,
+    1000,
+    2500,
+    6000,
+    14000,
+  ];
+  static const List<String> bandLabels = <String>[
+    '60',
+    '150',
+    '400',
+    '1k',
+    '2.5k',
+    '6k',
+    '14k',
+  ];
+
+  /// Presets manuales calibrados para las 7 bandas de la captura:
+  /// el preamp negativo compensa los boosts para no saturar.
+  static const List<EqualizerPreset> presets = <EqualizerPreset>[
+    EqualizerPreset('flat', <double>[0, 0, 0, 0, 0, 0, 0], 0),
+    EqualizerPreset('bass', <double>[6, 4.5, 2, 0, 0, 1, 1.5], -3.5),
+    EqualizerPreset('treble', <double>[0, 0, 0, 0.5, 2, 4, 6], -3.5),
+    EqualizerPreset('vocal', <double>[-2, -1, 1.5, 4, 3.5, 1.5, 0], -2.5),
+    EqualizerPreset('pop', <double>[3, 2, 0.5, 1, 2, 2.5, 3], -3),
+    EqualizerPreset('rock', <double>[5, 3.5, 1, -1, 2, 3.5, 5], -4),
+    EqualizerPreset('electronic', <double>[6, 4, 1, -1, 1.5, 4, 5.5], -4.5),
+    EqualizerPreset('reggaeton', <double>[6.5, 4.5, 1.5, 0, 2, 3.5, 4.5], -4.5),
+    EqualizerPreset('regional', <double>[3.5, 3, 2, 1.5, 2.5, 3, 2.5], -3.5),
+    EqualizerPreset('headphones', <double>[3, 2, 0, 1, 2.5, 3.5, 4], -3.5),
+  ];
+
+  static EqualizerPreset? presetById(String id) {
+    for (final preset in presets) {
+      if (preset.id == id) return preset;
+    }
+    return null;
+  }
+
+  final bool equalizerEnabled;
+  final EqualizerMode mode;
+  final String presetId;
+  final List<double> bandsDb;
+  final double preampDb;
+
+  /// Pad dinámico: X -1 cálido … +1 brillante; Y -1 medios atrás …
+  /// +1 medios al frente.
+  final double toneX;
+  final double toneY;
+  final EqualizerWidth width;
+
+  /// -1 izquierda … +1 derecha.
+  final double balance;
+  final bool enhancementEnabled;
+
+  /// 0…1; 0.5 es el punto prudente por defecto.
+  final double enhancementIntensity;
+
+  bool get isBypass => !equalizerEnabled && !enhancementEnabled && balance == 0;
+
+  AudioProcessingSettings copyWith({
+    bool? equalizerEnabled,
+    EqualizerMode? mode,
+    String? presetId,
+    List<double>? bandsDb,
+    double? preampDb,
+    double? toneX,
+    double? toneY,
+    EqualizerWidth? width,
+    double? balance,
+    bool? enhancementEnabled,
+    double? enhancementIntensity,
+  }) => AudioProcessingSettings(
+    equalizerEnabled: equalizerEnabled ?? this.equalizerEnabled,
+    mode: mode ?? this.mode,
+    presetId: presetId ?? this.presetId,
+    bandsDb: bandsDb ?? this.bandsDb,
+    preampDb: preampDb ?? this.preampDb,
+    toneX: toneX ?? this.toneX,
+    toneY: toneY ?? this.toneY,
+    width: width ?? this.width,
+    balance: balance ?? this.balance,
+    enhancementEnabled: enhancementEnabled ?? this.enhancementEnabled,
+    enhancementIntensity: enhancementIntensity ?? this.enhancementIntensity,
+  );
+
+  Map<String, dynamic> toHostMap() => <String, dynamic>{
+    'equalizerEnabled': equalizerEnabled,
+    'mode': mode.name,
+    'bandsDb': bandsDb,
+    'preampDb': preampDb,
+    'toneX': toneX,
+    'toneY': toneY,
+    'width': width.name,
+    'balance': balance,
+    'enhancementEnabled': enhancementEnabled,
+    'enhancementIntensity': enhancementIntensity,
+  };
+
+  static AudioProcessingSettings fromPrefs(SharedPreferences prefs) {
+    List<double> bands() {
+      final raw = prefs.getStringList(AudioProcessingNotifier._bandsKey);
+      if (raw == null || raw.length != 7) {
+        return const <double>[0, 0, 0, 0, 0, 0, 0];
+      }
+      final parsed = raw.map(double.tryParse).toList();
+      if (parsed.any((value) => value == null)) {
+        return const <double>[0, 0, 0, 0, 0, 0, 0];
+      }
+      return parsed
+          .map((value) => value!.clamp(-12.0, 12.0).toDouble())
+          .toList(growable: false);
+    }
+
+    return AudioProcessingSettings(
+      equalizerEnabled:
+          prefs.getBool(AudioProcessingNotifier._eqEnabledKey) ?? true,
+      mode: prefs.getString(AudioProcessingNotifier._modeKey) == 'manual'
+          ? EqualizerMode.manual
+          : EqualizerMode.dynamic,
+      presetId: prefs.getString(AudioProcessingNotifier._presetKey) ?? 'flat',
+      bandsDb: bands(),
+      preampDb: (prefs.getDouble(AudioProcessingNotifier._preampKey) ?? 0)
+          .clamp(-12.0, 6.0)
+          .toDouble(),
+      toneX: (prefs.getDouble(AudioProcessingNotifier._toneXKey) ?? 0.25)
+          .clamp(-1.0, 1.0)
+          .toDouble(),
+      toneY: (prefs.getDouble(AudioProcessingNotifier._toneYKey) ?? 0.25)
+          .clamp(-1.0, 1.0)
+          .toDouble(),
+      width: prefs.getString(AudioProcessingNotifier._widthKey) == 'focused'
+          ? EqualizerWidth.focused
+          : EqualizerWidth.broad,
+      balance: (prefs.getDouble(AudioProcessingNotifier._balanceKey) ?? 0)
+          .clamp(-1.0, 1.0)
+          .toDouble(),
+      enhancementEnabled:
+          prefs.getBool(AudioProcessingNotifier._enhancementKey) ?? true,
+      enhancementIntensity:
+          (prefs.getDouble(AudioProcessingNotifier._intensityKey) ?? 0.5)
+              .clamp(0.0, 1.0)
+              .toDouble(),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is AudioProcessingSettings &&
+      other.equalizerEnabled == equalizerEnabled &&
+      other.mode == mode &&
+      other.presetId == presetId &&
+      other.preampDb == preampDb &&
+      other.toneX == toneX &&
+      other.toneY == toneY &&
+      other.width == width &&
+      other.balance == balance &&
+      other.enhancementEnabled == enhancementEnabled &&
+      other.enhancementIntensity == enhancementIntensity &&
+      _listEquals(other.bandsDb, bandsDb);
+
+  static bool _listEquals(List<double> a, List<double> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    equalizerEnabled,
+    mode,
+    presetId,
+    Object.hashAll(bandsDb),
+    preampDb,
+    toneX,
+    toneY,
+    width,
+    balance,
+    enhancementEnabled,
+    enhancementIntensity,
+  );
+}
+
+class AudioProcessingNotifier extends Notifier<AudioProcessingSettings> {
+  AudioProcessingNotifier([this.initial = const AudioProcessingSettings()]);
+
+  static const _eqEnabledKey = 'equalizer_enabled_v1';
+  static const _modeKey = 'equalizer_mode_v1';
+  static const _presetKey = 'equalizer_preset_v1';
+  static const _bandsKey = 'equalizer_bands_db_v1';
+  static const _preampKey = 'equalizer_preamp_db_v1';
+  static const _toneXKey = 'equalizer_tone_x_v1';
+  static const _toneYKey = 'equalizer_tone_y_v1';
+  static const _widthKey = 'equalizer_width_v1';
+  static const _balanceKey = 'equalizer_balance_v1';
+  static const _enhancementKey = 'audio_enhancement_enabled_v1';
+  static const _intensityKey = 'audio_enhancement_intensity_v1';
+
+  final AudioProcessingSettings initial;
+  Timer? _saveTimer;
+  Timer? _pushTimer;
+  bool _disposed = false;
+
+  @override
+  AudioProcessingSettings build() {
+    ref.onDispose(() {
+      _disposed = true;
+      _saveTimer?.cancel();
+      _pushTimer?.cancel();
+    });
+    // Empuje inicial tras el primer frame (lo despierta app.dart):
+    // el DSP guardado suena sin abrir la pantalla del ecualizador.
+    scheduleMicrotask(() {
+      if (!_disposed) unawaited(_push());
+    });
+    return initial;
+  }
+
+  Future<void> _push() async {
+    try {
+      await ref.read(hostChannelProvider).setAudioProcessing(state.toHostMap());
+    } catch (_) {
+      // Windows: el ajuste se guarda; el DSP nativo es de Android.
+    }
+  }
+
+  void _pushSoon() {
+    _pushTimer?.cancel();
+    _pushTimer = Timer(const Duration(milliseconds: 32), () {
+      if (!_disposed) unawaited(_push());
+    });
+  }
+
+  void _saveSoon() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 250), () {
+      if (!_disposed) unawaited(_save());
+    });
+  }
+
+  Future<void> _save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_eqEnabledKey, state.equalizerEnabled);
+    await prefs.setString(_modeKey, state.mode.name);
+    await prefs.setString(_presetKey, state.presetId);
+    await prefs.setStringList(
+      _bandsKey,
+      state.bandsDb.map((value) => value.toString()).toList(),
+    );
+    await prefs.setDouble(_preampKey, state.preampDb);
+    await prefs.setDouble(_toneXKey, state.toneX);
+    await prefs.setDouble(_toneYKey, state.toneY);
+    await prefs.setString(_widthKey, state.width.name);
+    await prefs.setDouble(_balanceKey, state.balance);
+    await prefs.setBool(_enhancementKey, state.enhancementEnabled);
+    await prefs.setDouble(_intensityKey, state.enhancementIntensity);
+  }
+
+  void _update(AudioProcessingSettings next, {bool immediate = false}) {
+    if (next == state) return;
+    state = next;
+    if (immediate) {
+      _pushTimer?.cancel();
+      unawaited(_push());
+      _saveSoon();
+    } else {
+      _pushSoon();
+      _saveSoon();
+    }
+  }
+
+  /// Al soltar un control: empuje y guardado finales, sin debounce.
+  Future<void> commit() async {
+    _pushTimer?.cancel();
+    _saveTimer?.cancel();
+    await _push();
+    await _save();
+  }
+
+  void setEqualizerEnabled(bool enabled) =>
+      _update(state.copyWith(equalizerEnabled: enabled), immediate: true);
+
+  void setMode(EqualizerMode mode) => _update(
+    state.copyWith(mode: mode, equalizerEnabled: true),
+    immediate: true,
+  );
+
+  void setWidth(EqualizerWidth width) => _update(
+    state.copyWith(width: width, equalizerEnabled: true),
+    immediate: true,
+  );
+
+  void applyPreset(String presetId) {
+    final preset = AudioProcessingSettings.presetById(presetId);
+    if (preset == null) return;
+    _update(
+      state.copyWith(
+        equalizerEnabled: true,
+        mode: EqualizerMode.manual,
+        presetId: preset.id,
+        bandsDb: List<double>.of(preset.bandsDb),
+        preampDb: preset.preampDb,
+      ),
+      immediate: true,
+    );
+  }
+
+  void setBand(int index, double db) {
+    if (index < 0 || index >= 7) return;
+    final bands = List<double>.of(state.bandsDb);
+    bands[index] = db.clamp(-12.0, 12.0).toDouble();
+    _update(
+      state.copyWith(
+        equalizerEnabled: true,
+        mode: EqualizerMode.manual,
+        presetId: 'custom',
+        bandsDb: bands,
+      ),
+    );
+  }
+
+  void resetBands() => _update(
+    state.copyWith(
+      equalizerEnabled: true,
+      mode: EqualizerMode.manual,
+      presetId: 'flat',
+      bandsDb: const <double>[0, 0, 0, 0, 0, 0, 0],
+      preampDb: 0,
+    ),
+    immediate: true,
+  );
+
+  void setPreamp(double db) => _update(
+    state.copyWith(
+      equalizerEnabled: true,
+      mode: EqualizerMode.manual,
+      presetId: 'custom',
+      preampDb: db.clamp(-12.0, 6.0).toDouble(),
+    ),
+  );
+
+  void setTone(double x, double y) => _update(
+    state.copyWith(
+      equalizerEnabled: true,
+      mode: EqualizerMode.dynamic,
+      toneX: x.clamp(-1.0, 1.0).toDouble(),
+      toneY: y.clamp(-1.0, 1.0).toDouble(),
+    ),
+  );
+
+  void setBalance(double balance) => _update(
+    state.copyWith(
+      equalizerEnabled: true,
+      balance: balance.clamp(-1.0, 1.0).toDouble(),
+    ),
+  );
+
+  void setEnhancementEnabled(bool enabled) =>
+      _update(state.copyWith(enhancementEnabled: enabled), immediate: true);
+
+  void setEnhancementIntensity(double intensity) => _update(
+    state.copyWith(
+      enhancementEnabled: true,
+      enhancementIntensity: intensity.clamp(0.0, 1.0).toDouble(),
+    ),
+  );
+}
+
+final audioProcessingProvider =
+    NotifierProvider<AudioProcessingNotifier, AudioProcessingSettings>(
+      AudioProcessingNotifier.new,
+    );
