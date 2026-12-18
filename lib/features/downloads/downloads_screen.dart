@@ -16,6 +16,7 @@ import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/collection_chrome.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
+import '../../widgets/list_filter.dart';
 import '../../widgets/mornye_menu.dart';
 import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
@@ -692,7 +693,8 @@ class DownloadsPage extends ConsumerStatefulWidget {
   ConsumerState<DownloadsPage> createState() => _DownloadsPageState();
 }
 
-class _DownloadsPageState extends ConsumerState<DownloadsPage> {
+class _DownloadsPageState extends ConsumerState<DownloadsPage>
+    with ListFilterMixin<DownloadsPage> {
   List<DownloadEntity> _items = const <DownloadEntity>[];
   String _signature = '';
   bool _loading = true;
@@ -728,12 +730,19 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     });
   }
 
+  bool _matches(DownloadEntity download) =>
+      !filtering ||
+      mediaMatchesFilter(download.toMediaItem(), filterQuery) ||
+      foldFilterText(download.albumTitle ?? '')
+          .contains(foldFilterText(filterQuery));
+
   @override
   Widget build(BuildContext context) {
-    final active = _items
+    final visibleItems = _items.where(_matches).toList();
+    final active = visibleItems
         .where((d) => d.status == 'DOWNLOADING' || d.status == 'QUEUED')
         .toList();
-    final failed = _items
+    final failed = visibleItems
         .where(
           (d) =>
               d.status == 'FAILED' ||
@@ -741,7 +750,9 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
               d.status == 'CANCELLED',
         )
         .toList();
-    final completed = _items.where((d) => d.status == 'COMPLETED').toList();
+    final completed = visibleItems
+        .where((d) => d.status == 'COMPLETED')
+        .toList();
     return CustomScrollView(
       slivers: <Widget>[
         // Regresar pegado arriba acompañando el scroll, igual que
@@ -750,7 +761,10 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
           title: context.s.downloads,
           onBack: () =>
               context.canPop() ? context.pop() : context.go('/library'),
+          onFilter: toggleListFilter,
+          filterActive: filterOpen,
         ),
+        if (listFilterSliver() != null) listFilterSliver()!,
         if (_loading)
           const SliverFillRemaining(
             hasScrollBody: false,
@@ -765,6 +779,13 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
           const SliverFillRemaining(
             hasScrollBody: false,
             child: _EmptyDownloads(),
+          )
+        else if (filtering && visibleItems.isEmpty)
+          SliverToBoxAdapter(
+            child: ListFilterEmpty(
+              query: filterQuery,
+              onClear: clearListFilter,
+            ),
           )
         else ...<Widget>[
           if (active.isNotEmpty) ...<Widget>[

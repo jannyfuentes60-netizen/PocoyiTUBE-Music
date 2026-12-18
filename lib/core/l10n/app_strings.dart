@@ -117,8 +117,10 @@ class AppStrings {
     'Las mezclas y los lanzamientos del día.',
     'Mixes and today’s releases.',
   );
-  String get quickPicksSubtitle =>
-      _t('Tus canciones para escuchar rápido.', 'Your songs for a quick listen.');
+  String get quickPicksSubtitle => _t(
+    'Tus canciones para escuchar rápido.',
+    'Your songs for a quick listen.',
+  );
   String get recentlyAddedSubtitle => _t(
     'Lo último que llegó a tu biblioteca.',
     'The latest additions to your library.',
@@ -663,8 +665,10 @@ class AppStrings {
     'Phrase, instrumental, phrase… until it drops in',
   );
   String get transitionAdvanced => _t('Avanzado', 'Advanced');
-  String get transitionBeatmatchHint =>
-      _t('Iguala el ritmo de las dos canciones', 'Matches the tempo of both songs');
+  String get transitionBeatmatchHint => _t(
+    'Iguala el ritmo de las dos canciones',
+    'Matches the tempo of both songs',
+  );
   String get transitionHintAuto =>
       _t('La app elige la mezcla', 'The app picks the mix');
   String get transitionHintFade =>
@@ -825,15 +829,14 @@ class AppStrings {
   String get radioStarted => _t('Radio infinita activada', 'Infinite radio on');
   String get radioOpening => _t('Abriendo el mix…', 'Opening the mix…');
   String get filterInList => _t('Filtrar en la lista', 'Filter in list');
+  String get clearFilter => _t('Limpiar filtro', 'Clear filter');
   String get saveToLibrary => _t('Guardar en la biblioteca', 'Save to library');
   String get savedToLibrary =>
       _t('Guardado en la biblioteca', 'Saved to library');
   String get removedFromLibrary =>
       _t('Quitado de la biblioteca', 'Removed from library');
-  String radioOpenFailed(String reason) => _t(
-    'No se pudo abrir el mix. $reason',
-    'Could not open the mix. $reason',
-  );
+  String radioOpenFailed(String reason) =>
+      _t('No se pudo abrir el mix. $reason', 'Could not open the mix. $reason');
   String get radio => _t('Radio', 'Radio');
   String get radioSubtitle => _t(
     'Mixes de YouTube Music según tus gustos',
@@ -850,8 +853,10 @@ class AppStrings {
   String get queueLocked => _t('Cola bloqueada', 'Queue locked');
   String get lockQueue => _t('Bloquear cola', 'Lock queue');
   String get emptyQueue => _t('La cola está vacía', 'The queue is empty');
-  String get nothingAfterSong =>
-      _t('Nada en cola después de esta canción', 'Nothing queued after this song');
+  String get nothingAfterSong => _t(
+    'Nada en cola después de esta canción',
+    'Nothing queued after this song',
+  );
 
   // Salida de audio e información.
   String get audioRoutesFailed => _t(

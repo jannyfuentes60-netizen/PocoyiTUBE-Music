@@ -14,6 +14,7 @@ import '../../widgets/bottom_clearance.dart';
 import '../../widgets/collection_chrome.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
+import '../../widgets/list_filter.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
@@ -37,6 +38,13 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
   ArtistPageData? _page;
   bool _loading = true;
   bool _failed = false;
+  bool _filterOpen = false;
+  String _filter = '';
+
+  void _toggleFilter() => setState(() {
+    _filterOpen = !_filterOpen;
+    if (!_filterOpen) _filter = '';
+  });
 
   MediaItem get _seed => widget.args.item;
   MediaItem get _item => _page?.item ?? _seed;
@@ -99,6 +107,11 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
     final item = _item;
     final isFavorite = library.isFavorite(item);
     final topSongs = _page?.topSongs ?? const <MediaItem>[];
+    // 1.0.9+103: filtrar como BitChord también en el artista:
+    // Populares y cada sección se filtran en vivo; al tocar, la
+    // cola sigue siendo la completa de la sección.
+    final filtering = foldFilterText(_filter).isNotEmpty;
+    final visibleTopSongs = filterMediaItems(topSongs, _filter);
     final latest = _page?.latestRelease;
     final headerUrl = item.thumbnailUrl;
     final monthly = _page?.monthlyListeners.trim() ?? '';
@@ -248,6 +261,14 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                   ),
                 ),
               ),
+              if (_filterOpen)
+                SliverToBoxAdapter(
+                  child: ListFilterField(
+                    query: _filter,
+                    onChanged: (value) => setState(() => _filter = value),
+                    onCancel: _toggleFilter,
+                  ),
+                ),
               if (_loading)
                 SliverToBoxAdapter(
                   child: Padding(
@@ -297,7 +318,9 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                   ),
                 )
               else ...<Widget>[
-                if (latest != null) ...<Widget>[
+                if (latest != null &&
+                    (!filtering ||
+                        mediaMatchesFilter(latest, _filter))) ...<Widget>[
                   SliverToBoxAdapter(
                     child: _SectionTitle(context.s.latestRelease),
                   ),
@@ -420,11 +443,11 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                     ),
                   ),
                 ],
-                if (topSongs.isNotEmpty) ...<Widget>[
+                if (visibleTopSongs.isNotEmpty) ...<Widget>[
                   SliverToBoxAdapter(
                     child: _SectionTitle(
                       context.s.popular,
-                      onSeeAll: topSongs.length > 5
+                      onSeeAll: !filtering && topSongs.length > 5
                           ? () => _openSectionAll(
                               context.s.popular,
                               topSongs,
@@ -436,13 +459,17 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                   SliverFixedExtentList.builder(
                     itemExtent: SongRow.height,
                     addAutomaticKeepAlives: false,
-                    itemCount: topSongs.length > 5 ? 5 : topSongs.length,
+                    itemCount: filtering
+                        ? visibleTopSongs.length
+                        : (visibleTopSongs.length > 5
+                              ? 5
+                              : visibleTopSongs.length),
                     itemBuilder: (context, index) {
-                      final song = topSongs[index];
+                      final song = visibleTopSongs[index];
                       return SongRow(
                         key: ValueKey('artist-top-${song.id}-$index'),
                         item: song,
-                        number: index + 1,
+                        number: topSongs.indexOf(song) + 1,
                         queue: topSongs,
                         onTap: () => ref
                             .read(hostChannelProvider)
@@ -457,12 +484,18 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                   ),
                 ],
                 for (final section in _page?.sections ?? const <HomeSection>[])
-                  if (!_isTopSongsSection(section.title)) ...<Widget>[
+                  if (!_isTopSongsSection(section.title) &&
+                      (!filtering ||
+                          filterMediaItems(
+                            section.items,
+                            _filter,
+                          ).isNotEmpty)) ...<Widget>[
                     SliverToBoxAdapter(
                       child: _SectionTitle(
                         section.title,
                         onSeeAll:
-                            section.items.length > (section.isList ? 5 : 6)
+                            !filtering &&
+                                section.items.length > (section.isList ? 5 : 6)
                             ? () => _openSectionAll(
                                 section.title,
                                 section.items,
@@ -479,11 +512,20 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                       SliverFixedExtentList.builder(
                         itemExtent: SongRow.height,
                         addAutomaticKeepAlives: false,
-                        itemCount: section.items.length > 5
-                            ? 5
-                            : section.items.length,
+                        itemCount: () {
+                          final visible = filterMediaItems(
+                            section.items,
+                            _filter,
+                          ).length;
+                          return filtering
+                              ? visible
+                              : (visible > 5 ? 5 : visible);
+                        }(),
                         itemBuilder: (context, entryIndex) {
-                          final entry = section.items[entryIndex];
+                          final entry = filterMediaItems(
+                            section.items,
+                            _filter,
+                          )[entryIndex];
                           final heroTag = entry.browseId == null
                               ? null
                               : coverHeroTag(
@@ -518,11 +560,20 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             itemExtent: 146,
-                            itemCount: section.items.length > 6
-                                ? 6
-                                : section.items.length,
+                            itemCount: () {
+                              final visible = filterMediaItems(
+                                section.items,
+                                _filter,
+                              ).length;
+                              return filtering
+                                  ? visible
+                                  : (visible > 6 ? 6 : visible);
+                            }(),
                             itemBuilder: (context, index) {
-                              final entry = section.items[index];
+                              final entry = filterMediaItems(
+                                section.items,
+                                _filter,
+                              )[index];
                               return Padding(
                                 padding: const EdgeInsets.only(right: 14),
                                 child: _ArtistShelfCard(
@@ -539,8 +590,23 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                         ),
                       ),
                   ],
-                if ((_page?.description.trim().isNotEmpty ??
-                    false)) ...<Widget>[
+                if (filtering &&
+                    visibleTopSongs.isEmpty &&
+                    (_page?.sections ?? const <HomeSection>[]).every(
+                      (section) =>
+                          _isTopSongsSection(section.title) ||
+                          filterMediaItems(section.items, _filter).isEmpty,
+                    ) &&
+                    (latest == null || !mediaMatchesFilter(latest, _filter)))
+                  SliverToBoxAdapter(
+                    child: ListFilterEmpty(
+                      query: _filter,
+                      onClear: () => setState(() => _filter = ''),
+                    ),
+                  ),
+                if (!filtering &&
+                    (_page?.description.trim().isNotEmpty ??
+                        false)) ...<Widget>[
                   SliverToBoxAdapter(
                     child: _SectionTitle(context.s.aboutArtist),
                   ),
@@ -569,6 +635,8 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
             left: 0,
             right: 0,
             child: CollectionTopBar(
+              onFilter: _toggleFilter,
+              filterActive: _filterOpen,
               onShare: () => unawaited(shareMediaItem(context, ref, item)),
               onMenu: (anchor) => showCollectionContextMenu(
                 context,
@@ -712,7 +780,7 @@ class _SectionTitle extends StatelessWidget {
 
 /// Ventana "Ver todo" de una sección del artista: todos los
 /// elementos que la fuente entregó, en su orden, con scroll completo.
-class _ArtistSectionAllPage extends ConsumerWidget {
+class _ArtistSectionAllPage extends ConsumerStatefulWidget {
   const _ArtistSectionAllPage({
     required this.title,
     required this.items,
@@ -724,25 +792,64 @@ class _ArtistSectionAllPage extends ConsumerWidget {
   final bool isList;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ArtistSectionAllPage> createState() =>
+      _ArtistSectionAllPageState();
+}
+
+class _ArtistSectionAllPageState extends ConsumerState<_ArtistSectionAllPage> {
+  bool _filterOpen = false;
+  String _filter = '';
+
+  void _toggleFilter() => setState(() {
+    _filterOpen = !_filterOpen;
+    if (!_filterOpen) _filter = '';
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final title = widget.title;
+    final items = widget.items;
+    final isList = widget.isList;
     final songs = items.where((e) => e.browseId == null).toList();
+    // 1.0.9+103: Ver todo también filtra (lista o cuadrícula);
+    // la cola al tocar sigue siendo la completa.
+    final visible = filterMediaItems(items, _filter);
     return Scaffold(
       body: Stack(
         children: <Widget>[
           CustomScrollView(
             slivers: <Widget>[
-              DetailTopBarSliver(title: title),
-              if (isList)
+              DetailTopBarSliver(
+                title: title,
+                onFilter: _toggleFilter,
+                filterActive: _filterOpen,
+              ),
+              if (_filterOpen)
+                SliverToBoxAdapter(
+                  child: ListFilterField(
+                    query: _filter,
+                    onChanged: (value) => setState(() => _filter = value),
+                    onCancel: _toggleFilter,
+                  ),
+                ),
+              if (visible.isEmpty)
+                SliverToBoxAdapter(
+                  child: ListFilterEmpty(
+                    query: _filter,
+                    onClear: () => setState(() => _filter = ''),
+                  ),
+                )
+              else if (isList)
                 SliverFixedExtentList.builder(
                   itemExtent: SongRow.height,
                   addAutomaticKeepAlives: false,
-                  itemCount: items.length,
+                  itemCount: visible.length,
                   itemBuilder: (context, index) {
-                    final item = items[index];
+                    final item = visible[index];
                     return SongRow(
                       key: ValueKey('artist-all-${item.id}-$index'),
                       item: item,
-                      number: index + 1,
+                      number: items.indexOf(item) + 1,
                       queue: songs,
                       onTap: () => openMediaItem(
                         context,
@@ -774,9 +881,9 @@ class _ArtistSectionAllPage extends ConsumerWidget {
                           mainAxisExtent: cellWidth + 54,
                         ),
                         addAutomaticKeepAlives: false,
-                        itemCount: items.length,
+                        itemCount: visible.length,
                         itemBuilder: (context, index) {
-                          final item = items[index];
+                          final item = visible[index];
                           return _ArtistShelfCard(
                             key: ValueKey(
                               'artist-all-${item.browseId ?? item.id}-$index',

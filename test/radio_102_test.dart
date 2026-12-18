@@ -35,14 +35,12 @@ void main() {
     });
 
     test('tocar un mix abre su página, no reproduce a ciegas', () {
-      final radio = File(
-        'lib/features/radio/radio_screen.dart',
-      ).readAsStringSync();
+      final radio = File('lib/features/radio/radio_screen.dart')
+          .readAsStringSync();
       expect(radio, contains('openRadioMix(context, item)'));
       expect(radio, isNot(contains('startRadio(context, ref, item)')));
-      final page = File(
-        'lib/features/radio/radio_mix_page.dart',
-      ).readAsStringSync();
+      final page = File('lib/features/radio/radio_mix_page.dart')
+          .readAsStringSync();
       expect(page, contains('getRadioMixPage'));
       expect(page, contains('radio: true'));
       expect(page, contains('showDuration: true'));
@@ -59,10 +57,10 @@ void main() {
       expect(main, contains('Duration(milliseconds: 700)'));
     });
 
-    test('versión 1.0.9+102 y update.json sigue oficial 1.0.8', () {
+    test('versión 1.0.9+103 y update.json sigue oficial 1.0.8', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 1.0.9+102'),
+        contains('version: 1.0.9+103'),
       );
       final update = File('update.json').readAsStringSync();
       expect(update, contains('"versionCode": 97'));

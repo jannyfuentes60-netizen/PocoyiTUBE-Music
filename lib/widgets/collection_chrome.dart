@@ -219,10 +219,18 @@ class CollectionTopBar extends ConsumerWidget {
     required this.onShare,
     required this.onMenu,
     this.showActions = true,
+    this.onFilter,
+    this.filterActive = false,
   });
 
   final VoidCallback onShare;
   final void Function(Offset anchor) onMenu;
+
+  /// Lupa de filtrar en la lista (1.0.9+103), dentro de la misma
+  /// pastilla de vidrio, antes de compartir. Null = sin lupa
+  /// (detalle de una sola canción).
+  final VoidCallback? onFilter;
+  final bool filterActive;
 
   /// Falso en ventanas anidadas (Ver todo): solo regresar, sin
   /// Hero de personita entre los mismos botones.
@@ -255,7 +263,8 @@ class CollectionTopBar extends ConsumerWidget {
               tag: topProfileHeroTag,
               flightShuttleBuilder: topProfileFlightShuttle,
               child: MorphingTopActionsFace(
-                icons: const <IconData>[
+                icons: <IconData>[
+                  if (onFilter != null) CupertinoIcons.search,
                   CupertinoIcons.share,
                   CupertinoIcons.ellipsis,
                 ],
@@ -265,6 +274,21 @@ class CollectionTopBar extends ConsumerWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
+                      if (onFilter != null)
+                        SizedBox.square(
+                          dimension: 48,
+                          child: IconButton(
+                            icon: const Icon(CupertinoIcons.search, size: 23),
+                            color: filterActive
+                                ? Theme.of(context).colorScheme.primary
+                                : null,
+                            tooltip: context.s.filterInList,
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              onFilter!();
+                            },
+                          ),
+                        ),
                       SizedBox.square(
                         dimension: 48,
                         child: IconButton(
@@ -318,10 +342,14 @@ class CollectionTopBarSliver extends StatelessWidget {
     super.key,
     required this.onShare,
     required this.onMenu,
+    this.onFilter,
+    this.filterActive = false,
   });
 
   final VoidCallback onShare;
   final void Function(Offset anchor) onMenu;
+  final VoidCallback? onFilter;
+  final bool filterActive;
 
   @override
   Widget build(BuildContext context) {
@@ -331,6 +359,8 @@ class CollectionTopBarSliver extends StatelessWidget {
         topPadding: MediaQuery.paddingOf(context).top,
         onShare: onShare,
         onMenu: onMenu,
+        onFilter: onFilter,
+        filterActive: filterActive,
       ),
     );
   }
@@ -341,11 +371,15 @@ class _CollectionTopBarDelegate extends SliverPersistentHeaderDelegate {
     required this.topPadding,
     required this.onShare,
     required this.onMenu,
+    this.onFilter,
+    this.filterActive = false,
   });
 
   final double topPadding;
   final VoidCallback onShare;
   final void Function(Offset anchor) onMenu;
+  final VoidCallback? onFilter;
+  final bool filterActive;
 
   // Aire de la barra de estado + 8 + botón 48 + 8.
   @override
@@ -371,7 +405,12 @@ class _CollectionTopBarDelegate extends SliverPersistentHeaderDelegate {
         // delegate llama build en cada frame de scroll y recrear
         // regresar + pastilla compartir/••• cada frame era jank
         // en playlist/álbum/artista.
-        child: _CachedCollectionTopBar(onShare: onShare, onMenu: onMenu),
+        child: _CachedCollectionTopBar(
+          onShare: onShare,
+          onMenu: onMenu,
+          onFilter: onFilter,
+          filterActive: filterActive,
+        ),
       ),
     );
   }
@@ -380,7 +419,9 @@ class _CollectionTopBarDelegate extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(covariant _CollectionTopBarDelegate oldDelegate) =>
       oldDelegate.topPadding != topPadding ||
       oldDelegate.onShare != onShare ||
-      oldDelegate.onMenu != onMenu;
+      oldDelegate.onMenu != onMenu ||
+      oldDelegate.onFilter != onFilter ||
+      oldDelegate.filterActive != filterActive;
 }
 
 /// Barra superior de pantallas de detalle/lista (Mis listas,
@@ -400,6 +441,8 @@ class DetailTopBarSliver extends StatelessWidget {
     required this.title,
     this.action,
     this.onBack,
+    this.onFilter,
+    this.filterActive = false,
   });
 
   final String title;
@@ -411,6 +454,11 @@ class DetailTopBarSliver extends StatelessWidget {
   /// Qué hace regresar; null = `Navigator.maybePop`.
   final VoidCallback? onBack;
 
+  /// Lupa de filtrar en la lista (1.0.9+103): círculo de vidrio a
+  /// la izquierda de la acción (o solo, si no hay acción).
+  final VoidCallback? onFilter;
+  final bool filterActive;
+
   @override
   Widget build(BuildContext context) {
     return SliverPersistentHeader(
@@ -420,6 +468,8 @@ class DetailTopBarSliver extends StatelessWidget {
         title: title,
         action: action,
         onBack: onBack,
+        onFilter: onFilter,
+        filterActive: filterActive,
       ),
     );
   }
@@ -431,12 +481,16 @@ class _DetailTopBarDelegate extends SliverPersistentHeaderDelegate {
     required this.title,
     required this.action,
     required this.onBack,
+    this.onFilter,
+    this.filterActive = false,
   });
 
   final double topPadding;
   final String title;
   final Widget? action;
   final VoidCallback? onBack;
+  final VoidCallback? onFilter;
+  final bool filterActive;
 
   // Barra de estado + 8 + botón 48 + 8 al colapsar; al inicio se
   // suma el renglón del título grande bajo los botones.
@@ -463,6 +517,8 @@ class _DetailTopBarDelegate extends SliverPersistentHeaderDelegate {
         title: title,
         action: action,
         onBack: onBack,
+        onFilter: onFilter,
+        filterActive: filterActive,
         overlapsContent: overlapsContent,
         shrinkOffset: shrinkOffset,
       ),
@@ -474,7 +530,9 @@ class _DetailTopBarDelegate extends SliverPersistentHeaderDelegate {
       oldDelegate.topPadding != topPadding ||
       oldDelegate.title != title ||
       oldDelegate.action != action ||
-      oldDelegate.onBack != onBack;
+      oldDelegate.onBack != onBack ||
+      oldDelegate.onFilter != onFilter ||
+      oldDelegate.filterActive != filterActive;
 }
 
 class _DetailTopBar extends StatefulWidget {
@@ -484,11 +542,15 @@ class _DetailTopBar extends StatefulWidget {
     required this.onBack,
     required this.overlapsContent,
     required this.shrinkOffset,
+    this.onFilter,
+    this.filterActive = false,
   });
 
   final String title;
   final Widget? action;
   final VoidCallback? onBack;
+  final VoidCallback? onFilter;
+  final bool filterActive;
   final bool overlapsContent;
   final double shrinkOffset;
 
@@ -506,6 +568,8 @@ class _DetailTopBarState extends State<_DetailTopBar> {
   Widget? _buttons;
   Widget? _buttonsAction;
   VoidCallback? _buttonsOnBack;
+  VoidCallback? _buttonsOnFilter;
+  bool _buttonsFilterActive = false;
   String? _buttonsBackLabel;
 
   Widget _buttonRow(BuildContext context) {
@@ -513,9 +577,13 @@ class _DetailTopBarState extends State<_DetailTopBar> {
     if (_buttons == null ||
         _buttonsAction != widget.action ||
         _buttonsOnBack != widget.onBack ||
+        _buttonsOnFilter != widget.onFilter ||
+        _buttonsFilterActive != widget.filterActive ||
         _buttonsBackLabel != backLabel) {
       _buttonsAction = widget.action;
       _buttonsOnBack = widget.onBack;
+      _buttonsOnFilter = widget.onFilter;
+      _buttonsFilterActive = widget.filterActive;
       _buttonsBackLabel = backLabel;
       _buttons = Row(
         children: <Widget>[
@@ -525,6 +593,15 @@ class _DetailTopBarState extends State<_DetailTopBar> {
             onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
           ),
           const Spacer(),
+          if (widget.onFilter != null) ...<Widget>[
+            GlassCircleButton(
+              icon: CupertinoIcons.search,
+              tooltip: context.s.filterInList,
+              selected: widget.filterActive,
+              onPressed: widget.onFilter,
+            ),
+            if (widget.action != null) const SizedBox(width: 10),
+          ],
           if (widget.action != null)
             Hero(
               tag: topProfileHeroTag,
@@ -558,7 +635,8 @@ class _DetailTopBarState extends State<_DetailTopBar> {
         // texto por frame (CollapsingLargeTitle).
         Positioned(
           left: 20,
-          right: 76,
+          // Con lupa + acción el título libra dos botones.
+          right: widget.onFilter != null && widget.action != null ? 134 : 76,
           top: top + 66,
           child: CollapsingLargeTitle(
             title: widget.title,
@@ -580,10 +658,17 @@ class _DetailTopBarState extends State<_DetailTopBar> {
 }
 
 class _CachedCollectionTopBar extends StatefulWidget {
-  const _CachedCollectionTopBar({required this.onShare, required this.onMenu});
+  const _CachedCollectionTopBar({
+    required this.onShare,
+    required this.onMenu,
+    this.onFilter,
+    this.filterActive = false,
+  });
 
   final VoidCallback onShare;
   final void Function(Offset anchor) onMenu;
+  final VoidCallback? onFilter;
+  final bool filterActive;
 
   @override
   State<_CachedCollectionTopBar> createState() =>
@@ -594,15 +679,26 @@ class _CachedCollectionTopBarState extends State<_CachedCollectionTopBar> {
   Widget? _bar;
   VoidCallback? _barOnShare;
   void Function(Offset anchor)? _barOnMenu;
+  VoidCallback? _barOnFilter;
+  bool _barFilterActive = false;
 
   @override
   Widget build(BuildContext context) {
     if (_bar == null ||
         _barOnShare != widget.onShare ||
-        _barOnMenu != widget.onMenu) {
+        _barOnMenu != widget.onMenu ||
+        _barOnFilter != widget.onFilter ||
+        _barFilterActive != widget.filterActive) {
       _barOnShare = widget.onShare;
       _barOnMenu = widget.onMenu;
-      _bar = CollectionTopBar(onShare: widget.onShare, onMenu: widget.onMenu);
+      _barOnFilter = widget.onFilter;
+      _barFilterActive = widget.filterActive;
+      _bar = CollectionTopBar(
+        onShare: widget.onShare,
+        onMenu: widget.onMenu,
+        onFilter: widget.onFilter,
+        filterActive: widget.filterActive,
+      );
     }
     return _bar!;
   }

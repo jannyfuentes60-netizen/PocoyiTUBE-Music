@@ -13,6 +13,7 @@ import '../../widgets/bottom_clearance.dart';
 import '../../widgets/collection_chrome.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
+import '../../widgets/list_filter.dart';
 import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
@@ -22,11 +23,20 @@ class _LibraryPageScaffold extends StatelessWidget {
     required this.title,
     required this.children,
     this.action,
+    this.onFilter,
+    this.filterActive = false,
+    this.filterSliver,
   });
 
   final String title;
   final List<Widget> children;
   final Widget? action;
+
+  /// Lupa de filtrar (1.0.9+103) y su campo, en todas las listas
+  /// de Biblioteca.
+  final VoidCallback? onFilter;
+  final bool filterActive;
+  final Widget? filterSliver;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +47,13 @@ class _LibraryPageScaffold extends StatelessWidget {
       // igual que playlist/álbum/artista.
       body: CustomScrollView(
         slivers: <Widget>[
-          DetailTopBarSliver(title: title, action: action),
+          DetailTopBarSliver(
+            title: title,
+            action: action,
+            onFilter: onFilter,
+            filterActive: filterActive,
+          ),
+          ?filterSliver,
           ...children,
           const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
         ],
@@ -87,7 +103,8 @@ class UserPlaylistsPage extends ConsumerStatefulWidget {
   ConsumerState<UserPlaylistsPage> createState() => _UserPlaylistsPageState();
 }
 
-class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
+class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
+    with ListFilterMixin<UserPlaylistsPage> {
   List<MediaItem>? _accountPlaylists;
   String? _accountError;
   bool _loadingAccount = true;
@@ -181,8 +198,24 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
   @override
   Widget build(BuildContext context) {
     final library = ref.watch(userLibraryProvider);
+    final visibleAccount = filterMediaItems(
+      _accountPlaylists ?? const <MediaItem>[],
+      filterQuery,
+    );
+    final visibleLocal = filtering
+        ? library.playlists
+              .where(
+                (playlist) =>
+                    foldFilterText(playlist.name)
+                        .contains(foldFilterText(filterQuery)),
+              )
+              .toList()
+        : library.playlists;
     return _LibraryPageScaffold(
       title: context.s.myPlaylists,
+      onFilter: toggleListFilter,
+      filterActive: filterOpen,
+      filterSliver: listFilterSliver(),
       action: MorphingTopActionsFace(
         icons: const <IconData>[CupertinoIcons.add],
         child: GlassCircleButton(
@@ -226,9 +259,9 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
           SliverFixedExtentList.builder(
             itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
-            itemCount: (_accountPlaylists ?? const <MediaItem>[]).length,
+            itemCount: visibleAccount.length,
             itemBuilder: (context, index) {
-              final playlist = _accountPlaylists![index];
+              final playlist = visibleAccount[index];
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 20,
@@ -304,7 +337,14 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
             ),
           ),
         ),
-        if (library.playlists.isEmpty)
+        if (filtering && visibleAccount.isEmpty && visibleLocal.isEmpty)
+          SliverToBoxAdapter(
+            child: ListFilterEmpty(
+              query: filterQuery,
+              onClear: clearListFilter,
+            ),
+          )
+        else if (visibleLocal.isEmpty && !filtering)
           SliverToBoxAdapter(
             child: _EmptyLibrary(
               title: context.s.noPlaylistsYet,
@@ -315,9 +355,9 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage> {
           SliverFixedExtentList.builder(
             itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
-            itemCount: library.playlists.length,
+            itemCount: visibleLocal.length,
             itemBuilder: (context, index) {
-              final playlist = library.playlists[index];
+              final playlist = visibleLocal[index];
               final item = MediaItem(
                 id: playlist.id,
                 title: playlist.name,
@@ -545,22 +585,40 @@ class _RecommendedPickerState extends State<_RecommendedPicker> {
 }
 
 /// Favoritos o lista de deseos guardados.
-class SavedItemsPage extends ConsumerWidget {
+class SavedItemsPage extends ConsumerStatefulWidget {
   const SavedItemsPage({super.key, required this.wishlist});
 
   final bool wishlist;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SavedItemsPage> createState() => _SavedItemsPageState();
+}
+
+class _SavedItemsPageState extends ConsumerState<SavedItemsPage>
+    with ListFilterMixin<SavedItemsPage> {
+  @override
+  Widget build(BuildContext context) {
+    final wishlist = widget.wishlist;
     final library = ref.watch(userLibraryProvider);
     final items = wishlist ? library.wishlist : library.favorites;
+    final visible = filterMediaItems(items, filterQuery);
     // 1.0.8+92: la cola se calcula UNA vez; antes cada fila visible
     // hacía where+toList sobre toda la lista (O(n²) al deslizar).
     final songQueue = items.where((e) => e.browseId == null).toList();
     return _LibraryPageScaffold(
       title: wishlist ? context.s.wishlist : context.s.favorites,
+      onFilter: toggleListFilter,
+      filterActive: filterOpen,
+      filterSliver: listFilterSliver(),
       children: <Widget>[
-        if (items.isEmpty)
+        if (filtering && visible.isEmpty)
+          SliverToBoxAdapter(
+            child: ListFilterEmpty(
+              query: filterQuery,
+              onClear: clearListFilter,
+            ),
+          )
+        else if (items.isEmpty)
           SliverToBoxAdapter(
             child: _EmptyLibrary(
               title: context.s.nothingHereYet,
@@ -571,9 +629,9 @@ class SavedItemsPage extends ConsumerWidget {
           SliverFixedExtentList.builder(
             itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
-            itemCount: items.length,
+            itemCount: visible.length,
             itemBuilder: (context, index) {
-              final item = items[index];
+              final item = visible[index];
               final heroTag = coverHeroTag(
                 'library-saved-${wishlist ? 'wishlist' : 'favorites'}:$index',
                 item,
@@ -611,11 +669,17 @@ class SavedItemsPage extends ConsumerWidget {
 /// Artistas de la biblioteca: favoritos/deseos + artistas de las
 /// descargas. Al tocar uno sin browseId se resuelve el artista
 /// registrado por nombre exacto.
-class LibraryArtistsPage extends ConsumerWidget {
+class LibraryArtistsPage extends ConsumerStatefulWidget {
   const LibraryArtistsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LibraryArtistsPage> createState() => _LibraryArtistsPageState();
+}
+
+class _LibraryArtistsPageState extends ConsumerState<LibraryArtistsPage>
+    with ListFilterMixin<LibraryArtistsPage> {
+  @override
+  Widget build(BuildContext context) {
     final library = ref.watch(userLibraryProvider);
     final downloads = ref.watch(downloadCatalogProvider);
     final byName = <String, MediaItem>{};
@@ -642,10 +706,21 @@ class LibraryArtistsPage extends ConsumerWidget {
     }
     final artists = byName.values.toList()
       ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    final visible = filterMediaItems(artists, filterQuery);
     return _LibraryPageScaffold(
       title: context.s.artists,
+      onFilter: toggleListFilter,
+      filterActive: filterOpen,
+      filterSliver: listFilterSliver(),
       children: <Widget>[
-        if (artists.isEmpty)
+        if (filtering && visible.isEmpty)
+          SliverToBoxAdapter(
+            child: ListFilterEmpty(
+              query: filterQuery,
+              onClear: clearListFilter,
+            ),
+          )
+        else if (artists.isEmpty)
           SliverToBoxAdapter(
             child: _EmptyLibrary(
               title: context.s.nothingHereYet,
@@ -656,9 +731,9 @@ class LibraryArtistsPage extends ConsumerWidget {
           SliverFixedExtentList.builder(
             itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
-            itemCount: artists.length,
+            itemCount: visible.length,
             itemBuilder: (context, index) {
-              final artist = artists[index];
+              final artist = visible[index];
               final heroTag = coverHeroTag('library-artists:$index', artist);
               return SongRow(
                 item: artist,
@@ -693,11 +768,17 @@ class LibraryArtistsPage extends ConsumerWidget {
 }
 
 /// Álbumes guardados + álbumes de las descargas.
-class LibraryAlbumsPage extends ConsumerWidget {
+class LibraryAlbumsPage extends ConsumerStatefulWidget {
   const LibraryAlbumsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LibraryAlbumsPage> createState() => _LibraryAlbumsPageState();
+}
+
+class _LibraryAlbumsPageState extends ConsumerState<LibraryAlbumsPage>
+    with ListFilterMixin<LibraryAlbumsPage> {
+  @override
+  Widget build(BuildContext context) {
     final library = ref.watch(userLibraryProvider);
     final downloads = ref.watch(downloadCatalogProvider);
     final byKey = <String, MediaItem>{};
@@ -729,10 +810,21 @@ class LibraryAlbumsPage extends ConsumerWidget {
     }
     final albums = byKey.values.toList()
       ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    final visible = filterMediaItems(albums, filterQuery);
     return _LibraryPageScaffold(
       title: context.s.albums,
+      onFilter: toggleListFilter,
+      filterActive: filterOpen,
+      filterSliver: listFilterSliver(),
       children: <Widget>[
-        if (albums.isEmpty)
+        if (filtering && visible.isEmpty)
+          SliverToBoxAdapter(
+            child: ListFilterEmpty(
+              query: filterQuery,
+              onClear: clearListFilter,
+            ),
+          )
+        else if (albums.isEmpty)
           SliverToBoxAdapter(
             child: _EmptyLibrary(
               title: context.s.nothingHereYet,
@@ -743,9 +835,9 @@ class LibraryAlbumsPage extends ConsumerWidget {
           SliverFixedExtentList.builder(
             itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
-            itemCount: albums.length,
+            itemCount: visible.length,
             itemBuilder: (context, index) {
-              final album = albums[index];
+              final album = visible[index];
               final heroTag = coverHeroTag('library-albums:$index', album);
               return SongRow(
                 item: album,
@@ -775,18 +867,39 @@ class LibraryAlbumsPage extends ConsumerWidget {
 }
 
 /// Canciones descargadas (Biblioteca → Canciones).
-class LibrarySongsPage extends ConsumerWidget {
+class LibrarySongsPage extends ConsumerStatefulWidget {
   const LibrarySongsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LibrarySongsPage> createState() => _LibrarySongsPageState();
+}
+
+class _LibrarySongsPageState extends ConsumerState<LibrarySongsPage>
+    with ListFilterMixin<LibrarySongsPage> {
+  @override
+  Widget build(BuildContext context) {
     final downloads = (ref.watch(downloadCatalogProvider))
         .where((d) => d.status == 'COMPLETED')
         .toList();
+    final visible = filtering
+        ? downloads
+              .where((d) => mediaMatchesFilter(d.toMediaItem(), filterQuery))
+              .toList()
+        : downloads;
     return _LibraryPageScaffold(
       title: context.s.songs,
+      onFilter: toggleListFilter,
+      filterActive: filterOpen,
+      filterSliver: listFilterSliver(),
       children: <Widget>[
-        if (downloads.isEmpty)
+        if (filtering && visible.isEmpty)
+          SliverToBoxAdapter(
+            child: ListFilterEmpty(
+              query: filterQuery,
+              onClear: clearListFilter,
+            ),
+          )
+        else if (downloads.isEmpty)
           SliverToBoxAdapter(
             child: _EmptyLibrary(
               title: context.s.noDownloadsYet,
@@ -797,9 +910,9 @@ class LibrarySongsPage extends ConsumerWidget {
           SliverFixedExtentList.builder(
             itemExtent: SongRow.height,
             addAutomaticKeepAlives: false,
-            itemCount: downloads.length,
+            itemCount: visible.length,
             itemBuilder: (context, index) {
-              final download = downloads[index];
+              final download = visible[index];
               final item = download.toMediaItem();
               final heroTag = coverHeroTag('library-songs:$index', item);
               return SongRow(

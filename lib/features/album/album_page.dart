@@ -14,6 +14,7 @@ import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/collection_chrome.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
+import '../../widgets/list_filter.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
@@ -49,6 +50,13 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
   bool _loading = false;
   bool _loadFailed = false;
   bool _mixMode = false;
+  bool _filterOpen = false;
+  String _filter = '';
+
+  void _toggleFilter() => setState(() {
+    _filterOpen = !_filterOpen;
+    if (!_filterOpen) _filter = '';
+  });
 
   bool get _isUserPlaylist => widget.args.userPlaylistId != null;
 
@@ -152,6 +160,21 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
     final isFavorite = library.isFavorite(item);
     final coverUrl = item.thumbnailUrl ?? tracks.firstOrNull?.thumbnailUrl;
     final meta = _metaLine(item, tracks);
+    // 1.0.9+103: filtrar como BitChord también en álbum/EP/
+    // single/playlist. La lista visible se filtra; Escuchar,
+    // Descargar y la cola al tocar siguen con la lista completa.
+    final filtering = foldFilterText(_filter).isNotEmpty;
+    // Índices originales calculados una vez por build (numeración
+    // real al filtrar sin buscar por fila al deslizar).
+    final visibleIndices = filtering
+        ? <int>[
+            for (var i = 0; i < tracks.length; i++)
+              if (mediaMatchesFilter(tracks[i], _filter)) i,
+          ]
+        : List<int>.generate(tracks.length, (i) => i);
+    final visibleTracks = <MediaItem>[
+      for (final i in visibleIndices) tracks[i],
+    ];
 
     return Scaffold(
       body: CoverTintBackground(
@@ -159,6 +182,8 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
         child: CustomScrollView(
           slivers: <Widget>[
             CollectionTopBarSliver(
+              onFilter: _toggleFilter,
+              filterActive: _filterOpen,
               onShare: () => unawaited(shareMediaItem(context, ref, item)),
               onMenu: (anchor) => showCollectionContextMenu(
                 context,
@@ -377,6 +402,14 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                 ),
               ),
             ),
+            if (_filterOpen)
+              SliverToBoxAdapter(
+                child: ListFilterField(
+                  query: _filter,
+                  onChanged: (value) => setState(() => _filter = value),
+                  onCancel: _toggleFilter,
+                ),
+              ),
             const SliverToBoxAdapter(child: SizedBox(height: 18)),
             if (_loading && tracks.isEmpty)
               SliverToBoxAdapter(
@@ -422,20 +455,27 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                   ),
                 ),
               )
-            else if (!_mixMode)
+            else if (filtering && visibleTracks.isEmpty)
+              SliverToBoxAdapter(
+                child: ListFilterEmpty(
+                  query: _filter,
+                  onClear: () => setState(() => _filter = ''),
+                ),
+              )
+            else if (!_mixMode || filtering)
               // 1.0.8+92: sin Mix cada fila mide exactamente
               // SongRow.height: extent fijo, el viewport no mide
               // filas al deslizar.
               SliverFixedExtentList.builder(
                 itemExtent: SongRow.height,
                 addAutomaticKeepAlives: false,
-                itemCount: tracks.length,
+                itemCount: visibleTracks.length,
                 itemBuilder: (context, index) {
-                  final track = tracks[index];
+                  final track = visibleTracks[index];
                   return SongRow(
                     key: ValueKey('collection-${track.id}-$index'),
                     item: track,
-                    number: index + 1,
+                    number: visibleIndices[index] + 1,
                     queue: tracks,
                     onTap: () => ref
                         .read(hostChannelProvider)

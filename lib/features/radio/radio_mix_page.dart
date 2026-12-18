@@ -12,6 +12,7 @@ import '../../core/providers/providers.dart';
 import '../../widgets/bottom_clearance.dart';
 import '../../widgets/collection_chrome.dart';
 import '../../widgets/cover_image.dart';
+import '../../widgets/list_filter.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
@@ -86,16 +87,14 @@ class _RadioMixPageState extends ConsumerState<RadioMixPage> {
     }
   }
 
-  List<MediaItem> get _visibleTracks {
-    final query = _filter.trim().toLowerCase();
-    if (query.isEmpty) return _tracks;
-    return _tracks.where((track) {
-      final artists = track.displayArtists.map((a) => a.name).join(' ');
-      return track.title.toLowerCase().contains(query) ||
-          artists.toLowerCase().contains(query) ||
-          track.channel.toLowerCase().contains(query);
-    }).toList();
-  }
+  // 1.0.9+103: mismo filtrar compartido que todas las listas
+  // (acentos/mayúsculas no importan, artistas completos).
+  List<MediaItem> get _visibleTracks => filterMediaItems(_tracks, _filter);
+
+  void _toggleFilter() => setState(() {
+    _filterOpen = !_filterOpen;
+    if (!_filterOpen) _filter = '';
+  });
 
   void _playQueue(List<MediaItem> queue) {
     if (queue.isEmpty) return;
@@ -284,29 +283,13 @@ class _RadioMixPageState extends ConsumerState<RadioMixPage> {
                             ),
                           ],
                         ),
-                        if (_filterOpen) ...<Widget>[
-                          const SizedBox(height: 16),
-                          CupertinoTextField(
-                            autofocus: true,
-                            placeholder: strings.filterInList,
-                            prefix: const Padding(
-                              padding: EdgeInsets.only(left: 12),
-                              child: Icon(CupertinoIcons.search, size: 19),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.08,
-                              ),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
+                        if (_filterOpen)
+                          ListFilterField(
+                            query: _filter,
                             onChanged: (value) =>
                                 setState(() => _filter = value),
+                            onCancel: _toggleFilter,
                           ),
-                        ],
                       ],
                     ),
                   ),
@@ -346,13 +329,18 @@ class _RadioMixPageState extends ConsumerState<RadioMixPage> {
                   )
                 else if (visible.isEmpty)
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.all(28),
-                      child: Text(
-                        strings.noTracksHere,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+                    child: foldFilterText(_filter).isNotEmpty
+                        ? ListFilterEmpty(
+                            query: _filter,
+                            onClear: () => setState(() => _filter = ''),
+                          )
+                        : Padding(
+                            padding: const EdgeInsets.all(28),
+                            child: Text(
+                              strings.noTracksHere,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
                   )
                 else
                   SliverFixedExtentList.builder(
@@ -404,10 +392,7 @@ class _RadioMixPageState extends ConsumerState<RadioMixPage> {
                         IconButton(
                           icon: const Icon(CupertinoIcons.search, size: 21),
                           tooltip: strings.filterInList,
-                          onPressed: () => setState(() {
-                            _filterOpen = !_filterOpen;
-                            if (!_filterOpen) _filter = '';
-                          }),
+                          onPressed: _toggleFilter,
                         ),
                         IconButton(
                           icon: const Icon(
@@ -415,10 +400,7 @@ class _RadioMixPageState extends ConsumerState<RadioMixPage> {
                             size: 21,
                           ),
                           tooltip: strings.filterInList,
-                          onPressed: () => setState(() {
-                            _filterOpen = !_filterOpen;
-                            if (!_filterOpen) _filter = '';
-                          }),
+                          onPressed: _toggleFilter,
                         ),
                         Builder(
                           builder: (buttonContext) => IconButton(

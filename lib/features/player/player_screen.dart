@@ -106,6 +106,31 @@ Widget _fadePanel({required double opacity, required Widget child}) {
 ///   timer reales, pastilla de formato solo para audio local.
 enum PlayerPanel { cover, lyrics, queue }
 
+/// Opacidades de letra/cola según el progreso de página y el
+/// viaje en curso (1.0.9+103). Ir directo de portada a
+/// A continuación (0→2) o volver (2→0) NO debe destellar la
+/// letra al pasar por la página 1: la letra queda en 0 todo el
+/// tránsito y la cola entra/sale en un solo movimiento continuo.
+/// Los viajes que sí pasan por la letra (0→1, 1→2 y vueltas) y
+/// el arrastre con el dedo conservan su crossfade normal.
+({double lyrics, double queue}) playerPanelOpacities(
+  double progress, {
+  int? transitFrom,
+  int? transitTo,
+}) {
+  final p = progress.clamp(0.0, 2.0);
+  final skippingLyrics =
+      (transitFrom == 0 && transitTo == 2) ||
+      (transitFrom == 2 && transitTo == 0);
+  if (skippingLyrics) {
+    // La cola sigue el viaje completo 0..2 con el mismo retraso
+    // suave de entrada del panel, sin salto a mitad.
+    final journey = ((p / 2 - 0.175) / 0.825).clamp(0.0, 1.0);
+    return (lyrics: 0.0, queue: journey);
+  }
+  return (lyrics: 1 - (p - 1).clamp(0.0, 1.0), queue: (p - 1).clamp(0.0, 1.0));
+}
+
 class PlayerScreen extends ConsumerStatefulWidget {
   const PlayerScreen({super.key});
 
@@ -133,6 +158,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// estados redondeados van por `_page`).
   final ValueNotifier<double> _pageProgress = ValueNotifier<double>(0);
   double _page = 0;
+
+  /// Viaje programático en curso (toque en letra/A continuación):
+  /// el destino manda desde el primer frame —el botón de abajo se
+  /// activa ya en su destino, no al pasar por la letra— y el
+  /// tránsito directo portada↔cola no destella la letra. Al
+  /// llegar se limpia y manda el arrastre con el dedo.
+  int? _transitFrom;
+  int? _transitTo;
+
+  /// Panel activo para los botones de abajo: el destino del viaje
+  /// en curso, o la página asentada si no hay viaje.
+  int get _activePanel => _transitTo ?? _page.round();
   bool _seeking = false;
   double _seekValue = 0;
   bool _showVolume = true;
@@ -160,10 +197,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _pageController.addListener(() {
       final page = _pageController.page;
       if (page == null) return;
-      if (page > 0.01) _lyricsMounted = true;
-      if (page > 1.01) _queueMounted = true;
+      final skippingLyrics =
+          (_transitFrom == 0 && _transitTo == 2) ||
+          (_transitFrom == 2 && _transitTo == 0);
+      // En el tránsito directo a A continuación la letra ni se
+      // monta: montarla a mitad de camino era el destello y el
+      // tirón. La cola se monta desde que arranca el viaje.
+      if (page > 0.01 && !skippingLyrics) _lyricsMounted = true;
+      if (page > 1.01 || _transitTo == 2) _queueMounted = true;
       _pageProgress.value = page;
       final rounded = page.roundToDouble();
+      if (_transitTo != null && (page - _transitTo!).abs() < 0.01) {
+        _transitFrom = null;
+        _transitTo = null;
+      }
       if (rounded != _page) {
         setState(() => _page = rounded);
         _resetIdleTimer();
@@ -207,7 +254,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// Abrir el artista desde el reproductor: primero el reproductor
   /// se baja suavemente con su animación de cierre, y ya abajo se
   /// busca y se abre el perfil. Nada aparece de repente encima.
-  Future<void> _openArtistSmoothly(MediaItem item, [ArtistRef? specific]) async {
+  Future<void> _openArtistSmoothly(
+    MediaItem item, [
+    ArtistRef? specific,
+  ]) async {
     final router = GoRouter.of(context);
     final host = ref.read(hostChannelProvider);
     final rootContext = Navigator.of(context, rootNavigator: true).context;
@@ -227,9 +277,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           )
         : await resolveArtistItem(
             host,
-            specific == null
-                ? item
-                : item.copyWith(channel: specific.name),
+            specific == null ? item : item.copyWith(channel: specific.name),
           );
     if (artist == null || (artist.browseId?.isEmpty ?? true)) {
       if (rootContext.mounted) {
@@ -244,11 +292,30 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _goToPage(PlayerPanel panel) {
     final motion = _panelMotion;
     if (_pageController.hasClients) {
-      _pageController.animateToPage(
-        panel.index,
-        duration: motion.duration,
-        curve: motion.curve,
-      );
+      // Destino fijado desde el toque: el botón de abajo se activa
+      // ya en A continuación/letra/portada y el tránsito directo
+      // no destella el panel intermedio.
+      setState(() {
+        _transitFrom = (_pageController.page ?? _page).round();
+        _transitTo = panel.index;
+        if (panel == PlayerPanel.lyrics) _lyricsMounted = true;
+        if (panel == PlayerPanel.queue) _queueMounted = true;
+      });
+      _pageController
+          .animateToPage(
+            panel.index,
+            duration: motion.duration,
+            curve: motion.curve,
+          )
+          .whenComplete(() {
+            if (!mounted) return;
+            if (_transitTo == panel.index) {
+              setState(() {
+                _transitFrom = null;
+                _transitTo = null;
+              });
+            }
+          });
       return;
     }
     // Apaisado: no hay PageView montado (el controlador no tiene
@@ -475,7 +542,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                   ? 0
                                   : double.infinity,
                             ),
-                            child: ClipRect(child: _buildBottomClusterLive()),
+                            child: ClipRect(
+                              child: _buildBottomClusterLive(lyrics: lyrics),
+                            ),
                           ),
                         ),
                     ],
@@ -675,9 +744,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         child: Stack(
                           children: <Widget>[
                             _fadePanel(
-                              opacity: 1 - (p - 1).clamp(0.0, 1.0),
+                              opacity: playerPanelOpacities(
+                                p,
+                                transitFrom: _transitFrom,
+                                transitTo: _transitTo,
+                              ).lyrics,
                               child: IgnorePointer(
-                                ignoring: p >= 1.5,
+                                ignoring: _activePanel != 1,
                                 child: RepaintBoundary(
                                   child: !_lyricsMounted
                                       ? const SizedBox.expand()
@@ -692,9 +765,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               ),
                             ),
                             _fadePanel(
-                              opacity: (p - 1).clamp(0.0, 1.0),
+                              opacity: playerPanelOpacities(
+                                p,
+                                transitFrom: _transitFrom,
+                                transitTo: _transitTo,
+                              ).queue,
                               child: IgnorePointer(
-                                ignoring: p < 1.5,
+                                ignoring: _activePanel != 2,
                                 child: RepaintBoundary(
                                   child: !_queueMounted
                                       ? const SizedBox.expand()
@@ -803,11 +880,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       fullRect.bottom +
                       20 +
                       (20 - (fullRect.bottom + 20)) * morph,
-                  child: _buildHeader(
-                    player: player,
-                    lyrics: lyrics,
-                    progress: morph,
-                  ),
+                  child: _buildHeader(player: player, progress: morph),
                 ),
               ],
             );
@@ -921,7 +994,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           ),
                         ),
                         const SizedBox(height: 24),
-                        _buildHeader(player: player, lyrics: null, progress: 0),
+                        _buildHeader(player: player, progress: 0),
                         const SizedBox(height: 12),
                         _buildBottomClusterLive(desktop: true),
                       ],
@@ -1109,7 +1182,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     // Header compacto y sin tira de letra: en
                     // apaisado cada dp cuenta para que el panel
                     // de letra/cola tenga alto real.
-                    _buildHeader(player: player, lyrics: null, progress: 1),
+                    _buildHeader(player: player, progress: 1),
                     // Letra/cola en el hueco entre header y
                     // controles; en portada queda libre y los
                     // controles no se mueven al cambiar de página.
@@ -1152,7 +1225,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     ),
                     KeyedSubtree(
                       key: const ValueKey('landscape-player-controls'),
-                      child: _buildBottomClusterLive(compact: true),
+                      child: _buildBottomClusterLive(
+                        compact: true,
+                        lyrics: lyrics,
+                      ),
                     ),
                   ],
                 ),
@@ -1175,11 +1251,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// 0.9 durante la transición y al reposar se cambia por el compacto
   /// (18) a tamaño nativo; los iconos crecen 24→28 con su propia
   /// escala. El mismo recorrido, sin rebotes ni re-layouts.
-  Widget _buildHeader({
-    required PlayerState player,
-    required LyricsResult? lyrics,
-    required double progress,
-  }) {
+  Widget _buildHeader({required PlayerState player, required double progress}) {
     final p = progress.clamp(0.0, 1.0);
     final transitioning = p > 0.001 && p < 0.999;
     final compact = p >= 0.999;
@@ -1344,21 +1416,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             ),
           ],
         ),
-        // Tira de la línea que suena (Mornye `PlayerLyricPreview`):
-        // se desvanece al abrir letra/cola.
-        if (lyrics != null)
-          Opacity(
-            opacity: (1.0 - p * 2.5).clamp(0.0, 1.0),
-            child: Consumer(
-              builder: (context, ref, _) => _LyricsStrip(
-                lyrics: lyrics,
-                positionMs: ref.watch(
-                  playerStateProvider.select((s) => s.positionMs),
-                ),
-                onTap: () => _goToPage(PlayerPanel.lyrics),
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -1370,7 +1427,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// Cluster vivo sin reconstruir todo por tick de posición: el
   /// exterior solo observa campos que cambian de verdad; la posición
   /// la observa únicamente la franja de seek/tiempos de adentro.
-  Widget _buildBottomClusterLive({bool desktop = false, bool compact = false}) {
+  Widget _buildBottomClusterLive({
+    bool desktop = false,
+    bool compact = false,
+    LyricsResult? lyrics,
+  }) {
     return Consumer(
       builder: (context, ref, _) {
         ref.watch(
@@ -1394,6 +1455,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           player: ref.read(playerStateProvider),
           desktop: desktop,
           compact: compact,
+          lyrics: lyrics,
         );
       },
     );
@@ -1403,6 +1465,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     required PlayerState player,
     bool desktop = false,
     bool compact = false,
+    LyricsResult? lyrics,
   }) {
     final host = ref.read(hostChannelProvider);
     final screenHeight = MediaQuery.sizeOf(context).height;
@@ -1424,6 +1487,45 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
+            // 1.0.9+103: la línea de letra va PEGADA encima del
+            // tiempo de reproducción (como BitChord), ya no bajo
+            // los artistas separada del seek. Al abrir letra/cola
+            // se recoge con el progreso de página.
+            if (lyrics != null && lyrics.lines.isNotEmpty)
+              ValueListenableBuilder<double>(
+                valueListenable: _pageProgress,
+                builder: (context, progress, _) {
+                  final visible = (1 - progress.clamp(0.0, 1.0)).clamp(
+                    0.0,
+                    1.0,
+                  );
+                  return ClipRect(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      heightFactor: visible,
+                      child: Opacity(
+                        opacity: visible,
+                        child: Consumer(
+                          builder: (context, ref, _) {
+                            final playback = ref.watch(
+                              playerStateProvider.select(
+                                (s) => (s.positionMs, s.isPlaying),
+                              ),
+                            );
+                            return _LyricsStrip(
+                              lyrics: lyrics,
+                              positionMs: playback.$1,
+                              durationMs: player.durationMs,
+                              isPlaying: playback.$2,
+                              onTap: () => _goToPage(PlayerPanel.lyrics),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
             // Seek + tiempos con pastilla de formato. Solo esta
             // franja observa la posición (tick ~250 ms).
             Consumer(
@@ -1634,18 +1736,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
                     IconButton(
-                      tooltip: _page >= 0.5 && _page < 1.5
+                      tooltip: _activePanel == 1
                           ? context.s.backToPlayer
                           : context.s.lyrics,
                       color: Colors.white,
                       style: IconButton.styleFrom(
-                        backgroundColor: _page >= 0.5 && _page < 1.5
+                        backgroundColor: _activePanel == 1
                             ? Colors.white.withValues(alpha: 0.16)
                             : Colors.transparent,
                       ),
                       icon: const Icon(CupertinoIcons.quote_bubble, size: 27),
                       onPressed: () => _goToPage(
-                        _page >= 0.5 && _page < 1.5
+                        _activePanel == 1
                             ? PlayerPanel.cover
                             : PlayerPanel.lyrics,
                       ),
@@ -1668,13 +1770,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       tooltip: context.s.upNext,
                       color: Colors.white,
                       style: IconButton.styleFrom(
-                        backgroundColor: _page >= 1.5
+                        backgroundColor: _activePanel == 2
                             ? Colors.white.withValues(alpha: 0.16)
                             : Colors.transparent,
                       ),
                       icon: const Icon(CupertinoIcons.list_bullet, size: 27),
                       onPressed: () => _goToPage(
-                        _page >= 1.5 ? PlayerPanel.cover : PlayerPanel.queue,
+                        _activePanel == 2
+                            ? PlayerPanel.cover
+                            : PlayerPanel.queue,
                       ),
                     ),
                   ],
@@ -2049,60 +2153,115 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 }
 
-/// Tira de la línea que suena (Mornye `PlayerLyricPreview`): hueco
-/// 40 dp, `titleMedium` 16 sp w600; picarla abre la letra.
+/// Tira de letra pegada encima del tiempo de reproducción
+/// (1.0.9+103, como BitChord). Con seguimiento sincronizado
+/// muestra ahí mismo la línea que suena, siguiendo la canción;
+/// si la línea no cabe se desliza dentro de su duración real
+/// hasta leerse completa, sin «...». Sin seguimiento, la letra
+/// completa se desliza según la duración de la canción para que
+/// salga entera, también sin «...» aburridos. Nunca se inventan
+/// tiempos por línea: el deslizamiento sin sincronizar es
+/// proporcional a la duración total, como pidió Linejaque.
 class _LyricsStrip extends StatelessWidget {
   const _LyricsStrip({
     required this.lyrics,
     required this.positionMs,
+    required this.durationMs,
+    required this.isPlaying,
     required this.onTap,
   });
 
-  final LyricsResult? lyrics;
+  final LyricsResult lyrics;
   final int positionMs;
+  final int durationMs;
+  final bool isPlaying;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    String? currentLine;
-    final lines = lyrics?.lines;
-    if (lines != null) {
-      for (final line in lines) {
-        if (line.startMs <= positionMs) {
-          currentLine = line.text;
+    final lines = lyrics.lines;
+    final synced = lines.any((line) => line.startMs > 0);
+    final style = Theme.of(context).textTheme.titleMedium?.copyWith(
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      height: 20 / 16,
+      color: Colors.white,
+    );
+
+    final String text;
+    final double fraction;
+    final int spanMs;
+    if (synced) {
+      var index = -1;
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].startMs <= positionMs) {
+          index = i;
         } else {
           break;
         }
       }
+      if (index < 0) {
+        text = '';
+        fraction = 0;
+        spanMs = 0;
+      } else {
+        final line = lines[index];
+        final endMs =
+            line.endMs ??
+            (index + 1 < lines.length
+                ? lines[index + 1].startMs
+                : (durationMs > line.startMs
+                      ? durationMs
+                      : line.startMs + 4000));
+        spanMs = (endMs - line.startMs).clamp(1, 1 << 31);
+        fraction = ((positionMs - line.startMs) / spanMs).clamp(0.0, 1.0);
+        text = line.text.trim();
+      }
+    } else {
+      // Sin seguimiento: la letra completa, en orden, deslizándose
+      // según cuánto dura la canción.
+      text = lines
+          .map((line) => line.text.trim())
+          .where((line) => line.isNotEmpty)
+          .join('   •   ');
+      spanMs = durationMs > 0 ? durationMs : 0;
+      fraction = spanMs > 0 ? (positionMs / spanMs).clamp(0.0, 1.0) : 0;
     }
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: SizedBox(
-        height: 40,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 340),
-            transitionBuilder: (child, animation) {
-              final slide = Tween<Offset>(
-                begin: const Offset(0, 0.33),
-                end: Offset.zero,
-              ).animate(animation);
-              return SlideTransition(
-                position: slide,
-                child: FadeTransition(opacity: animation, child: child),
-              );
-            },
-            child: Text(
-              currentLine ?? '',
-              key: ValueKey<String?>(currentLine),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                height: 20 / 16,
+      child: Padding(
+        // Alineada con el tiempo de la izquierda, pegada al seek.
+        padding: const EdgeInsets.fromLTRB(
+          MornyePlayer.timelinePadding + 8,
+          2,
+          MornyePlayer.timelinePadding + 8,
+          4,
+        ),
+        child: SizedBox(
+          height: 22,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.35),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: _LyricMarquee(
+                key: ValueKey<String>(synced ? text : 'plain-lyrics'),
+                text: text,
+                fraction: fraction,
+                spanMs: spanMs,
+                isPlaying: isPlaying,
+                style: style,
               ),
             ),
           ),
@@ -2110,6 +2269,161 @@ class _LyricsStrip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Marquesina de una línea (o de la letra completa sin
+/// sincronizar): si el texto cabe se queda quieto; si no, se
+/// desliza de principio a fin dentro de su duración, con una
+/// pausa breve al inicio y al final para poder leerlo. El avance
+/// sigue la posición real: pausa lo detiene y un salto de seek
+/// lo recoloca sin convulsionar.
+class _LyricMarquee extends StatefulWidget {
+  const _LyricMarquee({
+    super.key,
+    required this.text,
+    required this.fraction,
+    required this.spanMs,
+    required this.isPlaying,
+    required this.style,
+  });
+
+  final String text;
+  final double fraction;
+  final int spanMs;
+  final bool isPlaying;
+  final TextStyle? style;
+
+  @override
+  State<_LyricMarquee> createState() => _LyricMarqueeState();
+}
+
+class _LyricMarqueeState extends State<_LyricMarquee>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: _duration,
+    value: widget.fraction,
+  );
+  TextPainter? _painter;
+  String? _paintedText;
+  TextStyle? _paintedStyle;
+
+  Duration get _duration =>
+      Duration(milliseconds: widget.spanMs > 0 ? widget.spanMs : 1000);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isPlaying && widget.spanMs > 0) _controller.forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant _LyricMarquee oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.spanMs != oldWidget.spanMs) {
+      _controller.duration = _duration;
+    }
+    // Recolocar solo si la posición real se separó del avance
+    // (seek, cambio de canción): los ticks normales no pelean
+    // con la animación.
+    if ((widget.fraction - _controller.value).abs() > 0.02) {
+      _controller.value = widget.fraction;
+    }
+    if (widget.isPlaying && widget.spanMs > 0) {
+      if (!_controller.isAnimating && _controller.value < 1) {
+        _controller.forward();
+      }
+    } else {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _painter?.dispose();
+    super.dispose();
+  }
+
+  TextPainter _measure() {
+    if (_painter == null ||
+        _paintedText != widget.text ||
+        _paintedStyle != widget.style) {
+      _painter?.dispose();
+      _paintedText = widget.text;
+      _paintedStyle = widget.style;
+      _painter = TextPainter(
+        text: TextSpan(text: widget.text, style: widget.style),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+    }
+    return _painter!;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.text.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = _measure();
+        final overflow = painter.width - constraints.maxWidth;
+        if (overflow <= 0) {
+          return Text(
+            widget.text,
+            maxLines: 1,
+            softWrap: false,
+            style: widget.style,
+          );
+        }
+        return Semantics(
+          label: widget.text.length > 200
+              ? widget.text.substring(0, 200)
+              : widget.text,
+          child: ClipRect(
+            child: CustomPaint(
+              size: Size(constraints.maxWidth, 22),
+              painter: _LyricMarqueePainter(
+                painter: painter,
+                overflow: overflow,
+                progress: _controller,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _LyricMarqueePainter extends CustomPainter {
+  _LyricMarqueePainter({
+    required this.painter,
+    required this.overflow,
+    required this.progress,
+  }) : super(repaint: progress);
+
+  final TextPainter painter;
+  final double overflow;
+  final Animation<double> progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Pausa breve al principio y al final; el resto se desliza
+    // parejo para leerse completo dentro de su duración.
+    final t = progress.value.clamp(0.0, 1.0);
+    final slide = t < 0.08
+        ? 0.0
+        : t > 0.92
+        ? 1.0
+        : (t - 0.08) / 0.84;
+    final y = (size.height - painter.height) / 2;
+    painter.paint(canvas, Offset(-overflow * slide, y));
+  }
+
+  @override
+  bool shouldRepaint(covariant _LyricMarqueePainter oldDelegate) =>
+      oldDelegate.painter != painter || oldDelegate.overflow != overflow;
 }
 
 /// Badge E de explícito (Mornye `ExplicitBadge` en
