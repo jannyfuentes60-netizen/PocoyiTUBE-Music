@@ -912,9 +912,15 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
             Positioned(
               left: 20,
               right: 20,
-              bottom:
-                  MediaQuery.viewInsetsOf(context).bottom +
-                  MediaQuery.viewPaddingOf(context).bottom,
+              // 1.0.8+96: SOLO viewPadding, sin viewInsets. El
+              // Scaffold ya encoge el body con el teclado
+              // (resizeToAvoidBottomInset), así que el fondo del
+              // body ES el borde superior del teclado; sumar
+              // viewInsets otra vez contaba el teclado dos veces
+              // y la barra salía disparada arriba, encimada sobre
+              // el buscador en Buscar. Así queda pegada abajo,
+              // sobre el teclado, y regresa suave al cerrarlo.
+              bottom: MediaQuery.viewPaddingOf(context).bottom,
               child: Consumer(
                 builder: (context, ref, _) => Offstage(
                   // 1.0.8+94: keep-alive. Antes SizedBox.shrink desmontaba

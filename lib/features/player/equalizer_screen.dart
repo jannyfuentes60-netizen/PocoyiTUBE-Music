@@ -14,7 +14,7 @@ import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import '../settings/settings_layout.dart';
 
-/// Pantalla Ecualizador (1.0.8+95), estructura de BitChord adaptada
+/// Pantalla Ecualizador (1.0.8+96), estructura de BitChord adaptada
 /// a PocoyiTUBE: Dinámico con pad de tono y Manual con 7 bandas.
 /// Vive como subpágina (Ajustes → Reproducción o menú ⋯ del
 /// reproductor), así conserva reproductor/secciones y atrás por
@@ -51,6 +51,33 @@ class EqualizerScreen extends ConsumerStatefulWidget {
 class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   int? _draggingBand;
 
+  /// 1.0.8+96: punteros apoyados en un control arrastrable (pad,
+  /// bandas, sliders). Mientras haya uno, la página NO scrollea:
+  /// el gesto se queda en el control 1:1. Antes el reconocedor de
+  /// arrastre del control peleaba en la arena con el del
+  /// CustomScrollView y al mover el punto/bandas se deslizaba
+  /// toda la página. Se bloquea en pointer-down (antes de que
+  /// nazca el arrastre) y se suelta en up/cancel; fuera del
+  /// control la página scrollea normal.
+  final Set<int> _controlPointers = <int>{};
+
+  void _lockPageScroll(PointerDownEvent event) {
+    if (_controlPointers.add(event.pointer) && mounted) setState(() {});
+  }
+
+  void _unlockPageScroll(PointerEvent event) {
+    if (_controlPointers.remove(event.pointer) && mounted) setState(() {});
+  }
+
+  Widget _scrollLocked(Widget child) {
+    return Listener(
+      onPointerDown: _lockPageScroll,
+      onPointerUp: _unlockPageScroll,
+      onPointerCancel: _unlockPageScroll,
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(audioProcessingProvider);
@@ -58,158 +85,131 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Scaffold(
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        slivers: <Widget>[
-          BitChordSettingsHeaderSliver(title: context.s.equalizer),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            sliver: SliverList.list(
-              children: <Widget>[
-                _GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        const Icon(
-                          CupertinoIcons.slider_horizontal_3,
-                          size: 24,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            context.s.equalizer,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                            ),
+      // 1.0.8+96: safe area propia. Desde Ajustes ya venía
+      // consumida (sin doble hueco), pero desde los ⋯ del
+      // reproductor/rola la ruta va a pantalla completa y el
+      // botón regresar quedaba pegado sobre la hora/batería.
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          physics: _controlPointers.isEmpty
+              ? const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                )
+              : const NeverScrollableScrollPhysics(),
+          slivers: <Widget>[
+            BitChordSettingsHeaderSliver(title: context.s.equalizer),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              sliver: SliverList.list(
+                children: <Widget>[
+                  _GlassCard(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          const Icon(
+                            CupertinoIcons.slider_horizontal_3,
+                            size: 24,
                           ),
-                        ),
-                        Ios27Switch(
-                          value: settings.equalizerEnabled,
-                          onChanged: (value) {
-                            HapticFeedback.selectionClick();
-                            notifier.setEqualizerEnabled(value);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
-                  child: Text(
-                    context.s.equalizerSubtitle,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      height: 1.3,
-                    ),
-                  ),
-                ),
-                MornyeSegmentedControl(
-                  labels: <String>[
-                    context.s.equalizerDynamic,
-                    context.s.equalizerManual,
-                  ],
-                  selectedIndex: settings.mode == EqualizerMode.dynamic ? 0 : 1,
-                  samplesBackdrop: false,
-                  onChanged: (index) {
-                    HapticFeedback.selectionClick();
-                    notifier.setMode(
-                      index == 0 ? EqualizerMode.dynamic : EqualizerMode.manual,
-                    );
-                  },
-                ),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.015),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
-                    ),
-                  ),
-                  child: settings.mode == EqualizerMode.dynamic
-                      ? _dynamicSection(context, settings)
-                      : _manualSection(context, settings),
-                ),
-                _sectionHeader(context, context.s.balance),
-                _GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                    child: Column(
-                      children: <Widget>[
-                        _HorizontalSlider(
-                          value: settings.balance,
-                          min: -1,
-                          max: 1,
-                          centerFill: true,
-                          semanticLabel: context.s.balance,
-                          onChanged: notifier.setBalance,
-                          onChangeEnd: () => unawaited(notifier.commit()),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: <Widget>[
-                            Text(
-                              context.s.balanceLeft,
-                              style: _smallStyle(context),
-                            ),
-                            Expanded(
-                              child: Text(
-                                _balanceLabel(context, settings.balance),
-                                textAlign: TextAlign.center,
-                                style: _smallStyle(context).copyWith(
-                                  color: scheme.onSurface,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              context.s.equalizer,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                            Text(
-                              context.s.balanceRight,
-                              style: _smallStyle(context),
-                            ),
-                          ],
-                        ),
-                      ],
+                          ),
+                          Ios27Switch(
+                            value: settings.equalizerEnabled,
+                            onChanged: (value) {
+                              HapticFeedback.selectionClick();
+                              notifier.setEqualizerEnabled(value);
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                if (settings.mode == EqualizerMode.manual) ...<Widget>[
-                  _sectionHeader(context, context.s.preamp),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
+                    child: Text(
+                      context.s.equalizerSubtitle,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                  MornyeSegmentedControl(
+                    labels: <String>[
+                      context.s.equalizerDynamic,
+                      context.s.equalizerManual,
+                    ],
+                    selectedIndex: settings.mode == EqualizerMode.dynamic
+                        ? 0
+                        : 1,
+                    samplesBackdrop: false,
+                    onChanged: (index) {
+                      HapticFeedback.selectionClick();
+                      notifier.setMode(
+                        index == 0
+                            ? EqualizerMode.dynamic
+                            : EqualizerMode.manual,
+                      );
+                    },
+                  ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.015),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: settings.mode == EqualizerMode.dynamic
+                        ? _dynamicSection(context, settings)
+                        : _manualSection(context, settings),
+                  ),
+                  _sectionHeader(context, context.s.balance),
                   _GlassCard(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                       child: Column(
                         children: <Widget>[
-                          _HorizontalSlider(
-                            value: settings.preampDb,
-                            min: -12,
-                            max: 6,
-                            centerValue: 0,
-                            centerFill: true,
-                            semanticLabel: context.s.preamp,
-                            onChanged: (value) =>
-                                notifier.setPreamp(_snapDb(value)),
-                            onChangeEnd: () => unawaited(notifier.commit()),
+                          _scrollLocked(
+                            _HorizontalSlider(
+                              key: const ValueKey<String>('eq-balance'),
+                              value: settings.balance,
+                              min: -1,
+                              max: 1,
+                              centerFill: true,
+                              semanticLabel: context.s.balance,
+                              onChanged: notifier.setBalance,
+                              onChangeEnd: () => unawaited(notifier.commit()),
+                            ),
                           ),
                           const SizedBox(height: 6),
                           Row(
                             children: <Widget>[
-                              Text('-12 dB', style: _smallStyle(context)),
+                              Text(
+                                context.s.balanceLeft,
+                                style: _smallStyle(context),
+                              ),
                               Expanded(
                                 child: Text(
-                                  '${_formatDb(settings.preampDb)} dB',
+                                  _balanceLabel(context, settings.balance),
                                   textAlign: TextAlign.center,
                                   style: _smallStyle(context).copyWith(
                                     color: scheme.onSurface,
@@ -217,99 +217,147 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                   ),
                                 ),
                               ),
-                              Text('+6 dB', style: _smallStyle(context)),
+                              Text(
+                                context.s.balanceRight,
+                                style: _smallStyle(context),
+                              ),
                             ],
                           ),
                         ],
                       ),
                     ),
                   ),
-                ],
-                _sectionHeader(context, context.s.audioEnhancement),
-                _GlassCard(
-                  child: Column(
-                    children: <Widget>[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            const Icon(CupertinoIcons.waveform, size: 24),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Text(
-                                context.s.audioEnhancement,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            Ios27Switch(
-                              value: settings.enhancementEnabled,
-                              onChanged: (value) {
-                                HapticFeedback.selectionClick();
-                                notifier.setEnhancementEnabled(value);
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SettingsRowDivider(indent: 16),
-                      Padding(
+                  if (settings.mode == EqualizerMode.manual) ...<Widget>[
+                    _sectionHeader(context, context.s.preamp),
+                    _GlassCard(
+                      child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                         child: Column(
                           children: <Widget>[
+                            _scrollLocked(
+                              _HorizontalSlider(
+                                value: settings.preampDb,
+                                min: -12,
+                                max: 6,
+                                centerValue: 0,
+                                centerFill: true,
+                                semanticLabel: context.s.preamp,
+                                onChanged: (value) =>
+                                    notifier.setPreamp(_snapDb(value)),
+                                onChangeEnd: () => unawaited(notifier.commit()),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
                             Row(
                               children: <Widget>[
+                                Text('-12 dB', style: _smallStyle(context)),
                                 Expanded(
                                   child: Text(
-                                    context.s.enhancementIntensity,
-                                    style: theme.textTheme.bodyLarge,
+                                    '${_formatDb(settings.preampDb)} dB',
+                                    textAlign: TextAlign.center,
+                                    style: _smallStyle(context).copyWith(
+                                      color: scheme.onSurface,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                                Text(
-                                  '${(settings.enhancementIntensity * 100).round()}%',
-                                  style: _smallStyle(context).copyWith(
-                                    color: scheme.onSurface,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
+                                Text('+6 dB', style: _smallStyle(context)),
                               ],
-                            ),
-                            const SizedBox(height: 10),
-                            _HorizontalSlider(
-                              value: settings.enhancementIntensity,
-                              min: 0,
-                              max: 1,
-                              semanticLabel: context.s.enhancementIntensity,
-                              onChanged: notifier.setEnhancementIntensity,
-                              onChangeEnd: () => unawaited(notifier.commit()),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-                  child: Text(
-                    '${context.s.audioEnhancementSubtitle} '
-                    '${context.s.castProcessingNote}',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      height: 1.3,
+                    ),
+                  ],
+                  _sectionHeader(context, context.s.audioEnhancement),
+                  _GlassCard(
+                    child: Column(
+                      children: <Widget>[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              const Icon(CupertinoIcons.waveform, size: 24),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Text(
+                                  context.s.audioEnhancement,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Ios27Switch(
+                                value: settings.enhancementEnabled,
+                                onChanged: (value) {
+                                  HapticFeedback.selectionClick();
+                                  notifier.setEnhancementEnabled(value);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SettingsRowDivider(indent: 16),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                          child: Column(
+                            children: <Widget>[
+                              Row(
+                                children: <Widget>[
+                                  Expanded(
+                                    child: Text(
+                                      context.s.enhancementIntensity,
+                                      style: theme.textTheme.bodyLarge,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${(settings.enhancementIntensity * 100).round()}%',
+                                    style: _smallStyle(context).copyWith(
+                                      color: scheme.onSurface,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              _scrollLocked(
+                                _HorizontalSlider(
+                                  value: settings.enhancementIntensity,
+                                  min: 0,
+                                  max: 1,
+                                  semanticLabel: context.s.enhancementIntensity,
+                                  onChanged: notifier.setEnhancementIntensity,
+                                  onChangeEnd: () =>
+                                      unawaited(notifier.commit()),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                    child: Text(
+                      '${context.s.audioEnhancementSubtitle} '
+                      '${context.s.castProcessingNote}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
-        ],
+            const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
+          ],
+        ),
       ),
     );
   }
@@ -381,20 +429,23 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                     children: <Widget>[
                       for (var i = 0; i < 7; i++)
                         Expanded(
-                          child: _BandSlider(
-                            label: AudioProcessingSettings.bandLabels[i],
-                            value: settings.bandsDb[i],
-                            animate: _draggingBand != i,
-                            onChanged: (value) {
-                              if (_draggingBand != i) {
-                                setState(() => _draggingBand = i);
-                              }
-                              notifier.setBand(i, value);
-                            },
-                            onChangeEnd: () {
-                              setState(() => _draggingBand = null);
-                              unawaited(notifier.commit());
-                            },
+                          child: _scrollLocked(
+                            _BandSlider(
+                              key: ValueKey<String>('eq-band-$i'),
+                              label: AudioProcessingSettings.bandLabels[i],
+                              value: settings.bandsDb[i],
+                              animate: _draggingBand != i,
+                              onChanged: (value) {
+                                if (_draggingBand != i) {
+                                  setState(() => _draggingBand = i);
+                                }
+                                notifier.setBand(i, value);
+                              },
+                              onChangeEnd: () {
+                                setState(() => _draggingBand = null);
+                                unawaited(notifier.commit());
+                              },
+                            ),
                           ),
                         ),
                     ],
@@ -464,11 +515,14 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: _TonePad(
-                  x: settings.toneX,
-                  y: settings.toneY,
-                  onChanged: notifier.setTone,
-                  onChangeEnd: () => unawaited(notifier.commit()),
+                child: _scrollLocked(
+                  _TonePad(
+                    key: const ValueKey<String>('eq-tone-pad'),
+                    x: settings.toneX,
+                    y: settings.toneY,
+                    onChanged: notifier.setTone,
+                    onChangeEnd: () => unawaited(notifier.commit()),
+                  ),
                 ),
               ),
               Padding(
@@ -652,58 +706,61 @@ class _EqualizerPresetsScreen extends ConsumerWidget {
     final settings = ref.watch(audioProcessingProvider);
     final notifier = ref.read(audioProcessingProvider.notifier);
     return Scaffold(
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        slivers: <Widget>[
-          BitChordSettingsHeaderSliver(title: context.s.preset),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            sliver: SliverList.list(
-              children: <Widget>[
-                _GlassCard(
-                  child: Column(
-                    children: <Widget>[
-                      for (
-                        var i = 0;
-                        i < AudioProcessingSettings.presets.length;
-                        i++
-                      ) ...<Widget>[
-                        if (i > 0) const SettingsRowDivider(indent: 16),
-                        _presetRow(
-                          context,
-                          label: context.s.equalizerPresetName(
-                            AudioProcessingSettings.presets[i].id,
-                          ),
-                          selected:
-                              settings.presetId ==
-                              AudioProcessingSettings.presets[i].id,
-                          onTap: () {
-                            notifier.applyPreset(
-                              AudioProcessingSettings.presets[i].id,
-                            );
-                            Navigator.of(context).maybePop();
-                          },
-                        ),
-                      ],
-                      if (settings.presetId == 'custom') ...<Widget>[
-                        const SettingsRowDivider(indent: 16),
-                        _presetRow(
-                          context,
-                          label: context.s.equalizerPresetName('custom'),
-                          selected: true,
-                          onTap: () => Navigator.of(context).maybePop(),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
           ),
-          const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
-        ],
+          slivers: <Widget>[
+            BitChordSettingsHeaderSliver(title: context.s.preset),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              sliver: SliverList.list(
+                children: <Widget>[
+                  _GlassCard(
+                    child: Column(
+                      children: <Widget>[
+                        for (
+                          var i = 0;
+                          i < AudioProcessingSettings.presets.length;
+                          i++
+                        ) ...<Widget>[
+                          if (i > 0) const SettingsRowDivider(indent: 16),
+                          _presetRow(
+                            context,
+                            label: context.s.equalizerPresetName(
+                              AudioProcessingSettings.presets[i].id,
+                            ),
+                            selected:
+                                settings.presetId ==
+                                AudioProcessingSettings.presets[i].id,
+                            onTap: () {
+                              notifier.applyPreset(
+                                AudioProcessingSettings.presets[i].id,
+                              );
+                              Navigator.of(context).maybePop();
+                            },
+                          ),
+                        ],
+                        if (settings.presetId == 'custom') ...<Widget>[
+                          const SettingsRowDivider(indent: 16),
+                          _presetRow(
+                            context,
+                            label: context.s.equalizerPresetName('custom'),
+                            selected: true,
+                            onTap: () => Navigator.of(context).maybePop(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
+          ],
+        ),
       ),
     );
   }
@@ -765,6 +822,7 @@ class _GlassCard extends StatelessWidget {
 
 class _BandSlider extends StatelessWidget {
   const _BandSlider({
+    super.key,
     required this.label,
     required this.value,
     required this.animate,
@@ -914,6 +972,7 @@ class _BandSlider extends StatelessWidget {
 
 class _TonePad extends StatelessWidget {
   const _TonePad({
+    super.key,
     required this.x,
     required this.y,
     required this.onChanged,
@@ -1024,6 +1083,7 @@ class _ToneDotsPainter extends CustomPainter {
 
 class _HorizontalSlider extends StatelessWidget {
   const _HorizontalSlider({
+    super.key,
     required this.value,
     required this.min,
     required this.max,
