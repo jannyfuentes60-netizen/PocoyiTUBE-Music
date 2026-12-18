@@ -255,19 +255,14 @@ class PlayerManager(private val context: Context) {
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
-                enableOffload: Boolean,
             ): AudioSink {
+                // Media3 1.5.1: buildAudioSink solo recibe float y
+                // playback params; DefaultAudioSink.Builder no tiene
+                // setOffloadMode (llegó en una versión posterior).
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(
                         enableAudioTrackPlaybackParams
-                    )
-                    .setOffloadMode(
-                        if (enableOffload) {
-                            DefaultAudioSink.OFFLOAD_MODE_ENABLED_GAPLESS_REQUIRED
-                        } else {
-                            DefaultAudioSink.OFFLOAD_MODE_DISABLED
-                        }
                     )
                     .setAudioProcessors(
                         arrayOf<AudioProcessor>(dspProcessor)
