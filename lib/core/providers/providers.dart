@@ -204,6 +204,13 @@ final homeSectionsProvider = FutureProvider<List<HomeSection>>((ref) async {
   return host.getHomeSections();
 });
 
+/// Mixes de Radio (1.0.9+99): FEmusic_mixed_for_you con cuenta,
+/// recomendados sin sesión. Error real si YouTube no devuelve.
+final radioMixesProvider = FutureProvider<List<RadioMix>>((ref) async {
+  final host = ref.watch(hostChannelProvider);
+  return host.getRadioMixes();
+});
+
 /// Contador para forzar una re-lectura de las descargas: al encolar,
 /// borrar, cancelar o reintentar, `DownloadsNotifier` re-lee Room y
 /// actualiza la lista en el sitio (5.0: ya NO recrea el provider ni

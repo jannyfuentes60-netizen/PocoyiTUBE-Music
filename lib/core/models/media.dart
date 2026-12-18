@@ -171,6 +171,20 @@ class MediaItem {
   );
 }
 
+/// Mix de Radio (1.0.9+99): tarjeta real de la página
+/// FEmusic_mixed_for_you de YouTube Music (o mix recomendado sin
+/// sesión) y su título en inglés, que es el que dice qué tipo de
+/// mix es en cualquier idioma (mismo mecanismo que BitChord).
+class RadioMix {
+  const RadioMix({required this.item, required this.englishTitle});
+  factory RadioMix.fromJson(Map<String, dynamic> json) => RadioMix(
+    item: MediaItem.fromJson(json),
+    englishTitle: json['englishTitle'] as String? ?? json['title'] as String? ?? '',
+  );
+  final MediaItem item;
+  final String englishTitle;
+}
+
 /// Resultados de Buscar ya separados por tipo (5.5). Los artistas
 /// vienen filtrados a páginas de artista registradas en YouTube
 /// Music; los perfiles/canales cualquiera no entran aquí.

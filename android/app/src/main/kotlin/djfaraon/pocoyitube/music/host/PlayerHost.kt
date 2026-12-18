@@ -350,6 +350,74 @@ class PlayerHost(
         }
     }
 
+    // 1.0.9+99 restauración de sesión: cola guardada en pausa,
+    // sin resolver nada hasta que el usuario pica play. Si el
+    // servicio seguía vivo (rola cargada), no se toca.
+    private data class RestoredPending(
+        val queue: List<MediaItem>,
+        val index: Int,
+        val positionMs: Long,
+    )
+    private var restoredPending: RestoredPending? = null
+
+    fun restoreSession(
+        queue: List<MediaItem>,
+        index: Int,
+        positionMs: Long,
+        durationMs: Long,
+        radio: Boolean,
+        radioTitle: String?,
+    ) {
+        if (queue.isEmpty()) return
+        if (playerManager.state.value.current != null) return
+        connectAutoplayRefill()
+        val safeIndex = index.coerceIn(0, queue.size - 1)
+        radioActive = radio
+        this.radioTitle = if (radio) radioTitle else null
+        radioLoading = false
+        radioError = null
+        synchronized(radioRecentIds) { radioRecentIds.clear() }
+        if (radio) queue.forEach { rememberRadio(it.id) }
+        lastQueueContext = queue.drop(safeIndex)
+        orderedCollectionActive = radio && queue.size > safeIndex + 1
+        restoredPending = RestoredPending(queue, safeIndex, positionMs)
+        playerManager.restorePaused(queue, safeIndex, positionMs, durationMs)
+        AppLog.logAction(
+            context,
+            "sesión restaurada: ${queue[safeIndex].title} en ${positionMs}ms" +
+                if (radio) " (radio ${this.radioTitle})" else ""
+        )
+    }
+
+    /** Play/pausa: si hay sesión restaurada sin resolver, play la
+     * resuelve y reanuda en su posición; si no, toggle normal. */
+    fun togglePlay() {
+        val pending = restoredPending
+        if (pending == null) {
+            playerManager.togglePlay()
+            return
+        }
+        restoredPending = null
+        val item = pending.queue[pending.index]
+        playStream(
+            item = item,
+            isVideo = item.isVideo,
+            queueContext = pending.queue.drop(pending.index),
+            fromSearch = false,
+            orderedCollection = true,
+            radio = radioActive,
+            radioTitle = radioTitle,
+            startPositionMs = pending.positionMs,
+        ) { ok, message ->
+            if (!ok) {
+                AppLog.logAction(
+                    context,
+                    "sesión restaurada no resolvió: $message"
+                )
+            }
+        }
+    }
+
     fun playStream(
         item: MediaItem,
         isVideo: Boolean,
@@ -358,6 +426,7 @@ class PlayerHost(
         orderedCollection: Boolean = false,
         radio: Boolean = false,
         radioTitle: String? = null,
+        startPositionMs: Long = 0L,
         onDone: (Boolean, String?) -> Unit,
     ) {
         connectAutoplayRefill()
@@ -390,8 +459,11 @@ class PlayerHost(
         // se resuelven todas de golpe.
         val startIndex =
             queueContext.indexOfFirst { it.id == item.id }.takeIf { it >= 0 } ?: 0
-        orderedCollectionActive = !radio && orderedCollection && queueContext.isNotEmpty()
-        val queueItems = if (radio || queueContext.isEmpty() || fromSearch) {
+        // 1.0.9+99: un mix de Radio trae su cola real: entra en
+        // orden como colección y al acabarse sigue el relleno
+        // infinito de similares (radio sigue activa).
+        orderedCollectionActive = orderedCollection && queueContext.isNotEmpty()
+        val queueItems = if (queueContext.isEmpty() || fromSearch) {
             listOf(item)
         } else if (orderedCollectionActive) {
             listOf(item) + queueContext.drop(startIndex + 1)
@@ -402,6 +474,8 @@ class PlayerHost(
                 .take(10)
         }
         lastQueueContext = queueItems
+        if (radio) queueItems.forEach { rememberRadio(it.id) }
+        restoredPending = null
         // La pastilla sale AL INSTANTE con la rola y "Cargando…": el
         // reproductor completo se abre al picar la pastilla.
         playerManager.showLoadingTrack(

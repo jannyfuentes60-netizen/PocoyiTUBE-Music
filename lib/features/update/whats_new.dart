@@ -177,6 +177,27 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
             'short repeats; Up Next shows what is coming, lets you '
             'exit radio and retry if the source fails.',
       ),
+      99: (
+        es:
+            'PocoyiTUBE Music 1.0.9 (prueba)\n\n'
+            '• Nueva sección Radio: los mixes que YouTube Music '
+            'hace según los gustos de tu cuenta, o mixes '
+            'recomendados sin sesión. Pica uno y arranca al '
+            'instante con su cola y relleno infinito.\n'
+            '• Si la app se cierra en Buscar o Biblioteca '
+            'escuchando una rola, al abrir queda como estaba: '
+            'misma sección, misma rola y posición, lista para '
+            'reanudar.',
+        en:
+            'PocoyiTUBE Music 1.0.9 (test)\n\n'
+            '• New Radio section: the mixes YouTube Music makes '
+            'from your account taste, or recommended mixes '
+            'signed out. Tap one and it starts instantly with '
+            'its queue and infinite refill.\n'
+            '• If the app closes in Search or Library while a '
+            'song is playing, reopening restores the same '
+            'section, song and position, ready to resume.',
+      ),
     };
 
 /// Notas de novedades para [baseVersionCode] en [languageCode]

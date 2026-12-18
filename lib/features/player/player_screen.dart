@@ -132,7 +132,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// estados redondeados van por `_page`).
   final ValueNotifier<double> _pageProgress = ValueNotifier<double>(0);
   double _page = 0;
-  bool _artistsExpanded = false;
   bool _seeking = false;
   double _seekValue = 0;
   bool _showVolume = true;
@@ -1184,14 +1183,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final textScale = transitioning ? (20 - 2 * p) / 20 : 1.0;
     final iconScale = transitioning ? (24 + 4 * p) / 24 : 1.0;
     final channel = player.channel ?? '';
-    final artists = channel
-        .split(RegExp(r'\s*,\s*|\s+&\s+|\s+ft\.?\s+|\s+feat\.?\s+'))
-        .where((a) => a.isNotEmpty)
-        .toList();
-    final multiArtist = artists.length > 1;
-    final artistText = _artistsExpanded || !multiArtist
-        ? channel
-        : '${artists.first} …';
+    // 1.0.9+99: artista completo tal cual lo manda la metadata,
+    // sin colapsar a "primero …" (se veía recortado/incompleto).
+    final artistText = channel;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -1217,31 +1211,39 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       onTap: p >= 0.5
                           ? () => _goToPage(PlayerPanel.cover)
                           : null,
-                      child: _MarqueeText(
-                        player.title ?? context.s.noTrack,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontSize: titleSize,
-                          height: MornyePlayer.headerLineHeight,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                        explicit: player.explicit,
-                        playing: player.isPlaying,
+                      // 1.0.9+99: título en una línea con ellipsis
+                      // limpio; la marquesina duplicada se veía
+                      // encimada/desalineada en títulos largos.
+                      child: Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              player.title ?? context.s.noTrack,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(
+                                    fontSize: titleSize,
+                                    height: MornyePlayer.headerLineHeight,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                            ),
+                          ),
+                          if (player.explicit) ...<Widget>[
+                            const SizedBox(width: 6),
+                            const _ExplicitBadge(),
+                          ],
+                        ],
                       ),
                     ),
                     const SizedBox(height: 2),
                     GestureDetector(
-                      onTap: multiArtist
-                          ? () => setState(
-                              () => _artistsExpanded = !_artistsExpanded,
-                            )
-                          : () => _openArtistSmoothly(_currentItem(player)),
+                      onTap: () => _openArtistSmoothly(_currentItem(player)),
                       child: Text(
                         artistText,
-                        maxLines: _artistsExpanded ? null : 1,
-                        overflow: _artistsExpanded
-                            ? TextOverflow.visible
-                            : TextOverflow.ellipsis,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           fontSize: artistSize,
                           height: MornyePlayer.headerLineHeight,
@@ -1251,24 +1253,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         ),
                       ),
                     ),
-                    if (multiArtist)
-                      GestureDetector(
-                        onTap: () => setState(
-                          () => _artistsExpanded = !_artistsExpanded,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            _artistsExpanded
-                                ? context.s.viewLess
-                                : context.s.viewMore,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                          ),
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -1445,13 +1429,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 final positionMs = ref.watch(
                   playerStateProvider.select((s) => s.positionMs),
                 );
-                final enhancementOn =
-                    !isDesktopPlatform &&
-                    ref.watch(
-                      audioProcessingProvider.select(
-                        (s) => s.enhancementEnabled,
-                      ),
-                    );
                 final sliderValue = _seeking
                     ? _seekValue
                     : (player.durationMs > 0
@@ -1518,38 +1495,40 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                             color: Colors.white,
                                           ),
                                         )
-                                      : Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: <Widget>[
-                                            if (qualityLabel.isNotEmpty)
-                                              _QualityBadge(
-                                                label: qualityLabel,
-                                              ),
-                                            if (enhancementOn) ...<Widget>[
+                                      // 1.0.9+99: sin pastilla
+                                      // "Mejora DSP" (BitChord no la
+                                      // dice; la mejora sigue en el
+                                      // ecualizador). Formato/radio/
+                                      // tempo se encogen antes que
+                                      // encimarse con los tiempos.
+                                      : FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: <Widget>[
                                               if (qualityLabel.isNotEmpty)
-                                                const SizedBox(width: 6),
-                                              _QualityBadge(
-                                                label:
-                                                    context.s.enhancementBadge,
-                                              ),
+                                                _QualityBadge(
+                                                  label: qualityLabel,
+                                                ),
+                                              if (player
+                                                  .radioActive) ...<Widget>[
+                                                if (qualityLabel.isNotEmpty)
+                                                  const SizedBox(width: 6),
+                                                _QualityBadge(
+                                                  label:
+                                                      context.s.radioInfinite,
+                                                ),
+                                              ],
+                                              if (showTempoBadge) ...<Widget>[
+                                                if (qualityLabel.isNotEmpty ||
+                                                    player.radioActive)
+                                                  const SizedBox(width: 6),
+                                                _TempoBadge(
+                                                  speed: player.playbackSpeed,
+                                                ),
+                                              ],
                                             ],
-                                            if (player.radioActive) ...<Widget>[
-                                              if (qualityLabel.isNotEmpty ||
-                                                  enhancementOn)
-                                                const SizedBox(width: 6),
-                                              _QualityBadge(
-                                                label: context.s.radioInfinite,
-                                              ),
-                                            ],
-                                            if (showTempoBadge) ...<Widget>[
-                                              if (qualityLabel.isNotEmpty ||
-                                                  enhancementOn)
-                                                const SizedBox(width: 6),
-                                              _TempoBadge(
-                                                speed: player.playbackSpeed,
-                                              ),
-                                            ],
-                                          ],
+                                          ),
                                         ),
                                 ),
                               ),
@@ -1975,9 +1954,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final mode = settings.mode == EqualizerMode.dynamic
         ? context.s.equalizerDynamic
         : context.s.equalizerPresetName(settings.presetId);
-    return settings.enhancementEnabled
-        ? '$mode · ${context.s.enhancementBadge}'
-        : mode;
+    // Sin texto "Mejora DSP" en el reproductor (1.0.9+99).
+    return mode;
   }
 
   void _shareLyrics(BuildContext context, PlayerState player) {
@@ -2113,180 +2091,6 @@ class _LyricsStrip extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Título con marquee (Mornye `OverflowMarquee`): si el texto no cabe,
-/// se desplaza solo en un bucle sin costura; si cabe, queda fijo.
-///
-/// El original, sin atajos: hueco de 32 dp entre copias, pausa de 3 s
-/// antes de cada pasada, 28 dp/s lineal, y al terminar la pasada el
-/// offset vuelve a 0 sin que se note (la segunda copia queda donde
-/// estaba la primera). En pausa termina la pasada en curso y descansa
-/// al inicio. El badge E (si lo hay) rueda con el título y cuenta en
-/// la medida del desborde.
-class _MarqueeText extends StatefulWidget {
-  const _MarqueeText(
-    this.text, {
-    required this.style,
-    this.explicit = false,
-    this.playing = true,
-  });
-
-  final String text;
-  final TextStyle? style;
-
-  /// Badge E de explícito, pegado al título (Mornye
-  /// `ExplicitTrackTitle`, hueco 6).
-  final bool explicit;
-
-  /// En pausa descansa al inicio; sonando, rueda.
-  final bool playing;
-
-  @override
-  State<_MarqueeText> createState() => _MarqueeTextState();
-}
-
-class _MarqueeTextState extends State<_MarqueeText> {
-  static const _gap = 32.0;
-
-  final ScrollController _controller = ScrollController();
-  final GlobalKey _contentKey = GlobalKey();
-  Timer? _pause;
-  int _generation = 0;
-  bool _overflows = false;
-  bool _passInFlight = false;
-  double? _lastWidth;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-  }
-
-  @override
-  void didUpdateWidget(_MarqueeText oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text ||
-        oldWidget.explicit != widget.explicit ||
-        oldWidget.style?.fontSize != widget.style?.fontSize) {
-      _restart();
-    } else if (oldWidget.playing != widget.playing) {
-      _pause?.cancel();
-      if (widget.playing && _overflows && !_passInFlight) {
-        _scheduleCycle(_generation);
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _pause?.cancel();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _restart() {
-    _pause?.cancel();
-    _generation++;
-    _passInFlight = false;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-  }
-
-  void _measure() {
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize || !mounted) return;
-    _lastWidth = box.size.width;
-    final content =
-        _contentKey.currentContext?.findRenderObject() as RenderBox?;
-    if (content == null || !content.hasSize) return;
-    final overflows = content.size.width > box.size.width + 0.5;
-    if (overflows != _overflows) setState(() => _overflows = overflows);
-    if (_controller.hasClients && _controller.offset != 0) {
-      _controller.jumpTo(0);
-    }
-    if (overflows && widget.playing) _scheduleCycle(_generation);
-  }
-
-  /// El morph portada↔compacto estrecha el hueco del título: si el
-  /// ancho cambió desde la última medida, se vuelve a medir (Mornye
-  /// reinicia el marquee al cambiar el ancho). Solo mide cuando el
-  /// ancho cambia, para no reiniciar la pausa de 3 s en cada tick
-  /// del reproductor.
-  void _checkWidth() {
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize || !mounted) return;
-    if (_lastWidth != box.size.width) _measure();
-  }
-
-  void _scheduleCycle(int generation) {
-    _pause?.cancel();
-    if (!widget.playing) return;
-    _pause = Timer(const Duration(seconds: 3), () => _cycle(generation));
-  }
-
-  Future<void> _cycle(int generation) async {
-    if (!mounted || generation != _generation || !_controller.hasClients) {
-      return;
-    }
-    final content =
-        _contentKey.currentContext?.findRenderObject() as RenderBox?;
-    if (content == null || !content.hasSize) return;
-    final distance = content.size.width + _gap;
-    _passInFlight = true;
-    await _controller.animateTo(
-      distance,
-      duration: Duration(milliseconds: (distance / 28 * 1000).round()),
-      curve: Curves.linear,
-    );
-    if (!mounted || generation != _generation || !_controller.hasClients) {
-      return;
-    }
-    _passInFlight = false;
-    _controller.jumpTo(0);
-    _scheduleCycle(generation);
-  }
-
-  Widget _contentRow({Key? key}) => Row(
-    key: key,
-    mainAxisSize: MainAxisSize.min,
-    children: <Widget>[
-      Text(
-        widget.text,
-        maxLines: 1,
-        overflow: TextOverflow.visible,
-        style: widget.style,
-      ),
-      if (widget.explicit) ...<Widget>[
-        const SizedBox(width: 6),
-        const _ExplicitBadge(),
-      ],
-    ],
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkWidth());
-    // Como Mornye: el scroll view vive siempre (así la medida del
-    // desborde existe aunque el título quepa); la segunda copia solo
-    // se añade cuando desborda, y si cabe no rueda nada.
-    return SingleChildScrollView(
-      controller: _controller,
-      scrollDirection: Axis.horizontal,
-      physics: const NeverScrollableScrollPhysics(),
-      child: RepaintBoundary(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            _contentRow(key: _contentKey),
-            if (_overflows) ...<Widget>[
-              const SizedBox(width: _gap),
-              ExcludeSemantics(child: IgnorePointer(child: _contentRow())),
-            ],
-          ],
         ),
       ),
     );

@@ -820,6 +820,19 @@ class AppStrings {
     'Radio could not load more songs.',
   );
   String get radioStarted => _t('Radio infinita activada', 'Infinite radio on');
+  String get radio => _t('Radio', 'Radio');
+  String get radioSubtitle => _t(
+    'Mixes de YouTube Music según tus gustos',
+    'YouTube Music mixes based on your taste',
+  );
+  String get radioYours => _t('Tus mixes', 'Your mixes');
+  String get radioLoadFailed =>
+      _t('No se pudieron cargar los mixes', 'Could not load mixes');
+  String get radioEmpty => _t('Sin mixes por ahora', 'No mixes yet');
+  String get radioEmptyHint => _t(
+    'YouTube Music no devolvió mixes. Revisa tu conexión y reintenta.',
+    'YouTube Music returned no mixes. Check your connection and retry.',
+  );
   String get queueLocked => _t('Cola bloqueada', 'Queue locked');
   String get lockQueue => _t('Bloquear cola', 'Lock queue');
   String get emptyQueue => _t('La cola está vacía', 'The queue is empty');

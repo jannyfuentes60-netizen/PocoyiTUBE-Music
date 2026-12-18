@@ -71,6 +71,8 @@ abstract interface class WindowsInnertubeClient {
   /// Played…) la hace esta capa con historial/descargas/layout.
   Future<List<HomeSection>> getHomeSections();
 
+  Future<List<RadioMix>> getRadioMixes();
+
   Future<CategorizedSearchResults> searchCategorized(
     String query, {
     int limit = 40,
@@ -113,6 +115,9 @@ class WindowsInnertubeAdapter implements WindowsInnertubeClient {
 
   @override
   Future<List<HomeSection>> getHomeSections() => _client.getHomeSections();
+
+  @override
+  Future<List<RadioMix>> getRadioMixes() => _client.getRadioMixes();
 
   @override
   Future<CategorizedSearchResults> searchCategorized(
@@ -2045,6 +2050,12 @@ class WindowsHost extends HostChannel {
   }
 
   @override
+  Future<List<RadioMix>> getRadioMixes() async {
+    await _ensureState();
+    return _client.getRadioMixes();
+  }
+
+  @override
   Future<List<String>> searchSuggestions(String query) async {
     try {
       return await _client.searchSuggestions(query);
@@ -2612,6 +2623,8 @@ class WindowsHost extends HostChannel {
   AudioFormatInfo? _currentFormatInfo;
   String? _playbackError;
   // 1.0.9+98 radio infinita (mismo autoplay real que Android).
+  int? _restoredPositionMs;
+  int _restoredDurationMs = 0;
   bool _radioActive = false;
   String? _radioTitle;
   bool _radioLoading = false;
@@ -2657,7 +2670,9 @@ class WindowsHost extends HostChannel {
     final engine = _engine;
     final durationMs = engine != null && engine.duration.inMilliseconds > 0
         ? engine.duration.inMilliseconds
-        : (item?.durationMs ?? 0);
+        : (_restoredDurationMs > 0
+              ? _restoredDurationMs
+              : (item?.durationMs ?? 0));
     final next = PlayerState(
       title: item?.title,
       channel: item?.channel,
@@ -2669,7 +2684,7 @@ class WindowsHost extends HostChannel {
       albumBrowseId: item?.albumBrowseId,
       albumTitle: item?.albumTitle,
       durationMs: durationMs,
-      positionMs: engine?.position.inMilliseconds ?? 0,
+      positionMs: _restoredPositionMs ?? engine?.position.inMilliseconds ?? 0,
       isPlaying: engine?.playing ?? false,
       isBuffering: _isLoadingStream || (engine?.buffering ?? false),
       isLoadingStream: _isLoadingStream,
@@ -2738,9 +2753,9 @@ class WindowsHost extends HostChannel {
     _radioTitle = _radioActive ? (radioTitle ?? media.title) : null;
     _radioError = null;
     _radioLoading = _radioActive;
-    _orderedCollection =
-        !_radioActive && orderedCollection && queue.isNotEmpty && !isLocal;
-    _queue = isLocal || _radioActive
+    _orderedCollection = orderedCollection && queue.isNotEmpty && !isLocal;
+    _restoredPositionMs = null;
+    _queue = isLocal || (_radioActive && queue.isEmpty)
         ? <MediaItem>[media]
         : windowsQueueItems(
             media,
@@ -2759,6 +2774,8 @@ class WindowsHost extends HostChannel {
     // llegar al final de la colección.
     if (!isLocal && !_orderedCollection) {
       unawaited(_attachAutoplayTail(media, generation));
+    } else if (_radioActive) {
+      _radioLoading = false;
     }
     await _openTrack(0, generation: generation, isVideo: isVideo);
   }
@@ -3063,8 +3080,50 @@ class WindowsHost extends HostChannel {
   }
 
   @override
+  Future<void> restoreSession(Map<String, dynamic> snapshot) async {
+    if (_currentItem != null) return;
+    final queue = (snapshot['queue'] as List<dynamic>? ?? <dynamic>[])
+        .whereType<Map<dynamic, dynamic>>()
+        .map((e) => MediaItem.fromJson(Map<String, dynamic>.from(e)))
+        .where((item) => item.id.isNotEmpty && item.title.isNotEmpty)
+        .toList();
+    if (queue.isEmpty) return;
+    _queue = queue;
+    _originalQueue = List<MediaItem>.of(queue);
+    _currentIndex = ((snapshot['currentIndex'] as num?)?.toInt() ?? 0).clamp(
+      0,
+      queue.length - 1,
+    );
+    _restoredPositionMs = (snapshot['positionMs'] as num?)?.toInt() ?? 0;
+    _restoredDurationMs = (snapshot['durationMs'] as num?)?.toInt() ?? 0;
+    _radioActive = snapshot['radioActive'] as bool? ?? false;
+    _radioTitle = snapshot['radioTitle'] as String?;
+    _radioLoading = false;
+    _radioError = null;
+    _orderedCollection = _radioActive && queue.length > _currentIndex + 1;
+    _emitPlayer();
+  }
+
+  @override
   Future<void> togglePlay() async {
     if (_currentItem == null) return;
+    final restored = _restoredPositionMs;
+    if (restored != null) {
+      final item = _currentItem!;
+      final queue = _queue.sublist(_currentIndex);
+      final radio = _radioActive;
+      final radioTitle = _radioTitle;
+      _restoredPositionMs = null;
+      await playStream(
+        item,
+        queue: queue,
+        orderedCollection: true,
+        radio: radio,
+        radioTitle: radioTitle,
+      );
+      if (restored > 0) await seekTo(restored);
+      return;
+    }
     final engine = _resolveEngine();
     if (_ended) {
       _ended = false;

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
+import '../../core/session/session_restore.dart';
 import '../../widgets/bottom_clearance.dart';
 import '../../widgets/desktop_platform.dart';
 import '../../core/theme/mornye_tokens.dart';
@@ -89,6 +90,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   void initState() {
     super.initState();
+    // 1.0.9+99: texto de búsqueda restaurado, sin disparar
+    // sugerencias ni búsqueda al abrir.
+    final savedQuery = SessionStore.current?.searchQuery ?? '';
+    if (savedQuery.isNotEmpty) _controller.text = savedQuery;
     _controller.addListener(_onTextChanged);
     _focusNode.addListener(() {
       if (!mounted) return;
@@ -102,6 +107,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   void _onTextChanged() {
     if (!mounted) return;
+    final saved = SessionStore.current;
+    SessionStore.update(
+      SessionSnapshot(
+        tabIndex: saved?.tabIndex ?? 3,
+        searchQuery: _controller.text,
+        queue: saved?.queue ?? const [],
+        currentIndex: saved?.currentIndex ?? 0,
+        positionMs: saved?.positionMs ?? 0,
+        durationMs: saved?.durationMs ?? 0,
+        radioActive: saved?.radioActive ?? false,
+        radioTitle: saved?.radioTitle,
+      ),
+    );
     final query = _controller.text.trim();
     _suggestTimer?.cancel();
     if (query.isEmpty) {

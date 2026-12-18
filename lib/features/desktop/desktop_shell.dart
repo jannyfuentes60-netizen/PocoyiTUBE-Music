@@ -20,7 +20,7 @@ import '../settings/settings_screen.dart';
 /// Destinos de la barra lateral de PC. Descargas y Ajustes son
 /// destinos propios de escritorio aunque en Android vivan dentro de
 /// Biblioteca / hoja de perfil.
-enum DesktopDestination { home, search, library, downloads, settings }
+enum DesktopDestination { home, radio, search, library, downloads, settings }
 
 /// Interfaz de PC de PocoyiTUBE Music (no un port del teléfono):
 /// barra lateral de vidrio, contenido ancho centrado, reproductor
@@ -51,6 +51,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     switch (destination) {
       case DesktopDestination.home:
         context.go('/home');
+      case DesktopDestination.radio:
+        context.go('/radio');
       case DesktopDestination.search:
         context.go('/search');
       case DesktopDestination.library:
@@ -128,7 +130,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     final branch = widget.navigationShell.currentIndex;
     final branchDestination = switch (branch) {
       0 => DesktopDestination.home,
-      2 => DesktopDestination.search,
+      1 => DesktopDestination.radio,
+      3 => DesktopDestination.search,
       _ => DesktopDestination.library,
     };
     // Ajustes es panel propio sin ruta: manda el destino elegido
@@ -137,7 +140,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     // la rama de Biblioteca.
     final selected = _destination == DesktopDestination.settings
         ? _destination
-        : _destination == DesktopDestination.downloads && branch == 1
+        : _destination == DesktopDestination.downloads && branch == 2
         ? _destination
         : branchDestination;
     return Focus(
@@ -244,6 +247,12 @@ class _DesktopSidebar extends ConsumerWidget {
             dest: DesktopDestination.home,
             label: context.s.home,
             icon: CupertinoIcons.house_fill,
+            badge: 0,
+          ),
+          (
+            dest: DesktopDestination.radio,
+            label: context.s.radio,
+            icon: CupertinoIcons.antenna_radiowaves_left_right,
             badge: 0,
           ),
           (
@@ -578,7 +587,9 @@ class _DesktopQueuePanel extends ConsumerWidget {
                       itemBuilder: (context, index) {
                         final track = queue[index];
                         return _QueueRow(
-                          key: ValueKey('desktop-queue-${track.videoId}-$index'),
+                          key: ValueKey(
+                            'desktop-queue-${track.videoId}-$index',
+                          ),
                           track: track,
                           current: index == currentIndex,
                           onTap: () =>

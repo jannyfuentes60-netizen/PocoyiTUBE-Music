@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'core/providers/providers.dart';
+import 'core/session/session_restore.dart';
 import 'core/providers/runtime_profile_provider.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/pocoyi_font.dart';
@@ -51,6 +52,8 @@ Future<void> main() async {
   // frame ya salga como el usuario lo dejó (sin parpadeo de idioma
   // ni de onboarding en quien ya lo completó).
   final prefs = await prefsFuture;
+  // 1.0.9+99: foto de sesión para reabrir donde quedó.
+  SessionStore.loadFromPrefs(prefs);
   await fontFuture;
   final language = AppLanguage.fromName(
     prefs.getString(AppLanguageNotifier.preferenceKey),

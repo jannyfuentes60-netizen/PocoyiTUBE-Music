@@ -109,6 +109,9 @@ class FakeInnerTube implements WindowsInnertubeClient {
   Future<List<HomeSection>> getHomeSections() async => homeSections;
 
   @override
+  Future<List<RadioMix>> getRadioMixes() async => const <RadioMix>[];
+
+  @override
   Future<CategorizedSearchResults> searchCategorized(
     String query, {
     int limit = 40,

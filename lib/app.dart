@@ -14,6 +14,7 @@ import 'core/settings/app_settings.dart';
 import 'core/theme/mornye_motion.dart';
 import 'core/theme/mornye_tokens.dart';
 import 'core/models/navigation_args.dart';
+import 'core/session/session_restore.dart';
 import 'features/album/album_page.dart';
 import 'features/artist/artist_page.dart';
 import 'features/library/library_pages.dart';
@@ -25,6 +26,7 @@ import 'features/home/edit_home_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/onboarding/initial_setup_screen.dart';
 import 'features/player/player_screen.dart';
+import 'features/radio/radio_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/transitions/transition_editor.dart';
@@ -139,7 +141,13 @@ class PocoyiTubeApp extends ConsumerWidget {
   const PocoyiTubeApp({super.key});
 
   static final GoRouter _router = GoRouter(
-    initialLocation: '/home',
+    // 1.0.9+99: reabrir donde quedó (Buscar/Biblioteca/Radio…).
+    initialLocation: switch (SessionStore.current?.tabIndex ?? 0) {
+      1 => '/radio',
+      2 => '/library',
+      3 => '/search',
+      _ => '/home',
+    },
     routes: <RouteBase>[
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
@@ -150,6 +158,15 @@ class PocoyiTubeApp extends ConsumerWidget {
               GoRoute(
                 path: '/home',
                 builder: (context, state) => const HomeScreen(),
+              ),
+              ..._detailRoutes(),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: '/radio',
+                builder: (context, state) => const RadioScreen(),
               ),
               ..._detailRoutes(),
             ],
@@ -527,6 +544,11 @@ class _Shell extends ConsumerStatefulWidget {
     ),
     (
       label: '',
+      icon: CupertinoIcons.antenna_radiowaves_left_right,
+      activeIcon: CupertinoIcons.antenna_radiowaves_left_right,
+    ),
+    (
+      label: '',
       // Biblioteca tipo pila/librería (captura 5.5). El SDK no trae
       // square_stack_fill (verificado en cupertino icons): activa
       // se distingue por el rojo de Mornye, mismo glifo.
@@ -586,6 +608,16 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     // la app se abrió compartiendo un link de YouTube (arranque en
     // frío). El compartir en caliente llega por `shareUrlStream`.
     WidgetsBinding.instance.addPostFrameCallback((_) => _handleLaunchShare());
+    // 1.0.9+99: restaurar rola/cola/posición/radio en pausa si
+    // el proceso murió; si el servicio seguía vivo, el host no
+    // toca nada. Sin autoplay sorpresivo.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final snapshot = SessionStore.current;
+      if (!mounted || snapshot == null || !snapshot.hasTrack) return;
+      unawaited(
+        ref.read(hostChannelProvider).restoreSession(snapshot.toJson()),
+      );
+    });
     _shareSubscription = ref
         .read(hostChannelProvider)
         .shareUrlStream
@@ -692,7 +724,8 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
 
   List<({String label, IconData icon, IconData activeIcon})>
   _cachedDestinations(BuildContext context) {
-    final key = '${context.s.home}|${context.s.library}|${context.s.search}';
+    final key =
+        '${context.s.home}|${context.s.radio}|${context.s.library}|${context.s.search}';
     if (_destinations == null || _destinationsKey != key) {
       _destinationsKey = key;
       _destinations = <({String label, IconData icon, IconData activeIcon})>[
@@ -702,14 +735,19 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
           activeIcon: _Shell._tabs[0].activeIcon,
         ),
         (
-          label: context.s.library,
+          label: context.s.radio,
           icon: _Shell._tabs[1].icon,
           activeIcon: _Shell._tabs[1].activeIcon,
         ),
         (
-          label: context.s.search,
+          label: context.s.library,
           icon: _Shell._tabs[2].icon,
           activeIcon: _Shell._tabs[2].activeIcon,
+        ),
+        (
+          label: context.s.search,
+          icon: _Shell._tabs[3].icon,
+          activeIcon: _Shell._tabs[3].activeIcon,
         ),
       ];
     }
@@ -767,6 +805,19 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
   }
 
   void _goBranch(int index) {
+    final saved = SessionStore.current;
+    SessionStore.update(
+      SessionSnapshot(
+        tabIndex: index,
+        searchQuery: saved?.searchQuery ?? '',
+        queue: saved?.queue ?? const [],
+        currentIndex: saved?.currentIndex ?? 0,
+        positionMs: saved?.positionMs ?? 0,
+        durationMs: saved?.durationMs ?? 0,
+        radioActive: saved?.radioActive ?? false,
+        radioTitle: saved?.radioTitle,
+      ),
+    );
     widget.navigationShell.goBranch(
       index,
       initialLocation: index == widget.navigationShell.currentIndex,
@@ -789,6 +840,35 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     // al salir de Ver todo).
     ref.listen(chromePinnedProvider, (previous, next) {
       _chrome.sync(next ? false : ref.read(chromeCollapsedProvider));
+    });
+    // 1.0.9+99: guardar la foto de sesión (sección + rola/cola/
+    // posición/radio) con throttle: solo si cambió la rola/cola
+    // o la posición avanzó >=5 s. Escritura debounced en el store.
+    ref.listen(playerStateProvider, (previous, next) {
+      if (!next.hasTrack || next.queue.isEmpty) return;
+      final saved = SessionStore.current;
+      final sameTrack =
+          saved != null &&
+          saved.queue.isNotEmpty &&
+          saved.currentIndex == next.currentIndex &&
+          saved.queue.length == next.queue.length &&
+          saved.queue[saved.currentIndex.clamp(0, saved.queue.length - 1)].id ==
+              next.videoId;
+      if (sameTrack && (next.positionMs - saved.positionMs).abs() < 5000) {
+        return;
+      }
+      SessionStore.update(
+        SessionSnapshot(
+          tabIndex: widget.navigationShell.currentIndex,
+          searchQuery: saved?.searchQuery ?? '',
+          queue: next.queue.map((t) => t.toMediaItem()).toList(),
+          currentIndex: next.currentIndex,
+          positionMs: next.positionMs,
+          durationMs: next.durationMs,
+          radioActive: next.radioActive,
+          radioTitle: next.radioTitle,
+        ),
+      );
     });
     // Discord Rich Presence (1.0.7): se instancia desde el arranque
     // para publicar la rola sin abrir Conexiones; sin cuenta

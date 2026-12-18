@@ -519,7 +519,19 @@ Future<void> startRadio(
     _snack(context, strings.noTracksHere);
     return;
   }
-  await host.playStream(seed, radio: true, radioTitle: item.title);
+  // 1.0.9+99: el mix entra con su cola real en orden y al
+  // acabarse sigue el relleno infinito de similares.
+  final queue = tracks
+      .where((t) => t.browseId == null && t.id.isNotEmpty)
+      .take(50)
+      .toList();
+  await host.playStream(
+    seed,
+    queue: queue,
+    orderedCollection: true,
+    radio: true,
+    radioTitle: item.title,
+  );
   if (context.mounted) _snack(context, strings.radioStarted);
 }
 

@@ -699,7 +699,7 @@ class YoutubeDlRepository(
                 put("client", JSONObject().apply {
                     put("clientName", "WEB_REMIX")
                     put("clientVersion", "1.20240122.01.00")
-                    put("hl", "es")
+                    put("hl", language)
                     put("gl", "MX")
                 })
             })
@@ -825,6 +825,110 @@ class YoutubeDlRepository(
                 throw it
             }
         }
+
+    // 1.0.9+99 Radio como BitChord (mecanismo verificado en su
+    // repo público, código propio): los mixes salen de la página
+    // firmada "Mixed for you" de YouTube Music
+    // (browse FEmusic_mixed_for_you con la sesión de la cuenta),
+    // parseando en profundidad las tarjetas musicTwoRowItemRenderer.
+    // La página se lee dos veces: en español para mostrar y en
+    // inglés para clasificar (el tipo de mix solo lo dice el
+    // título y YouTube lo traduce), emparejando por browseId.
+    // Sin sesión (o si la página firmada viene vacía), mixes
+    // recomendados reales de FEmusic_home/charts: colecciones
+    // cuyo título/ID es de mix. Nada inventado.
+    data class RadioMix(val item: MediaItem, val englishTitle: String)
+
+    suspend fun fetchRadioMixes(): Result<List<RadioMix>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (YouTubeSession.isConnected(context)) {
+                    val shownRoot = ytmusicBrowseJson("FEmusic_mixed_for_you", null)
+                    val shown = shownRoot?.let { collectTwoRowCollections(it) }
+                        .orEmpty()
+                    if (shown.isNotEmpty()) {
+                        val english = runCatching {
+                            ytmusicBrowseJson(
+                                "FEmusic_mixed_for_you", null, language = "en"
+                            )?.let { collectTwoRowCollections(it) }.orEmpty()
+                        }.getOrDefault(emptyList())
+                        val englishTitles = english.associate {
+                            (it.browseId ?: it.title) to it.title
+                        }
+                        AppLog.logAction(
+                            context,
+                            "radio mixes: cuenta -> ${shown.size} mixes"
+                        )
+                        return@runCatching shown.map { item ->
+                            RadioMix(
+                                item,
+                                englishTitles[item.browseId ?: item.title]
+                                    ?: item.title
+                            )
+                        }
+                    }
+                    AppLog.logAction(
+                        context,
+                        "radio mixes: página de cuenta vacía, recomendados"
+                    )
+                }
+                // Sin sesión: mixes recomendados reales del home/charts.
+                val sections = listOf("FEmusic_home", "FEmusic_charts")
+                    .flatMap { fetchYtmusicPage(it).getOrNull().orEmpty() }
+                val seen = HashSet<String>()
+                val mixes = mutableListOf<RadioMix>()
+                for (section in sections) {
+                    for (item in section.items) {
+                        val browseId = item.browseId ?: continue
+                        val text = "${section.title} ${item.title} " +
+                            "${item.channel} ${item.subtitle.orEmpty()}"
+                            .lowercase()
+                        val isMix = "mix" in text || "radio" in text ||
+                            browseId.startsWith("VL") &&
+                            ("RD" in browseId || "mix" in text)
+                        if (!isMix || !seen.add(browseId)) continue
+                        mixes += RadioMix(item, item.title)
+                    }
+                }
+                AppLog.logAction(
+                    context, "radio mixes: recomendados -> ${mixes.size}"
+                )
+                if (mixes.isEmpty()) {
+                    error("YouTube Music no devolvió mixes de radio")
+                }
+                mixes
+            }.onFailure {
+                AppLog.logAction(context, "radio mixes FALLO: ${it.message}")
+                throw it
+            }
+        }
+
+    // Tarjetas de colección (musicTwoRowItemRenderer con browseId)
+    // en cualquier profundidad del JSON, sin duplicados: la página
+    // Mixed for you es una lista plana de esas tarjetas.
+    private fun collectTwoRowCollections(root: JSONObject): List<MediaItem> {
+        val out = mutableListOf<MediaItem>()
+        val seen = HashSet<String>()
+        fun walk(node: Any?) {
+            when (node) {
+                is JSONObject -> {
+                    if (node.has("musicTwoRowItemRenderer")) {
+                        parseYtmusicItem(node)?.let { item ->
+                            val key = item.browseId
+                            if (key != null && seen.add(key)) out += item
+                        }
+                    }
+                    val keys = node.keys()
+                    while (keys.hasNext()) walk(node.opt(keys.next()))
+                }
+                is JSONArray -> for (i in 0 until node.length()) {
+                    walk(node.opt(i))
+                }
+            }
+        }
+        walk(root)
+        return out
+    }
 
     // Recomendaciones ("A continuación") de YouTube Music para un video:
     // el endpoint youtubei "next" con la radio automática RDAMVM<videoId>
@@ -2132,7 +2236,8 @@ class YoutubeDlRepository(
         browseId: String,
         params: String?,
         continuation: String? = null,
-        useAuth: Boolean = true
+        useAuth: Boolean = true,
+        language: String = "es"
     ): JSONObject? {
         // La key es la pública del cliente web de YouTube Music.
         val url = URL(
@@ -2187,7 +2292,8 @@ class YoutubeDlRepository(
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 if (useAuth && YouTubeSession.isConnected(context)) {
                     return ytmusicBrowseJson(
-                        browseId, params, continuation, useAuth = false
+                        browseId, params, continuation, useAuth = false,
+                        language = language
                     )
                 }
                 AppLog.logAction(

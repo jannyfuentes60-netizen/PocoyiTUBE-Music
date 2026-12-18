@@ -1197,6 +1197,47 @@ class PlayerManager(private val context: Context) {
     // stream: el reproductor completo se abre al instante con la imagen
     // y "Cargando…", y la reproducción arranca cuando llega la URL. No
     // toca el ExoPlayer (uri vacía): solo es el estado visible.
+    // 1.0.9+99: cola restaurada en pausa (uri vacía, sin tocar
+    // ExoPlayer ni autoplay): se ve la rola/cola/posición tal
+    // cual quedó; PlayerHost resuelve al picar play.
+    fun restorePaused(
+        items: List<djfaraon.pocoyitube.music.model.MediaItem>,
+        index: Int,
+        positionMs: Long,
+        durationMs: Long,
+    ) {
+        if (items.isEmpty()) return
+        val tracks = items.map { item ->
+            PlayerTrack(
+                title = item.title,
+                channel = item.channel,
+                thumbnailUrl = item.thumbnailUrl,
+                uri = "",
+                isVideo = item.isVideo,
+                videoId = item.id,
+                explicit = item.explicit,
+                artistBrowseId = item.artistBrowseId,
+                albumBrowseId = item.albumBrowseId,
+                albumTitle = item.albumTitle
+            )
+        }
+        val safeIndex = index.coerceIn(0, tracks.size - 1)
+        _positionMs.value = positionMs
+        originalQueue = tracks
+        _state.update {
+            it.copy(
+                queue = tracks,
+                current = tracks[safeIndex],
+                currentIndex = safeIndex,
+                durationMs = durationMs,
+                isPlaying = false,
+                isBuffering = false,
+                isLoadingStream = false,
+                isLiked = isLiked(tracks[safeIndex])
+            )
+        }
+    }
+
     fun showLoadingTrack(title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null) {
         val track = PlayerTrack(
             title, channel, thumbnail, "", isVideo, videoId,

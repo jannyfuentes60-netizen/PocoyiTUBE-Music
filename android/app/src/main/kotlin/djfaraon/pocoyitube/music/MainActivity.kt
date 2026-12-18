@@ -302,6 +302,8 @@ class MainActivity : FlutterFragmentActivity() {
             when (call.method) {
                 "ensureEngineReady" -> ensureEngineReady(result)
                 "getHomeSections" -> getHomeSections(result)
+                "getRadioMixes" -> getRadioMixes(result)
+                "restoreSession" -> restoreSession(call, result)
                 "searchYtmusic" -> searchYtmusic(call, result)
                 "searchSuggestions" -> searchSuggestions(call, result)
                 // 5.5: colección/artista reales, compartir del
@@ -386,7 +388,7 @@ class MainActivity : FlutterFragmentActivity() {
                     playerHost().loadMoreRadio()
                 }
                 "togglePlay" -> runPlayerOp(result) {
-                    container().playerManager.togglePlay()
+                    playerHost().togglePlay()
                 }
                 "seekTo" -> runPlayerOp(result) {
                     val ms = (call.arguments as? Map<*, *>)?.get("ms") as? Number
@@ -829,6 +831,49 @@ class MainActivity : FlutterFragmentActivity() {
             } catch (t: Throwable) {
                 result.success(emptyList<String>())
             }
+        }
+    }
+
+    // 1.0.9+99 Radio: mixes de FEmusic_mixed_for_you con cuenta,
+    // recomendados sin sesión (ver YoutubeDlRepository).
+    private fun getRadioMixes(result: MethodChannel.Result) {
+        hostScope.launch {
+            try {
+                val mixes = container().youtubeDlRepository
+                    .fetchRadioMixes().getOrThrow()
+                result.success(mixes.map { mix ->
+                    mediaToMap(mix.item) + ("englishTitle" to mix.englishTitle)
+                })
+            } catch (t: Throwable) {
+                result.error(
+                    "radio_mixes",
+                    t.message ?: "No se pudieron cargar los mixes",
+                    null
+                )
+            }
+        }
+    }
+
+    // 1.0.9+99: sesión guardada por Dart (cola/posición/radio)
+    // restaurada en pausa si el host no tiene rola viva.
+    private fun restoreSession(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val args = callArgs(call)
+            val queue = (args["queue"] as? List<*>).orEmpty()
+                .filterIsInstance<Map<String, Any?>>()
+                .map { djfaraon.pocoyitube.music.host.mediaFromJson(it) }
+                .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+            playerHost().restoreSession(
+                queue = queue,
+                index = (args["currentIndex"] as? Number)?.toInt() ?: 0,
+                positionMs = (args["positionMs"] as? Number)?.toLong() ?: 0L,
+                durationMs = (args["durationMs"] as? Number)?.toLong() ?: 0L,
+                radio = args["radioActive"] as? Boolean ?: false,
+                radioTitle = args["radioTitle"] as? String,
+            )
+            result.success(null)
+        } catch (t: Throwable) {
+            result.error("restore_session", t.message, null)
         }
     }
 

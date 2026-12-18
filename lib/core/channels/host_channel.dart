@@ -212,6 +212,21 @@ class HostChannel {
     <String, dynamic>{'items': items.map((item) => item.toJson()).toList()},
   );
 
+  /// Mixes de Radio (1.0.9+99): FEmusic_mixed_for_you con la
+  /// cuenta iniciada; sin sesión, mixes recomendados reales.
+  Future<List<RadioMix>> getRadioMixes() async {
+    final result = await _call<List<Object?>>('getRadioMixes');
+    if (result == null) return <RadioMix>[];
+    return (_deepCast(result) as List<dynamic>)
+        .map((e) => RadioMix.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Restaura la sesión guardada (1.0.9+99): cola/posición/radio
+  /// en pausa, sin autoplay. Solo si el host no tiene rola viva.
+  Future<void> restoreSession(Map<String, dynamic> snapshot) =>
+      _call<void>('restoreSession', snapshot);
+
   Future<List<HomeSection>> getHomeSections() async {
     final result = await _call<List<Object?>>('getHomeSections');
     if (result == null) return <HomeSection>[];

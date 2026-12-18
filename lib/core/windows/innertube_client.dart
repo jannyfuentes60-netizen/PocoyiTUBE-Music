@@ -1839,8 +1839,14 @@ class InnerTubeClient {
     String browseId,
     String? params, {
     String? continuation,
+    String? language,
   }) {
     final body = _webRemixContext()..['browseId'] = browseId;
+    if (language != null) {
+      ((body['context'] as Map<String, dynamic>)['client']
+              as Map<String, dynamic>)['hl'] =
+          language;
+    }
     if (params != null && params.trim().isNotEmpty) body['params'] = params;
     if (continuation != null && continuation.trim().isNotEmpty) {
       body['continuation'] = continuation;
@@ -1887,6 +1893,64 @@ class InnerTubeClient {
       return sections;
     }
     return _lastGoodHomeSections;
+  }
+
+  /// Mixes de Radio (1.0.9+99): FEmusic_mixed_for_you (con la
+  /// sesión si el cliente la trae) leída en español e inglés
+  /// para clasificar; sin mixes ahí, recomendados de home/charts.
+  Future<List<RadioMix>> getRadioMixes() async {
+    List<MediaItem> collections(JsonMap? root) {
+      if (root == null) return const <MediaItem>[];
+      final seen = <String>{};
+      final out = <MediaItem>[];
+      for (final section in InnerTubeParser.parseHomeSections(
+        root,
+        source: 'FEmusic_mixed_for_you',
+      )) {
+        for (final item in section.items) {
+          final browseId = item.browseId;
+          if (browseId != null && seen.add(browseId)) out.add(item);
+        }
+      }
+      return out;
+    }
+
+    final shown = collections(await _browseJson('FEmusic_mixed_for_you', null));
+    if (shown.isNotEmpty) {
+      final english = collections(
+        await _browseJson('FEmusic_mixed_for_you', null, language: 'en'),
+      );
+      final englishTitles = <String, String>{
+        for (final item in english) (item.browseId ?? item.title): item.title,
+      };
+      return shown
+          .map(
+            (item) => RadioMix(
+              item: item,
+              englishTitle:
+                  englishTitles[item.browseId ?? item.title] ?? item.title,
+            ),
+          )
+          .toList();
+    }
+    final sections = await getHomeSections();
+    final seen = <String>{};
+    final mixes = <RadioMix>[];
+    for (final section in sections) {
+      for (final item in section.items) {
+        final browseId = item.browseId;
+        if (browseId == null || !seen.add(browseId)) continue;
+        final text =
+            '${section.title} ${item.title} ${item.channel} ${item.subtitle ?? ''}'
+                .toLowerCase();
+        if (!text.contains('mix') && !text.contains('radio')) continue;
+        mixes.add(RadioMix(item: item, englishTitle: item.title));
+      }
+    }
+    if (mixes.isEmpty) {
+      throw InnerTubeException('YouTube Music no devolvió mixes de radio');
+    }
+    return mixes;
   }
 
   /// Sugerencias en vivo (music/get_search_suggestions), espejo
