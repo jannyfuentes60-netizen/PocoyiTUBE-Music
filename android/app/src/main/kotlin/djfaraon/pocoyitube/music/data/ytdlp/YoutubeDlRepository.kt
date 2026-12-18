@@ -853,7 +853,9 @@ class YoutubeDlRepository(
         }
 
     private suspend fun fetchRadioMixesInner(): List<RadioMix> {
-            run {
+        // El resultado del bloque es el retorno de la función: sin
+        // `return` Kotlin marca Missing return statement (CI #290).
+        return run {
                 if (YouTubeSession.isConnected(context)) {
                     // Español e inglés EN PARALELO (antes en serie:
                     // dos browse seguidos al abrir Radio/arrancar).
