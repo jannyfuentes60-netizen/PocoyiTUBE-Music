@@ -124,6 +124,40 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
             '• If the album has animated artwork, it shows up '
             'in the player by itself.',
       ),
+      97: (
+        es:
+            'PocoyiTUBE Music 1.0.8\n\n'
+            '• Ecualizador nuevo: Manual con 7 bandas, presets, '
+            'preamplificador y balance, o Dinámico con pad de tono '
+            'Amplio/Enfocado. Solo suena el modo seleccionado; el '
+            'otro se guarda sin sumarse.\n'
+            '• Mejora DSP por rola al instante y lossless buscando '
+            'solo en segundo plano, sin retrasar al picar, cambiar '
+            'o mezclar con AutoMix.\n'
+            '• Diseño y fluidez renovados: Ajustes como BitChord, '
+            'liquid glass de Mornye, títulos grandes que colapsan '
+            'continuo, Ver todo a todo el espacio y solo el botón '
+            'de 3 puntos en canciones y listas.\n'
+            '• Arreglos de tacto y scroll: primer toque, menús, '
+            'división reproductor/secciones y Buscar con teclado '
+            'sin que la barra se vaya arriba.',
+        en:
+            'PocoyiTUBE Music 1.0.8\n\n'
+            '• New equalizer: Manual with 7 bands, presets, '
+            'preamp and balance, or Dynamic with a Broad/Focused '
+            'tone pad. Only the selected mode affects the sound; '
+            'the other is saved without being added.\n'
+            '• Instant per-song DSP enhancement, with lossless '
+            'searching only in the background so tapping, skipping '
+            'and AutoMix are never delayed.\n'
+            '• Renewed design and fluidity: BitChord-style '
+            'Settings, Mornye liquid glass, large titles that '
+            'collapse continuously, full-space See all pages and '
+            'only the three-dot button on songs and lists.\n'
+            '• Touch and scroll fixes: first tap, menus, the '
+            'player/sections split and Search with the keyboard '
+            'without the bar jumping to the top.',
+      ),
     };
 
 /// Notas de novedades para [baseVersionCode] en [languageCode]
