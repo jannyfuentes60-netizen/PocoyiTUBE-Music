@@ -119,18 +119,21 @@ class MornyeContextMenu extends StatelessWidget {
             ),
           ),
         Flexible(
-          // 1.0.8+93: scroll aislado en su propia capa. Antes
-          // vidrio+contenido compartían el RepaintBoundary del
-          // vertido y cada frame de scroll re-ejecutaba la lente
-          // premium completa. ListView perezoso, sin keep-alives
-          // ni cache, y física que no rebota si todo cabe (el
-          // rubber-band sin extent se sentía como tironeo).
+          // 1.0.8+94: scroll aislado en su propia capa Y filas
+          // pre-construidas. La +93 puso cacheExtent 0: cada fila
+          // que entraba al viewport durante el scroll hacía
+          // build+layout+raster en ese frame y al salir se
+          // destruía (volver = reconstruir otra vez): el tirón
+          // que siguió viendo Linejaque. Son 8-12 filas: se
+          // construyen una vez durante el vertido, tapadas por
+          // el recorte, y scrollear es traslación de capas ya
+          // rasterizadas sobre la lente quieta.
           child: RepaintBoundary(
             child: ListView.builder(
               padding: const EdgeInsets.fromLTRB(0, 10, 0, 24),
               physics: const _MenuScrollPhysics(),
-              scrollCacheExtent: ScrollCacheExtent.pixels(0),
-              addAutomaticKeepAlives: false,
+              scrollCacheExtent: ScrollCacheExtent.pixels(1200),
+              addAutomaticKeepAlives: true,
               itemCount: entries.length,
               itemBuilder: (context, index) {
                 final entry = entries[index];
@@ -202,6 +205,12 @@ class _QuickAction extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
+          // 1.0.8+94: sin InkRipple/highlight compitiendo con el
+          // arranque del scroll; el feedback ya es la luz del
+          // press de vidrio, como Mornye.
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
           onTap: action.onPressed == null
               ? null
               : () {
@@ -279,6 +288,12 @@ class _MenuRow extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
+          // 1.0.8+94: sin InkRipple/highlight compitiendo con el
+          // arranque del scroll; el feedback ya es la luz del
+          // press de vidrio, como Mornye.
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
           onTap: action.onPressed == null
               ? null
               : () {

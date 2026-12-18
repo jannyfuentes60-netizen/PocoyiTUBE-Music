@@ -109,7 +109,7 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('menú 3 puntos: scroll aislado y filas sin press de vidrio', (
+  testWidgets('menú 3 puntos: scroll aislado y filas pre-construidas', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -143,7 +143,10 @@ void main() {
     expect(find.byType(ListView), findsOneWidget);
     final list = tester.widget<ListView>(find.byType(ListView));
     expect(list.physics, isA<BouncingScrollPhysics>());
-    expect(list.scrollCacheExtent, const ScrollCacheExtent.pixels(0));
+    // 1.0.8+94: filas pre-construidas (cache amplio + keep-alives);
+    // con cache 0 cada fila entrante se construía en pleno scroll.
+    expect(list.scrollCacheExtent, const ScrollCacheExtent.pixels(1200));
+    expect(find.text('Opción 11', skipOffstage: false), findsOneWidget);
   });
 
   testWidgets('hoja se arrastra y cierra desde la barrita', (tester) async {

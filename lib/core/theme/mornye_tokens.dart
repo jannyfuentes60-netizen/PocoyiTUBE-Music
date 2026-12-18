@@ -174,7 +174,8 @@ abstract final class PocoyiTheme {
       ),
       behavior: SnackBarBehavior.floating,
       elevation: 0,
-      insetPadding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+      // 1.0.8+94: sobre la barra overlay (126 + aire).
+      insetPadding: const EdgeInsets.fromLTRB(24, 0, 24, 142),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
         side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
@@ -291,7 +292,8 @@ abstract final class PocoyiTheme {
       ),
       behavior: SnackBarBehavior.floating,
       elevation: 0,
-      insetPadding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+      // 1.0.8+94: sobre la barra overlay (126 + aire).
+      insetPadding: const EdgeInsets.fromLTRB(24, 0, 24, 142),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
     ),
     useMaterial3: true,

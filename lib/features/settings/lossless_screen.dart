@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/addons/lossless_addon.dart';
 import '../../core/addons/lossless_addons_provider.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../widgets/bottom_clearance.dart';
 import '../../widgets/mornye_chrome.dart';
 import 'settings_layout.dart';
 
@@ -23,11 +24,12 @@ class LosslessScreen extends StatelessWidget {
         slivers: <Widget>[
           const BitChordSettingsHeaderSliver(title: 'PocoyiTUBE Lossless'),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(0, 8, 0, 96),
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
             sliver: SliverList.list(
               children: const <Widget>[_LosslessSourcesSection()],
             ),
           ),
+          const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
         ],
       ),
     );

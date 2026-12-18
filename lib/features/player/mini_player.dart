@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,9 +33,20 @@ import 'mixing_cover.dart';
 ///   que pinta, con `.select()`: un tick de posición no reconstruye
 ///   la pastilla, la portada ni el Hero.
 class MiniPlayer extends ConsumerStatefulWidget {
-  const MiniPlayer({super.key, this.compact = false, this.bare = false});
+  const MiniPlayer({
+    super.key,
+    this.compact = false,
+    this.compactAmount,
+    this.bare = false,
+  });
 
   final bool compact;
+
+  /// 1.0.8+94: compacidad continua 0..1 de la división de la
+  /// barra. Con esto el botón siguiente se cierra por ancho/
+  /// opacidad y los paddings se mueven con la base, sin recrear
+  /// el MiniPlayer a mitad del morph (el pop de la +93).
+  final ValueListenable<double>? compactAmount;
   final bool bare;
 
   @override
@@ -76,6 +88,19 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
 
     final host = ref.read(hostChannelProvider);
     final theme = Theme.of(context);
+    final compactAmount = widget.compactAmount;
+    double amountOf(double? value) => value ?? (widget.compact ? 1.0 : 0.0);
+    Widget gap() {
+      if (compactAmount == null) {
+        return SizedBox(width: widget.compact ? 8 : 12);
+      }
+      return ValueListenableBuilder<double>(
+        valueListenable: compactAmount,
+        builder: (context, value, _) =>
+            SizedBox(width: 12 - 4 * amountOf(value)),
+      );
+    }
+
     final content = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _openPlayer,
@@ -108,7 +133,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
         height: MornyeBarSizes.playerRowHeight,
         child: Row(
           children: <Widget>[
-            SizedBox(width: widget.compact ? 8 : 12),
+            gap(),
             RepaintBoundary(
               child: Hero(
                 tag: 'now-playing-artwork',
@@ -121,7 +146,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                 ),
               ),
             ),
-            SizedBox(width: widget.compact ? 8 : 12),
+            gap(),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -156,9 +181,35 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                 host.togglePlay();
               },
             ),
-            // Botón siguiente oculto en compacto. Mornye usa
-            // `forward_fill` (no `forward_end_fill`).
-            if (!widget.compact)
+            // Botón siguiente: en compacto se cierra continuo
+            // (1.0.8+94). Mornye usa `forward_fill`.
+            if (compactAmount != null)
+              ValueListenableBuilder<double>(
+                valueListenable: compactAmount,
+                child: IconButton(
+                  icon: const Icon(CupertinoIcons.forward_fill),
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    host.next();
+                  },
+                ),
+                builder: (context, value, child) {
+                  final a = amountOf(value).clamp(0.0, 1.0);
+                  return ClipRect(
+                    child: SizedBox(
+                      width: 48 * (1 - a),
+                      child: IgnorePointer(
+                        ignoring: a > 0.5,
+                        child: ExcludeSemantics(
+                          excluding: a > 0.5,
+                          child: Opacity(opacity: 1 - a, child: child),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              )
+            else if (!widget.compact)
               IconButton(
                 icon: const Icon(CupertinoIcons.forward_fill),
                 onPressed: () {

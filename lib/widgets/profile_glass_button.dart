@@ -1,16 +1,14 @@
-import 'dart:async';
-
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../core/providers/providers.dart';
 import '../core/theme/mornye_motion.dart';
 import '../features/settings/connections_screen.dart';
-import '../features/settings/settings_screen.dart';
 import 'desktop_platform.dart';
 import 'mornye_chrome.dart';
 import 'mornye_glass_press.dart';
@@ -304,33 +302,12 @@ class ProfileGlassFace extends ConsumerWidget {
 
   void _openSettings(BuildContext context, WidgetRef ref) {
     HapticFeedback.selectionClick();
-    // Ajustes a pantalla completa: mientras la hoja está abierta el
-    // shell esconde la barra inferior y la pastilla; al cerrarse
-    // vuelven.
-    final settingsOpen = ref.read(settingsOpenProvider.notifier);
-    settingsOpen.set(true);
-    unawaited(
-      Navigator.of(context, rootNavigator: true)
-          .push<void>(
-            // 1.0.8+92: Ajustes entra deslizando con steady-start,
-            // sin fundido de pantalla completa sobre el vidrio.
-            SteadyPageRoute<void>(
-              transitionDuration: const Duration(milliseconds: 340),
-              reverseTransitionDuration: const Duration(milliseconds: 300),
-              pageBuilder: (context, animation, secondaryAnimation) =>
-                  const SettingsPage(),
-              transitionsBuilder:
-                  (context, animation, secondaryAnimation, child) {
-                    return MornyeSlideTransition(
-                      animation: animation,
-                      begin: const Offset(0, 0.06),
-                      child: child,
-                    );
-                  },
-            ),
-          )
-          .then((_) => settingsOpen.set(false)),
-    );
+    // 1.0.8+94: Ajustes es ruta de la rama (/settings), no del
+    // Navigator raíz. Así el shell conserva visibles y
+    // funcionales el reproductor y las secciones encima de
+    // Ajustes; en el raíz la página tapaba toda la barra.
+    if (GoRouterState.of(context).uri.path == '/settings') return;
+    context.push('/settings');
   }
 }
 

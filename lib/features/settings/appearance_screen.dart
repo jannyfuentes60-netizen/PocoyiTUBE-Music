@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
+import '../../widgets/bottom_clearance.dart';
 import 'settings_layout.dart';
 
 /// Apariencia (5.4): solo ajustes reales.
@@ -57,6 +58,7 @@ class AppearanceScreen extends ConsumerWidget {
             ),
           ),
           SliverToBoxAdapter(child: SettingsNote(text: s.glassNote)),
+          const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
         ],
       ),
     );

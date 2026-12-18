@@ -28,11 +28,9 @@ import 'pocoyi_pressable.dart';
 /// que no es desplazable). Los llamadores ya no traen su propio
 /// tirador, salvo la hoja a pantalla completa de Ajustes.
 ///
-/// Fase 3.8 — `fullScreen: true` (Ajustes, como Mornye): hoja a
-/// pantalla completa, sin márgenes laterales, pegada a los bordes;
-/// el contenido sigue siendo el que trae el llamador. La barra
-/// inferior y la pastilla las esconde el shell mientras la hoja
-/// está abierta (`settingsOpenProvider`), no esta función.
+/// Fase 3.8 — `fullScreen: true`: hoja a pantalla completa, sin
+/// márgenes laterales, pegada a los bordes; el contenido sigue
+/// siendo el que trae el llamador.
 ///
 /// Fase 3.9 — la hoja NO llega al mero borde superior (orden del
 /// usuario 2026-12-09: "solo déjalo al tamaño de la pantalla, pero

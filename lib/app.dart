@@ -26,6 +26,7 @@ import 'features/home/home_screen.dart';
 import 'features/onboarding/initial_setup_screen.dart';
 import 'features/player/player_screen.dart';
 import 'features/search/search_screen.dart';
+import 'features/settings/settings_screen.dart';
 import 'features/transitions/transition_editor.dart';
 import 'features/update/update_controller.dart';
 import 'features/update/update_ui.dart';
@@ -244,8 +245,9 @@ class PocoyiTubeApp extends ConsumerWidget {
   /// álbum (y subpáginas de Biblioteca) viven DENTRO de cada rama
   /// del shell: la barrita de secciones y el mini-reproductor
   /// siguen visibles al entrar, y atrás vuelve a la pestaña.
-  /// Fuera quedan solo Ajustes (hoja a pantalla completa) y el
-  /// reproductor completo, como pidió el usuario.
+  /// 1.0.8+94: Ajustes también vive en la rama (orden de
+  /// Linejaque: reproductor y secciones visibles en Ajustes);
+  /// fuera queda solo el reproductor completo.
   static List<RouteBase> _detailRoutes() => <RouteBase>[
     GoRoute(
       // Álbum/playlist (5.5). `/album` queda como alias.
@@ -310,6 +312,28 @@ class PocoyiTubeApp extends ConsumerWidget {
       path: '/library-songs',
       pageBuilder: (context, state) =>
           _libraryPage(context, state, const LibrarySongsPage()),
+    ),
+    GoRoute(
+      // 1.0.8+94: misma entrada de antes (sube 0.06, steady-start)
+      // pero dentro de la rama: las pastillas del shell quedan
+      // encima, funcionales, y el scroll de Ajustes alimenta la
+      // división/unión como en Inicio/Biblioteca/Buscar.
+      path: '/settings',
+      pageBuilder: (context, state) => SteadyTransitionPage<void>(
+        key: state.pageKey,
+        transitionDuration: const Duration(milliseconds: 340),
+        reverseTransitionDuration: const Duration(milliseconds: 300),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+            MornyeSlideTransition(
+              animation: animation,
+              begin: const Offset(0, 0.06),
+              child: ColoredBox(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                child: child,
+              ),
+            ),
+        child: const SettingsPage(),
+      ),
     ),
   ];
 
@@ -695,6 +719,9 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     // 1.0.3: el vidrio ya no se degrada al deslizar (perdía el
     // borde 3D y al soltar saltaba el brillo). Solo queda el
     // plegado de la barra, que decide por eje en MornyeChrome.
+    // 1.0.8+94: con el cromo fijado (Ver todo) el scroll no
+    // acumula volteos escondidos que disparen al despinar.
+    if (ref.read(chromePinnedProvider)) return false;
     return _chrome.handleScroll(notification);
   }
 
@@ -755,6 +782,12 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     // la reconstrucción masiva que clavaba el arranque.
     ref.listen(landingDipProvider, (previous, next) {
       if (previous != next) _triggerDip();
+    });
+    // 1.0.8+94: sincronizar MornyeChrome al fijar/soltar el cromo
+    // para que interno y provider no diverjan (colapso de golpe
+    // al salir de Ver todo).
+    ref.listen(chromePinnedProvider, (previous, next) {
+      _chrome.sync(next ? false : ref.read(chromeCollapsedProvider));
     });
     // Discord Rich Presence (1.0.7): se instancia desde el arranque
     // para publicar la rola sin abrir Conexiones; sin cuenta
@@ -864,56 +897,78 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
                   ),
                 ),
               ),
-          ],
-        ),
-      ),
-      // Fase 3.8: Ajustes a pantalla completa (como Mornye) — sin
-      // barra inferior ni pastilla del mini-reproductor mientras la
-      // hoja de Ajustes está abierta. La pastilla vive DENTRO de
-      // MornyeBottomBar, así que esconder la barra esconde ambas.
-      bottomNavigationBar: Consumer(
-        builder: (context, ref, _) =>
-            ref.watch(settingsOpenProvider) ||
-                ref.watch(transitionEditorOpenProvider)
-            ? const SizedBox.shrink()
-            : AnimatedBuilder(
-                animation: _dip,
-                builder: (context, child) {
-                  // Dip de la pastilla al aterrizar la portada: baja lo que el
-                  // spring de cierre haya pasado (Mornye `landingDip`).
-                  return Transform.translate(
-                    offset: Offset(0, _dip.value * 12),
-                    child: child,
-                  );
-                },
-                child: SafeArea(
-                  top: false,
-                  // 4.1: la barra va pegada hasta abajo (sin el margen
-                  // flotante de 8 dp de la 4.0): el usuario pidió extender
-                  // la navegación hasta el borde inferior, no recortar nada.
-                  minimum: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                  // 5.0 fluidez: la barra de vidrio (blur sobre el contenido
-                  // que se desliza debajo) en su propia capa: su repintado no
-                  // arrastra al resto y viceversa.
-                  child: RepaintBoundary(
-                    child: MornyeBottomBar(
-                      collapsed: ref.watch(chromePinnedProvider)
-                          ? false
-                          : ref.watch(chromeCollapsedProvider),
-                      destinations: _cachedDestinations(context),
-                      selectedIndex: widget.navigationShell.currentIndex,
-                      onSelected: _goBranch,
-                      onHome: () => _goBranch(0),
-                      onSearch: () => _goBranch(2),
-                      // Bolita de la sección actual en compacto:
-                      // expandir el menú completo sin cambiar de
-                      // sección; al deslizar se encoge otra vez.
-                      onExpand: _chrome.expand,
-                      glassEnabled: ref.watch(glassActuallyEnabledProvider),
+            // 1.0.8+94: la barra es OVERLAY del body, no slot
+            // bottomNavigationBar. Con extendBody, el slot hacía
+            // que Scaffold inyectara padding.bottom = alto de la
+            // barra en el body: al dividirse (126→54) el
+            // MediaQuery del contenido cambiaba CADA frame,
+            // reconstruyendo dependientes y moviendo el extent
+            // del scroll en pleno gesto — el lag de la división
+            // en el A07. Como overlay, el morph solo anima la
+            // barra; el contenido ni se entera. En Ajustes sí
+            // salen reproductor y secciones; solo el creador de
+            // transiciones sigue sin pastillas (keep-alive).
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom:
+                  MediaQuery.viewInsetsOf(context).bottom +
+                  MediaQuery.viewPaddingOf(context).bottom,
+              child: Consumer(
+                builder: (context, ref, _) => Offstage(
+                  // 1.0.8+94: keep-alive. Antes SizedBox.shrink desmontaba
+                  // la barra entera y al volver se recreaban controller,
+                  // MiniPlayer y vidrios en el frame de regreso.
+                  offstage: ref.watch(transitionEditorOpenProvider),
+                  child: TickerMode(
+                    enabled: !ref.watch(transitionEditorOpenProvider),
+                    child: AnimatedBuilder(
+                      animation: _dip,
+                      builder: (context, child) {
+                        // Dip de la pastilla al aterrizar la portada: baja lo que el
+                        // spring de cierre haya pasado (Mornye `landingDip`).
+                        return Transform.translate(
+                          offset: Offset(0, _dip.value * 12),
+                          child: child,
+                        );
+                      },
+                      child: SafeArea(
+                        top: false,
+                        bottom: false,
+                        // 4.1: la barra va pegada hasta abajo (sin el margen
+                        // flotante de 8 dp de la 4.0): el usuario pidió extender
+                        // la navegación hasta el borde inferior, no recortar nada.
+                        minimum: EdgeInsets.zero,
+                        // 5.0 fluidez: la barra de vidrio (blur sobre el contenido
+                        // que se desliza debajo) en su propia capa: su repintado no
+                        // arrastra al resto y viceversa.
+                        child: RepaintBoundary(
+                          child: MornyeBottomBar(
+                            collapsed: ref.watch(chromePinnedProvider)
+                                ? false
+                                : ref.watch(chromeCollapsedProvider),
+                            destinations: _cachedDestinations(context),
+                            selectedIndex: widget.navigationShell.currentIndex,
+                            onSelected: _goBranch,
+                            onHome: () => _goBranch(0),
+                            onSearch: () => _goBranch(2),
+                            // Bolita de la sección actual en compacto:
+                            // expandir el menú completo sin cambiar de
+                            // sección; al deslizar se encoge otra vez.
+                            onExpand: _chrome.expand,
+                            glassEnabled: ref.watch(
+                              glassActuallyEnabledProvider,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
+            ),
+          ],
+        ),
       ),
     );
   }

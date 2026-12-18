@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
+import '../../widgets/bottom_clearance.dart';
 import '../../widgets/cover_image.dart';
 import 'connections_screen.dart' show AccountAvatar;
 import 'settings_layout.dart';
@@ -253,6 +254,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   : context.s.profileNote,
             ),
           ),
+          const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
         ],
       ),
     );

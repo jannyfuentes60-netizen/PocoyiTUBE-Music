@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/discord/discord_presence.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
+import '../../widgets/bottom_clearance.dart';
 import '../../widgets/mornye_chrome.dart';
 import 'settings_layout.dart';
 
@@ -30,7 +31,7 @@ class AccountIntegrationsScreen extends ConsumerWidget {
         slivers: <Widget>[
           const BitChordSettingsHeaderSliver(title: 'Cuenta y integraciones'),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(0, 8, 0, 96),
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
             sliver: SliverList.list(
               children: <Widget>[
                 const _ProfileInfoSection(),
@@ -111,6 +112,7 @@ class AccountIntegrationsScreen extends ConsumerWidget {
               ],
             ),
           ),
+          const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
         ],
       ),
     );
@@ -516,6 +518,9 @@ class _YouTubeLoginPageState extends ConsumerState<_YouTubeLoginPage> {
                     )
                   : Center(child: Text(s.unavailable)),
             ),
+            // 1.0.8+94: las pastillas flotan sobre el fondo, no
+            // sobre los botones del login.
+            const BottomClearanceSpace(),
           ],
         ),
       ),
@@ -636,6 +641,7 @@ class _DiscordLoginPageState extends ConsumerState<_DiscordLoginPage> {
                     )
                   : Center(child: Text(s.unavailable)),
             ),
+            const BottomClearanceSpace(),
           ],
         ),
       ),

@@ -371,7 +371,10 @@ final downloadCatalogProvider =
 /// se suscribe solo a SU descarga. Antes cada fila visible escuchaba
 /// la lista entera y hacía `where` sobre todas en cada tick de
 /// progreso: O(visibles × total) por tick mientras se desliza.
-final downloadByIdProvider = Provider.family<DownloadEntity?, String>((ref, id) {
+final downloadByIdProvider = Provider.family<DownloadEntity?, String>((
+  ref,
+  id,
+) {
   return ref.watch(
     downloadsProvider.select(
       (async) => async.value?.where((d) => d.id == id).firstOrNull,
@@ -417,20 +420,6 @@ final homeLayoutProvider = FutureProvider<List<({String id, bool visible})>>((
 });
 
 // ---- Ajustes abiertos, búsquedas recientes y perfil ----
-
-/// Ajustes abiertos (pantalla completa estilo Mornye): mientras la
-/// hoja de Ajustes está abierta, el shell esconde la barra inferior
-/// y la pastilla del mini-reproductor.
-class SettingsOpenNotifier extends Notifier<bool> {
-  @override
-  bool build() => false;
-
-  void set(bool value) => state = value;
-}
-
-final settingsOpenProvider = NotifierProvider<SettingsOpenNotifier, bool>(
-  SettingsOpenNotifier.new,
-);
 
 /// Creador de transiciones abierto: mientras su menú deslizante
 /// está arriba, el shell esconde la pastilla de secciones y la

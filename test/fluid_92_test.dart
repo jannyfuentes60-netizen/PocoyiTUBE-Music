@@ -33,25 +33,62 @@ void main() {
     expect(PocoyiTheme.dark.textTheme.headlineLarge?.letterSpacing, -0.6);
   });
 
-  test('MornyeChrome: cooldown anti redisparo de la división', () {
+  test('MornyeChrome +94: reversa inmediata sin cooldown', () {
     final flips = <bool>[];
     final chrome = MornyeChrome(flips.add);
     // Colapsa tras 28 dp hacia abajo.
     chrome.handleScroll(_scroll(30));
     expect(flips, <bool>[true]);
-    // Volteo inverso inmediato: ignorado por el cooldown de
-    // 350 ms (antes redisparaba el morph en cadena).
+    // Volteo inverso inmediato: ya no hay cooldown que lo
+    // pre-cargue y lo dispare tarde de golpe; 28 dp frescos en
+    // dirección contraria expanden al instante.
     chrome.handleScroll(_scroll(-30));
-    expect(flips, <bool>[true]);
-    // Llegar arriba expande al instante, sin esperar cooldown.
-    chrome.handleScroll(_scroll(-5, pixels: 0));
     expect(flips, <bool>[true, false]);
-    // Y tampoco recolapsa dentro del cooldown tras llegar arriba.
+    // Y recolapsa igual de inmediato.
     chrome.handleScroll(_scroll(30));
-    expect(flips, <bool>[true, false]);
-    // Expandir a mano también es inmediato.
+    expect(flips, <bool>[true, false, true]);
+    // Llegar arriba expande al instante.
+    chrome.handleScroll(_scroll(-5, pixels: 0));
+    expect(flips, <bool>[true, false, true, false]);
+    // Expandir a mano y deslizar enseguida colapsa sin espera.
+    chrome.handleScroll(_scroll(30));
     chrome.expand();
     expect(flips.last, isFalse);
+    chrome.handleScroll(_scroll(30));
+    expect(flips.last, isTrue);
+  });
+
+  test('integrador de fases +94: reversible sin salto', () {
+    final phases = MornyeBarPhaseIntegrator(0);
+    var prev = phases.advance(0);
+    // Plegar paso a paso hasta 0.68: iconos primero, base después.
+    for (var a = 0.02; a <= 0.68; a += 0.02) {
+      final next = phases.advance(a);
+      expect((next.icon - prev.icon).abs(), lessThan(0.2));
+      expect((next.base - prev.base).abs(), lessThan(0.2));
+      prev = next;
+    }
+    prev = phases.advance(0.68);
+    expect(prev.icon, 1);
+    expect(prev.base, closeTo(0.5, 0.05));
+    // Revertir desde ahí: continuo, sin teletransporte, y los
+    // iconos se retiran antes de que la base se abra.
+    final atReverse = prev;
+    prev = phases.advance(0.66);
+    expect((prev.icon - atReverse.icon).abs(), lessThan(0.2));
+    expect((prev.base - atReverse.base).abs(), lessThan(0.2));
+    for (var a = 0.64; a >= 0; a -= 0.02) {
+      final next = phases.advance(a);
+      expect((next.icon - prev.icon).abs(), lessThan(0.2));
+      expect((next.base - prev.base).abs(), lessThan(0.2));
+      prev = next;
+    }
+    prev = phases.advance(0);
+    expect(prev.icon, 0);
+    expect(prev.base, closeTo(0, 0.001));
+    // Extremos exactos y overshoot acotado.
+    expect(phases.advance(1.2).base, 1);
+    expect(phases.advance(-0.2).icon, 0);
   });
 
   testWidgets('título colapsa por transform, texto layouteado una vez', (

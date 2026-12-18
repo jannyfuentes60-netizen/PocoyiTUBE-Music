@@ -30,13 +30,20 @@ class BottomClearanceSpace extends StatelessWidget {
     // En PC el reproductor va fuera del contenido: solo aire final,
     // sin el despeje de la barra de teléfono.
     if (isDesktopPlatform) return SizedBox(height: extra + 24);
+    // 1.0.8+94: viewPadding, NO padding. El shell usa
+    // Scaffold(extendBody: true): padding.bottom del body es el
+    // ALTO DE LA BARRA, que se anima 126→54 al dividirse. Leerlo
+    // aquí hacía que este despeje cambiara ~72 dp durante el
+    // morph y el maxScrollExtent de la lista se moviera en pleno
+    // scroll (tirón principal de la división). viewPadding es el
+    // inset del sistema, inmune al Scaffold: altura constante.
     return SizedBox(
       height:
           extra +
           MornyeBarSizes.contentBottomInset(
             collapsed: false,
             hasPlayer: true,
-            systemBottomInset: MediaQuery.paddingOf(context).bottom,
+            systemBottomInset: MediaQuery.viewPaddingOf(context).bottom,
           ),
     );
   }

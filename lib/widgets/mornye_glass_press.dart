@@ -130,12 +130,15 @@ class _MornyeGlassPressState extends State<MornyeGlassPress>
         _pointer = event.localPosition;
         final delta = event.localPosition - _origin;
         if (widget.cancelOnDrag && delta.distance > 18) {
-          // El scroll ganó: la fila deja de hincharse/leanear y
-          // no repinta el gradiente durante el arrastre.
+          // El scroll ganó (1.0.8+94): corte en seco, sin spring
+          // de vuelta. Antes _settle() seguía repintando luz y
+          // deformación ~200-300 ms dentro de los primeros
+          // frames del scroll del menú: tirón al arrancar.
           _dragCancelled = true;
           _activePointer = null;
           _drag.value = Offset.zero;
-          _settle();
+          _pressController?.stop();
+          _pressValue.value = 0;
           return;
         }
         _drag.value = delta;

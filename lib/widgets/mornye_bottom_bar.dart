@@ -33,57 +33,52 @@ class MornyeChrome {
   double _down = 0;
   double _up = 0;
 
-  /// 1.0.8+92 fluidez: tras voltear (colapsar/expandir) se ignora
-  /// el volteo inverso por scroll durante 350 ms. Sin esto, ir y
-  /// venir con scrolls cortos en Inicio/Biblioteca/Buscar
-  /// redisparaba el morph completo en cadena, cada uno con sus
-  /// rebuilds de vidrio en pleno scroll: el lag que se sentía al
-  /// dividirse secciones y reproductor. Llegar arriba y expandir a
-  /// mano siguen siendo inmediatos.
-  // Sin arrancar: el primer volteo tras crear el cromo no debe
-  // caer en cooldown (solo los volteos siguientes).
-  final Stopwatch _sinceFlip = Stopwatch();
-  static const int _flipCooldownMs = 350;
-
-  bool get _coolingDown =>
-      _sinceFlip.isRunning && _sinceFlip.elapsedMilliseconds < _flipCooldownMs;
+  /// 1.0.8+94: fuera el cooldown de 350 ms de la +92. Pre-cargaba
+  /// el volteo: revertir a propósito dentro del cooldown no hacía
+  /// nada y luego la barra volteaba de golpe con lo acumulado.
+  /// Ahora el morph es reversible a mitad de camino (integrador
+  /// de fases continuo), así que el anti-cadena es exigir 28 dp
+  /// frescos en dirección contraria: los acumuladores se resetean
+  /// al voltear y decaen si pasaron >350 ms desde el último delta
+  /// (varios arrastres cortos seguidos sí suman; uno viejo no).
+  final Stopwatch _sinceDelta = Stopwatch();
+  static const int _accumulatorDecayMs = 350;
 
   bool get collapsed => _collapsed;
 
   /// Expande a mano (picar la bolita de la sección actual en
   /// compacto): el menú completo vuelve sin cambiar de sección, y
   /// al deslizar hacia abajo se hace chiquita otra vez como siempre
-  /// (los acumuladores arrancan de cero).
+  /// (los acumuladores arrancan de cero, sin cooldown que la
+  /// retrase y la dispare de golpe).
   void expand() {
     _down = 0;
     _up = 0;
-    _sinceFlip
-      ..reset()
-      ..start();
     _set(false);
+  }
+
+  /// Sincroniza el estado interno sin avisar (1.0.8+94): al fijar
+  /// el cromo (Ver todo) o soltarlo, el interno y el provider no
+  /// deben divergir, o al despinar colapsaba de golpe.
+  void sync(bool collapsed) {
+    _collapsed = collapsed;
+    _down = 0;
+    _up = 0;
   }
 
   void _set(bool value) {
     if (_collapsed == value) return;
     _collapsed = value;
+    _down = 0;
+    _up = 0;
     onCollapsedChanged(value);
   }
 
   bool handleScroll(ScrollNotification notification) {
     final metrics = notification.metrics;
     if (metrics.axis != Axis.vertical) return false;
-    if (notification is ScrollStartNotification) {
-      _down = 0;
-      _up = 0;
-      return false;
-    }
     if (notification is ScrollUpdateNotification) {
       if (metrics.pixels <= metrics.minScrollExtent + 12) {
-        if (_collapsed) {
-          _sinceFlip
-            ..reset()
-            ..start();
-        }
         _set(false);
         _down = 0;
         _up = 0;
@@ -93,24 +88,23 @@ class MornyeChrome {
       if (notification.dragDetails == null) return false;
       if (metrics.pixels >= metrics.maxScrollExtent) return false;
       final delta = notification.scrollDelta ?? 0;
+      if (delta == 0) return false;
+      if (_sinceDelta.isRunning &&
+          _sinceDelta.elapsedMilliseconds > _accumulatorDecayMs) {
+        _down = 0;
+        _up = 0;
+      }
+      _sinceDelta
+        ..reset()
+        ..start();
       if (delta > 0) {
         _down += delta;
         _up = 0;
-        if (_down >= MornyeBarSizes.foldThresholdDp && !_coolingDown) {
-          _sinceFlip
-            ..reset()
-            ..start();
-          _set(true);
-        }
-      } else if (delta < 0) {
+        if (_down >= MornyeBarSizes.foldThresholdDp) _set(true);
+      } else {
         _up += -delta;
         _down = 0;
-        if (_up >= MornyeBarSizes.foldThresholdDp && !_coolingDown) {
-          _sinceFlip
-            ..reset()
-            ..start();
-          _set(false);
-        }
+        if (_up >= MornyeBarSizes.foldThresholdDp) _set(false);
       }
     }
     return false;
@@ -127,6 +121,7 @@ double _smootherStep(double t) {
   return x * x * x * (x * (x * 6 - 15) + 10);
 }
 
+/// Fases puras hacia un destino (referencia/tests de diseño).
 @visibleForTesting
 ({double icon, double base}) mornyeBarMorphPhases(
   double amount,
@@ -146,15 +141,65 @@ double _smootherStep(double t) {
   );
 }
 
-/// El primer plano de pestañas se desvanece durante la fase de
-/// iconos, antes de que la base empiece a estrecharse.
-class _TabOpacity extends Animatable<double> {
-  const _TabOpacity(this.target);
+/// 1.0.8+94: integrador de fases CONTINUO y reversible.
+///
+/// Antes las fases dependían del destino: revertir a mitad del
+/// morph saltaba de rama y teletransportaba iconos y base en un
+/// frame (plegando en amount=0.68: icon=1, base=0.5; al revertir,
+/// icon≈0, base=1). El cooldown tapaba el salto en scroll pero
+/// disparaba tarde y de golpe.
+///
+/// Aquí el delta de amount se reparte en orden: al plegar primero
+/// iconos (ventana 0.36) y luego base (0.64); al expandir primero
+/// se retiran los iconos y luego la base — la regla "iconos
+/// convierten antes que la base en ambos sentidos" sin salto,
+/// reversible en cualquier punto.
+class MornyeBarPhaseIntegrator {
+  MornyeBarPhaseIntegrator(double amount)
+    : _lastAmount = amount.clamp(0.0, 1.0),
+      _iconRaw = amount.clamp(0.0, 1.0),
+      _baseRaw = amount.clamp(0.0, 1.0);
 
-  final double Function() target;
+  double _lastAmount;
+  double _iconRaw;
+  double _baseRaw;
+
+  double get icon => _smootherStep(_iconRaw);
+  double get base => _smootherStep(_baseRaw);
+
+  ({double icon, double base}) advance(double amount) {
+    final a = amount.clamp(0.0, 1.0);
+    var delta = a - _lastAmount;
+    _lastAmount = a;
+    if (delta > 0) {
+      final toIcon = math.min(delta, (1 - _iconRaw) * 0.36);
+      _iconRaw += toIcon / 0.36;
+      delta -= toIcon;
+      if (delta > 0) _baseRaw = (_baseRaw + delta / 0.64).clamp(0.0, 1.0);
+    } else if (delta < 0) {
+      var magnitude = -delta;
+      final fromIcon = math.min(magnitude, _iconRaw * 0.36);
+      _iconRaw -= fromIcon / 0.36;
+      magnitude -= fromIcon;
+      if (magnitude > 0) {
+        _baseRaw = (_baseRaw - magnitude / 0.64).clamp(0.0, 1.0);
+      }
+    }
+    _iconRaw = _iconRaw.clamp(0.0, 1.0);
+    return (icon: icon, base: base);
+  }
+}
+
+/// El primer plano de pestañas se desvanece durante la fase de
+/// iconos, antes de que la base empiece a estrecharse. Lee el
+/// integrador (continuo), no el destino.
+class _TabOpacity extends Animatable<double> {
+  const _TabOpacity(this.phases);
+
+  final MornyeBarPhaseIntegrator phases;
 
   @override
-  double transform(double t) => 1 - mornyeBarMorphPhases(t, target()).icon;
+  double transform(double t) => 1 - phases.advance(t).icon;
 }
 
 /// Barra inferior de Mornye (`mornye_bottom_bar.dart`, head 70418916).
@@ -225,7 +270,11 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     value: widget.collapsed ? 1 : 0,
   );
   late double _target = widget.collapsed ? 1 : 0;
-  late final _tabOpacity = _controller.drive(_TabOpacity(() => _target));
+  // 1.0.8+94: fases continuas/reversibles + base para el
+  // MiniPlayer continuo (sin swap compacto a mitad del morph).
+  late final _phases = MornyeBarPhaseIntegrator(widget.collapsed ? 1 : 0);
+  late final _baseAmount = ValueNotifier<double>(widget.collapsed ? 1 : 0);
+  late final _tabOpacity = _controller.drive(_TabOpacity(_phases));
   static const double _compactSize = MornyeBarSizes.compactCircle;
   // Las cápsulas laterales se mueven entre lotes de fondo; sus lentes
   // se mantienen montadas con estas claves.
@@ -233,7 +282,16 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   final _searchSurfaceKey = GlobalKey();
   final _frostedBackdropKey = BackdropKey();
   Widget? _player;
-  bool? _playerCompact;
+  // 1.0.8+94: contenidos cacheados entre builds. El frame que
+  // dispara el volteo reconstruía píldora, superficies y botones
+  // compactos enteros en pleno scroll. Solo se invalidan si
+  // cambia la clave (sección, insignia, vidrio, tema...), no por
+  // colapsar/expandir.
+  Object? _chromeCacheKey;
+  Widget? _cachedFoldingTabs;
+  Widget? _cachedLeadingSurface;
+  Widget? _cachedSearchSurface;
+  final _cachedCompactButtons = <(bool, bool), Widget>{};
 
   /// 1.0.8+92 fluidez: subárbol del morph memoizado por amount.
   /// Tras el snap (amount = 1, ~300 ms) el spring sigue corriendo
@@ -245,7 +303,6 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   /// vidrio), nunca entre ticks.
   Widget? _cachedMorphTree;
   double? _cachedMorphAmount;
-  double? _cachedMorphTarget;
   bool? _cachedMorphHasPlayer;
   Widget? _cachedTabStack;
   double? _cachedTabBase;
@@ -303,6 +360,25 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   }
 
   @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_syncPhases);
+  }
+
+  void _syncPhases() {
+    final fold = _controller.value.clamp(0.0, 1.0);
+    final amount = fold > 0.995
+        ? 1.0
+        : fold < 0.005
+        ? 0.0
+        : fold;
+    final base = _phases.advance(amount).base;
+    if ((_baseAmount.value - base).abs() > 0.0005) {
+      _baseAmount.value = base;
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _updateCollapse();
@@ -322,7 +398,9 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
 
   @override
   void dispose() {
+    _controller.removeListener(_syncPhases);
     _controller.dispose();
+    _baseAmount.dispose();
     super.dispose();
   }
 
@@ -331,9 +409,6 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     final collapsed = widget.collapsed;
     final destinations = widget.destinations;
     final selectedIndex = widget.selectedIndex;
-    final onSelected = widget.onSelected;
-    final onHome = widget.onHome;
-    final onSearch = widget.onSearch;
     final blurEnabled = widget.glassEnabled;
     // Solo el pliegue cambia la pastilla; un cambio de pestaña la deja
     // como está. La fila solo existe si hay rola sonando.
@@ -342,8 +417,6 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     );
     final liquidGlass = ref.watch(mornyeLiquidGlassProvider);
     final glassLevel = ref.watch(mornyeGlassLevelProvider);
-    _cachedMorphTree = null;
-    _cachedTabStack = null;
     // Insignia de Biblioteca (5.5): solo el CONTEO de descargas
     // activas, con select: los ticks de progreso no reconstruyen
     // la barra, solo cambia cuando entra/sale una descarga activa.
@@ -367,6 +440,31 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
       liquidGlass: liquidGlass,
       contrastBlocked: contrastBlocked,
     );
+    // 1.0.8+94: clave de contenidos. Colapsar/expandir NO está en
+    // la clave: el volteo reusa píldora/superficies/botones ya
+    // hechos y el morph cacheado sigue válido por amount.
+    final chromeKey = (
+      selectedIndex,
+      activeDownloads,
+      blurEnabled,
+      liquidGlass,
+      glassLevel,
+      contrastBlocked,
+      glassTabs,
+      Theme.of(context).brightness,
+      MornyeTheme.glassClarityOf(context),
+      destinations.map((d) => d.label).join('|'),
+      Localizations.localeOf(context).languageCode,
+    );
+    if (_chromeCacheKey != chromeKey) {
+      _chromeCacheKey = chromeKey;
+      _cachedMorphTree = null;
+      _cachedTabStack = null;
+      _cachedFoldingTabs = null;
+      _cachedLeadingSurface = null;
+      _cachedSearchSurface = null;
+      _cachedCompactButtons.clear();
+    }
     // Estos contenidos no dependen del progreso de la animación. Se
     // conservan sus instancias para que el pliegue solo actualice
     // geometría y opacidad del primer plano.
@@ -379,8 +477,12 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
         child: const SizedBox.expand(),
       ),
     );
-    final leadingSurface = sideSurface(_leadingSurfaceKey);
-    final searchSurface = sideSurface(_searchSurfaceKey);
+    final leadingSurface = _cachedLeadingSurface ??= sideSurface(
+      _leadingSurfaceKey,
+    );
+    final searchSurface = _cachedSearchSurface ??= sideSurface(
+      _searchSurfaceKey,
+    );
     final searchSelected = selectedIndex == destinations.length - 1;
     final leadingIndex = searchSelected ? 0 : selectedIndex;
     final leadingSelected = leadingIndex == selectedIndex;
@@ -452,7 +554,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                   blurEnabled && MornyeTheme.glassClarityOf(context) > 0.2,
               labels: <String>[for (final dest in destinations) dest.label],
               selectedIndex: selectedIndex,
-              onChanged: onSelected,
+              onChanged: (index) => widget.onSelected(index),
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
               itemBuilder: (context, index, selected) {
                 final dest = destinations[index];
@@ -517,11 +619,11 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     // iconos viajeros quedan exactamente sobre su pestaña (mismo
     // glifo y color), sin tocar (IgnorePointer) y fuera de
     // semántica: visual idéntico, cero swap.
-    final foldingTabs = tabs(hideMovingIcons: true);
+    final foldingTabs = _cachedFoldingTabs ??= tabs(hideMovingIcons: true);
     // Los botones compactos se mantienen durante el pliegue; solo su
     // lugar, tamaño y vidrio siguen la animación, así cada frame
     // conserva el botón ya hecho.
-    final compactButtons = <(bool, bool), Widget>{};
+    final compactButtons = _cachedCompactButtons;
     Widget compactButton({required bool leading, required bool shown}) {
       final index = leading ? leadingIndex : destinations.length - 1;
       final dest = destinations[index];
@@ -569,12 +671,12 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
               widget.onExpand!();
             } else if (leading) {
               if (leadingIndex == 0) {
-                onHome();
+                widget.onHome();
               } else {
-                onSelected(leadingIndex);
+                widget.onSelected(leadingIndex);
               }
             } else {
-              onSearch();
+              widget.onSearch();
             }
           },
         ),
@@ -624,28 +726,24 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             // cada tick (el wobble anima en su propio builder).
             if (_cachedMorphTree != null &&
                 _cachedMorphAmount == amount &&
-                _cachedMorphTarget == _target &&
                 _cachedMorphHasPlayer == hasPlayer) {
               return _cachedMorphTree!;
             }
-            final phases = mornyeBarMorphPhases(amount, _target);
+            final phases = _phases.advance(amount);
             final iconAmount = phases.icon;
             final baseAmount = phases.base;
 
-            // MiniPlayer compacto a mitad del morph, no en el
-            // frame del disparo (ver build()).
-            final wantCompact = baseAmount > 0.5;
-            if (_player == null || _playerCompact != wantCompact) {
-              _playerCompact = wantCompact;
-              _player = RepaintBoundary(
-                child: MiniPlayer(
-                  key: const ValueKey<String>('mornye-mini-player'),
-                  compact: wantCompact,
-                  bare: false,
-                ),
-              );
-            }
-            final player = _player!;
+            // 1.0.8+94: MiniPlayer creado UNA vez; lo compacto
+            // entra continuo con la base (ancho/opacidad del
+            // botón siguiente), sin el pop de recrearlo en
+            // baseAmount > 0.5 a mitad del morph.
+            final player = _player ??= RepaintBoundary(
+              child: MiniPlayer(
+                key: const ValueKey<String>('mornye-mini-player'),
+                compactAmount: _baseAmount,
+                bare: false,
+              ),
+            );
 
             Widget movingIcon({
               required bool leading,
@@ -705,16 +803,30 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                                         : c < 0.005
                                         ? 0.0
                                         : c;
-                                    final base = mornyeBarMorphPhases(
-                                      a,
-                                      _target,
-                                    ).base;
-                                    final grown =
-                                        math.pow(base, 0.6) *
-                                        (1 + (f - c).abs() * 2);
-                                    final stretch =
-                                        (_controller.velocity.abs() * 0.045)
-                                            .clamp(0.0, 0.28);
+                                    final base = _phases.advance(a).base;
+                                    // 1.0.8+94: wobble cuantizado y
+                                    // con epsilon: la cola del spring
+                                    // (~400 ms tras el snap) ya no
+                                    // repinta vidrio cada tick con
+                                    // cambios microscópicos.
+                                    final settled =
+                                        (base == 0 || base == 1) &&
+                                        (f - c).abs() < 0.004 &&
+                                        _controller.velocity.abs() < 0.08;
+                                    final grown = settled
+                                        ? math.pow(base, 0.6).toDouble()
+                                        : (math.pow(base, 0.6) *
+                                                      (1 + (f - c).abs() * 2) *
+                                                      512)
+                                                  .round() /
+                                              512;
+                                    final stretch = settled
+                                        ? 0.0
+                                        : ((_controller.velocity.abs() * 0.045)
+                                                          .clamp(0.0, 0.28) *
+                                                      512)
+                                                  .round() /
+                                              512;
                                     return Transform(
                                       alignment: Alignment.center,
                                       transform: Matrix4.diagonal3Values(
@@ -882,7 +994,6 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             );
             _cachedMorphTree = tree;
             _cachedMorphAmount = amount;
-            _cachedMorphTarget = _target;
             _cachedMorphHasPlayer = hasPlayer;
             return tree;
           },

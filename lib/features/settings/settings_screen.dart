@@ -11,6 +11,7 @@ import '../../core/addons/lossless_addons_provider.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/mornye_motion.dart';
+import '../../widgets/bottom_clearance.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../player/audio_output_sheet.dart';
 import '../update/update_controller.dart';
@@ -62,22 +63,51 @@ import '../../widgets/pocoyi_pressable.dart';
 /// Página de Ajustes estilo BitChord: pantalla completa normal,
 /// no hoja deslizante Mornye. Título grande + buscador plano +
 /// cuenta + grupos planos; subpáginas con fade de 180 ms.
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  final _nestedNavigatorKey = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: Navigator(
-          onGenerateRoute: (_) => MaterialPageRoute<void>(
-            builder: (routeContext) => SettingsContent(
-              showTitle: true,
-              onBack: () {
-                HapticFeedback.selectionClick();
-                Navigator.of(routeContext, rootNavigator: true).maybePop();
-              },
+        // 1.0.8+94: atrás del teléfono dentro de una subsección
+        // regresa a Ajustes principales. Sin NavigatorPopHandler
+        // el sistema iba directo al Navigator exterior y cerraba
+        // todo Ajustes de golpe. En la principal, el handler deja
+        // pasar el pop y se sale de Ajustes como antes.
+        child: NavigatorPopHandler<void>(
+          onPopWithResult: (_) {
+            final nested = _nestedNavigatorKey.currentState;
+            if (nested?.canPop() ?? false) {
+              nested!.maybePop();
+            } else {
+              // Ya en principal: salir de Ajustes (el handler
+              // puede seguir creyendo que el anidado maneja el
+              // pop tras volver de una subpágina).
+              Navigator.of(context).maybePop();
+            }
+          },
+          child: Navigator(
+            key: _nestedNavigatorKey,
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (routeContext) => SettingsContent(
+                showTitle: true,
+                onBack: () {
+                  HapticFeedback.selectionClick();
+                  // El contexto de SettingsPage está FUERA del
+                  // Navigator anidado: este pop cierra Ajustes,
+                  // no una subpágina.
+                  Navigator.of(context).maybePop();
+                },
+              ),
             ),
           ),
         ),
@@ -388,8 +418,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
             onBack: widget.onBack,
           ),
         SliverPadding(
-          // 96 abajo para que la última fila pueda subir completa.
-          padding: const EdgeInsets.only(bottom: 96),
+          padding: EdgeInsets.zero,
           sliver: SliverList(
             delegate: SliverChildListDelegate(<Widget>[
               Padding(
@@ -583,6 +612,9 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
             ]),
           ),
         ),
+        // 1.0.8+94: reproductor + secciones visibles en Ajustes;
+        // despeje completo para que la última fila suba entera.
+        const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
       ],
     );
   }
@@ -654,12 +686,11 @@ class _SubPage extends StatelessWidget {
         slivers: <Widget>[
           BitChordSettingsHeaderSliver(title: title),
           SliverPadding(
-            // 4.2: 96 abajo (antes 32): la deslizada de cada subpágina
-            // (como Descargar) se extiende hasta el final para que la
-            // última fila se pueda ver completa, sin recortar nada.
-            padding: const EdgeInsets.only(top: 8, bottom: 96),
+            padding: const EdgeInsets.only(top: 8),
             sliver: SliverList(delegate: SliverChildListDelegate(children)),
           ),
+          // 1.0.8+94: despeje completo bajo reproductor+secciones.
+          const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
         ],
       ),
     );
