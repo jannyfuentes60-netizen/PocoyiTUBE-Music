@@ -13,6 +13,7 @@ import djfaraon.pocoyitube.music.data.DownloadFolder
 import djfaraon.pocoyitube.music.data.LosslessAddons
 import djfaraon.pocoyitube.music.data.YouTubeSession
 import djfaraon.pocoyitube.music.data.local.UserPreferencesRepository
+import djfaraon.pocoyitube.music.model.ArtistRef
 import djfaraon.pocoyitube.music.model.AudioFormatOption
 import djfaraon.pocoyitube.music.model.DownloadConfig
 import djfaraon.pocoyitube.music.model.DownloadMode
@@ -137,10 +138,10 @@ private sealed interface PlayerOutcome {
     data object NoUrl : PlayerOutcome
 }
 
-// Solo los motivos que PRUEBAN que la rola no se puede reproducir
+// Solo los motivos que PRUEBAN que la canción no se puede reproducir
 // (borrada, privada, con edad, bloqueada por región) son permanentes:
 // esos sí se memorizan 10 min. LOGIN_REQUIRED o UNPLAYABLE con
-// "recargar la página" son del cliente/IP, no de la rola: devuelven
+// "recargar la página" son del cliente/IP, no de la canción: devuelven
 // NoUrl para que la rotación pruebe el siguiente cliente.
 private fun isPermanentNotPlayable(reason: String): Boolean {
     val text = reason.lowercase()
@@ -279,7 +280,7 @@ class YoutubeDlRepository(
             size > 10
     }
 
-    // Una sección del inicio: título + rolas reales de esa búsqueda.
+    // Una sección del inicio: título + canciones reales de esa búsqueda.
     // Si la búsqueda falla o viene vacía, la sección simplemente no se muestra.
     // source es la página de donde salió (FEmusic_home / FEmusic_charts):
     // el pull-to-refresh reemplaza solo las de esa página, sin duplicar.
@@ -296,7 +297,7 @@ class YoutubeDlRepository(
 
     // Caché corta de URLs de stream (TTL 10 min, LRU 32): las URLs de
     // googlevideo caducan, pero resolver una tarda varios segundos.
-    // 32 porque el prefetch de la cola resuelve hasta 15 rolas + la
+    // 32 porque el prefetch de la cola resuelve hasta 15 canciones + la
     // actual: con 10 las primeras se expulsaban antes de usarse.
     private data class CachedStream(val url: String, val resolvedAtMs: Long)
 
@@ -329,14 +330,14 @@ class YoutubeDlRepository(
     private val activeFfmpegProcesses = ConcurrentHashMap<String, Process>()
 
     // Binario ffmpeg ya localizado (ver findFfmpegBinary): buscarlo
-    // recorre el árbol de youtubedl-android, no se repite por rola.
+    // recorre el árbol de youtubedl-android, no se repite por canción.
     @Volatile
     private var cachedFfmpegBinary: File? = null
 
     // Memoria de "no reproducible" (BitChord StreamResolver.unplayable):
     // un video que ya falló no se vuelve a pedir en 10 min — ni por el
     // tap, ni por el prefetch, ni por el reintento del reproductor. Sin
-    // esto, una rola con age gate o borrada se queda en "Cargando…"
+    // esto, una canción con age gate o borrada se queda en "Cargando…"
     // pidiendo youtubei una y otra vez. 10 min es el mismo presupuesto
     // que el TTL de la caché de streams: si el usuario arregla la causa,
     // no tiene que reiniciar la app.
@@ -552,7 +553,7 @@ class YoutubeDlRepository(
                 if (result.isEmpty) error("sin resultados de YouTube Music")
                 AppLog.logAction(
                     context,
-                    "ytmusic buscar: $query -> ${result.songs.size} rolas, " +
+                    "ytmusic buscar: $query -> ${result.songs.size} canciones, " +
                         "${result.videos.size} videos, ${result.albums.size} álbumes, " +
                         "${result.playlists.size} playlists, " +
                         "${result.artists.size} artistas"
@@ -699,7 +700,7 @@ class YoutubeDlRepository(
                 put("client", JSONObject().apply {
                     put("clientName", "WEB_REMIX")
                     put("clientVersion", "1.20240122.01.00")
-                    put("hl", language)
+                    put("hl", "es")
                     put("gl", "MX")
                 })
             })
@@ -933,10 +934,10 @@ class YoutubeDlRepository(
     // Recomendaciones ("A continuación") de YouTube Music para un video:
     // el endpoint youtubei "next" con la radio automática RDAMVM<videoId>
     // devuelve la cola que YouTube pondría después. Verificado 2026-12-06:
-    // music.youtube.com + WEB_REMIX + playlistId RDAMVM<id> da ~50 rolas
+    // music.youtube.com + WEB_REMIX + playlistId RDAMVM<id> da ~50 canciones
     // (sin playlistId da 0). Es lo que hace que "siguiente" funcione
-    // cuando la rola se tocó sola, sin lista ni playlist detrás: sin
-    // esto la cola tiene una sola rola y el botón no hace nada. Las rolas
+    // cuando la canción se tocó sola, sin lista ni playlist detrás: sin
+    // esto la cola tiene una sola canción y el botón no hace nada. Las canciones
     // vienen con título, artista, miniatura y duración; la URL de stream
     // se resuelve después, con el mismo prefetch de siempre.
     suspend fun fetchRecommendations(videoId: String, limit: Int = 10): List<MediaItem> =
@@ -1024,7 +1025,7 @@ class YoutubeDlRepository(
                     }
                     AppLog.logAction(
                         context,
-                        "ytmusic recomendaciones: $videoId -> ${out.size} rolas"
+                        "ytmusic recomendaciones: $videoId -> ${out.size} canciones"
                     )
                     out
                 } finally {
@@ -1040,25 +1041,25 @@ class YoutubeDlRepository(
     // 2026-12-07 contra la respuesta real (Alan Walker - Faded,
     // 60ItHLz5WEA):
     // 1) next SIN playlistId: la pestaña "A continuación" trae solo la
-    //    rola actual + un automixPreviewVideoRenderer, cuyo
+    //    canción actual + un automixPreviewVideoRenderer, cuyo
     //    watchPlaylistEndpoint trae el playlistId del mix automático
-    //    (RDAMVM<videoId>) y sus params. Si el panel ya trajera rolas
+    //    (RDAMVM<videoId>) y sus params. Si el panel ya trajera canciones
     //    directas (variante con contexto), esas son la cola real.
     // 2) next con ese playlistId (+ params): el panel trae la cola
-    //    real del autoplay (~50 rolas, isInfinite=true, con
+    //    real del autoplay (~50 canciones, isInfinite=true, con
     //    continuación de radio) como playlistPanelVideoRenderer.
     // Si el paso 1 falla o no trae automix, cae en
     // fetchRecommendations (RDAMVM a ciegas, v1.10). El orden es el
     // del servidor (NO se baraja): es la cola "Up next" real de
     // YouTube. La tanda no se sigue por continuación: cuando se
-    // acaba, el ViewModel pide el autoplay de la nueva rola actual.
+    // acaba, el ViewModel pide el autoplay de la nueva canción actual.
     suspend fun fetchAutoplay(videoId: String, limit: Int = 15): List<MediaItem> =
         withContext(Dispatchers.IO) {
             runCatching {
                 // Fase 3.2: timeout global 20 s al fetch. Sin él, 2
                 // POSTs de 15 s + el fallback de recomendaciones
                 // podían tardar hasta ~60 s antes de que empezara
-                // siquiera a resolverse la siguiente rola; el tail
+                // siquiera a resolverse la siguiente canción; el tail
                 // tiene respaldo (contexto de lista), así que un
                 // fetch lento se corta y se devuelve vacío.
                 withTimeout(20_000L) { fetchAutoplayInner(videoId, limit) }
@@ -1082,7 +1083,7 @@ class YoutubeDlRepository(
             val elapsed = System.currentTimeMillis() - started
             AppLog.logAction(
                 context,
-                "ytmusic autoplay: $videoId -> ${items.size} rolas " +
+                "ytmusic autoplay: $videoId -> ${items.size} canciones " +
                     "(${elapsed}ms, $via)"
             )
             return items
@@ -1108,7 +1109,7 @@ class YoutubeDlRepository(
     }
 
     // POST youtubei/v1/next como WEB_REMIX. Sin playlistId trae la
-    // pestaña "A continuación" del video (rola + preview del
+    // pestaña "A continuación" del video (canción + preview del
     // automix); con playlistId (RDAMVM...) trae la cola del mix
     // automático. El body se escribe en el outputStream (sin eso el
     // POST sale vacío y el servidor contesta HTTP 411).
@@ -1213,7 +1214,7 @@ class YoutubeDlRepository(
         return null
     }
 
-    // Rolas de un playlistPanelRenderer.contents: cada
+    // Cancións de un playlistPanelRenderer.contents: cada
     // playlistPanelVideoRenderer trae videoId, título (runs),
     // artista (primer run de longBylineText, respaldo
     // shortBylineText), miniatura y duración (lengthText "3:33").
@@ -1267,7 +1268,7 @@ class YoutubeDlRepository(
 
     // Canciones de una playlist/álbum/artista de YouTube Music: segundo
     // POST browse con su browseId (+ params). Se recorre todo el JSON en
-    // orden y se juntan las rolas reproducibles (videoId), sin duplicados.
+    // orden y se juntan las canciones reproducibles (videoId), sin duplicados.
     suspend fun fetchBrowseTracks(browseId: String, params: String?): Result<List<MediaItem>> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -1276,7 +1277,7 @@ class YoutubeDlRepository(
                     ?: error("Sin respuesta de YouTube Music")
                 val tracks = mutableListOf<MediaItem>()
                 collectYtmusicSongs(root, tracks, HashSet())
-                AppLog.logAction(context, "ytmusic browse lista: ${tracks.size} rolas")
+                AppLog.logAction(context, "ytmusic browse lista: ${tracks.size} canciones")
                 tracks
             }.onFailure {
                 AppLog.logAction(context, "ytmusic browse lista FALLO: ${it.message}")
@@ -1286,7 +1287,7 @@ class YoutubeDlRepository(
 
     // ---- Playlists de la cuenta de YouTube (Biblioteca) ----
     // Con la sesión de Conexiones: traer las playlists de la
-    // cuenta, crear nuevas EN la cuenta y agregar rolas. Sin
+    // cuenta, crear nuevas EN la cuenta y agregar canciones. Sin
     // cuenta, error con motivo real (nunca lista vacía fingida).
 
     private fun ytmusicPostAuth(endpoint: String, body: JSONObject): JSONObject {
@@ -1444,7 +1445,7 @@ class YoutubeDlRepository(
                 ?: error("YouTube no devolvió el id de la playlist")
             AppLog.logAction(
                 context,
-                "playlists cuenta: creada $title ($playlistId) con ${videoIds.size} rolas"
+                "playlists cuenta: creada $title ($playlistId) con ${videoIds.size} canciones"
             )
             MediaItem(
                 id = playlistId,
@@ -1485,7 +1486,7 @@ class YoutubeDlRepository(
             ytmusicPostAuth("browse/edit_playlist", body)
             AppLog.logAction(
                 context,
-                "playlists cuenta: +${videoIds.size} rolas a $cleanId"
+                "playlists cuenta: +${videoIds.size} canciones a $cleanId"
             )
             Unit
         }.onFailure {
@@ -1759,6 +1760,12 @@ class YoutubeDlRepository(
                 "MUSIC_PAGE_TYPE_ALBUM"
             },
             artistBrowseId = artistRun?.browseId ?: seed.artistBrowseId,
+            artists = (straplineRuns + subtitleRuns).filter {
+                it.pageType == "MUSIC_PAGE_TYPE_ARTIST" &&
+                    it.browseId != null && it.text.isNotBlank()
+            }.distinctBy { it.browseId }.map {
+                ArtistRef(it.text.trim(), it.browseId)
+            }.ifEmpty { seed.artists },
             albumBrowseId = if (isAlbumKind) browseId else seed.albumBrowseId,
             albumTitle = if (isAlbumKind) title else seed.albumTitle,
             year = year,
@@ -1787,6 +1794,9 @@ class YoutubeDlRepository(
                 thumbnailUrl = track.thumbnailUrl.ifBlank { item.thumbnailUrl },
                 artistBrowseId = track.artistBrowseId
                     ?: if (headerArtistApplies) item.artistBrowseId else null,
+                artists = track.artists.ifEmpty {
+                    if (headerArtistApplies) item.artists else emptyList()
+                },
                 albumBrowseId = if (isAlbumKind) {
                     item.browseId
                 } else {
@@ -1802,7 +1812,7 @@ class YoutubeDlRepository(
     // lista de sección (musicShelfRenderer /
     // musicPlaylistShelfRenderer) y su continuación; los carruseles
     // de sugerencias nunca entran. Orden y duplicados se conservan
-    // (una playlist puede repetir rola y numerarla dos veces).
+    // (una playlist puede repetir canción y numerarla dos veces).
     private fun collectionTracksFrom(
         root: JSONObject
     ): Pair<List<MediaItem>, String?> {
@@ -1998,7 +2008,7 @@ class YoutubeDlRepository(
             runCatching {
                 AppLog.logAction(context, "ytmusic browse artista: $browseId")
                 // Los params del seed solo valen si el seed ES
-                // este artista (si venía de una rola/álbum, son
+                // este artista (si venía de una canción/álbum, son
                 // de otro browse).
                 val root = ytmusicBrowseJson(
                     browseId,
@@ -2246,12 +2256,15 @@ class YoutubeDlRepository(
         )
         // Body con JSONObject (nunca concatenado a mano: un
         // browseId/params/token con comillas rompería el JSON).
+        // hl = language: "es" para mostrar, "en" para clasificar
+        // los mixes de Radio por su título en inglés (1.0.9+100,
+        // arreglo del CI +99).
         val bodyObj = JSONObject().apply {
             put("context", JSONObject().apply {
                 put("client", JSONObject().apply {
                     put("clientName", "WEB_REMIX")
                     put("clientVersion", "1.20240122.01.00")
-                    put("hl", "es")
+                    put("hl", language)
                     put("gl", "MX")
                 })
             })
@@ -2359,7 +2372,7 @@ class YoutubeDlRepository(
         return out
     }
 
-    // Junta en orden todas las rolas con videoId que haya en cualquier
+    // Junta en orden todas las canciones con videoId que haya en cualquier
     // parte del JSON (los tracks de una playlist/álbum vienen como
     // musicResponsiveListItemRenderer). Las playlists dentro de la página
     // no se juntan (browseId != null se filtra aquí).
@@ -2582,8 +2595,15 @@ class YoutubeDlRepository(
             else -> forcedKind ?: "playlist"
         }
 
-        val artistRun = subtitleRuns.firstOrNull {
-            it.pageType == "MUSIC_PAGE_TYPE_ARTIST" && it.browseId != null
+        // 1.0.9+100: TODOS los artistas estructurados, no solo el
+        // primero (DJ Kuri y Dani Flow salía solo DJ Kuri).
+        val artistRuns = subtitleRuns.filter {
+            it.pageType == "MUSIC_PAGE_TYPE_ARTIST" && it.browseId != null &&
+                it.text.isNotBlank()
+        }.distinctBy { it.browseId }
+        val artistRun = artistRuns.firstOrNull()
+        val artists = artistRuns.map {
+            ArtistRef(it.text.trim(), it.browseId)
         }
         val albumRun = subtitleRuns.firstOrNull {
             it.pageType == "MUSIC_PAGE_TYPE_ALBUM" && it.browseId != null
@@ -2604,7 +2624,7 @@ class YoutubeDlRepository(
                 !part.contains("views", ignoreCase = true)
         }
         val channel = when {
-            artistRun != null -> artistRun.text.trim()
+            artists.isNotEmpty() -> artists.joinToString(", ") { it.name }
             kind == "artist" || kind == "profile" ->
                 parts.drop(1).joinToString(" • ").ifBlank { subtitle }
             else -> meaningfulParts.firstOrNull().orEmpty()
@@ -2632,7 +2652,8 @@ class YoutubeDlRepository(
                 albumTitle = albumTitle,
                 year = year,
                 subtitle = subtitle.ifBlank { null },
-                isVideo = kind == "video"
+                isVideo = kind == "video",
+                artists = artists
             )
         } else if (!browseId.isNullOrBlank()) {
             val webpageUrl = when (kind) {
@@ -2664,7 +2685,8 @@ class YoutubeDlRepository(
                     albumTitle
                 },
                 year = year,
-                subtitle = subtitle.ifBlank { null }
+                subtitle = subtitle.ifBlank { null },
+                artists = artists
             )
         } else {
             null
@@ -2747,7 +2769,7 @@ class YoutubeDlRepository(
     }
 
     /** Lo que devolvió el resolve InnerTube: URL directa, "no reproducible"
-     * PERMANENTE (rola borrada, privada, con edad, bloqueada por región:
+     * PERMANENTE (canción borrada, privada, con edad, bloqueada por región:
      * reintentar no lo arregla) o sin URL (fallo del cliente, red o sin
      * formatos con URL: probar el siguiente cliente de la rotación). */
     private sealed interface PlayerOutcome {
@@ -2792,7 +2814,7 @@ class YoutubeDlRepository(
     // el player (QuackJS, sin motor JS en la app) y sacar los PO tokens.
     // Singleton perezoso: el extractor guarda la config del player
     // (TTL 3 h) y los programas compilados, así que crearlo por resolve
-    // sería pagar la descarga del player en cada rola. Si la creación
+    // sería pagar la descarga del player en cada canción. Si la creación
     // falla (sin red al primer uso), el stack queda en null y el
     // resolve cae a la rotación de siempre sin romper nada.
     private data class InnerTubeXStack(
@@ -2928,7 +2950,7 @@ class YoutubeDlRepository(
                 } ?: results.firstOrNull { lines ->
                     !lines.isNullOrEmpty() && lines.any { it.startMs > 0 }
                 } ?: results.firstOrNull { !it.isNullOrEmpty() }
-                if (picked.isNullOrEmpty()) error("sin letra para esta rola")
+                if (picked.isNullOrEmpty()) error("sin letra para esta canción")
                 val source = when {
                     results.getOrNull(0) === picked -> "lrc.red"
                     results.getOrNull(1) === picked -> "LRCLIB"
@@ -3158,7 +3180,7 @@ class YoutubeDlRepository(
     }
 
     // ---- Unison (BitChord Unison.kt, verificado en vivo: el endpoint
-    // responde; para esta rola devolvió NOT_FOUND, que es un miss
+    // responde; para esta canción devolvió NOT_FOUND, que es un miss
     // válido): GET /lyrics?song&artist&duration (seg) -> JSON
     // {success, data{lyrics, format ttml|lrc, syncType
     // wordsync|linesync|plain}}. ----
@@ -3605,7 +3627,7 @@ class YoutubeDlRepository(
         .ifBlank { title }
 
     // Letra por la pestaña de YouTube Music (BitChord
-    // YouTubeMusicLyrics.timedLyrics). Null si la rola no tiene
+    // YouTubeMusicLyrics.timedLyrics). Null si la canción no tiene
     // pestaña de letra o el browse no trae timedLyricsData.
     private fun fetchLyricsYtm(videoId: String): List<LyricLine>? {
         val nextRoot = ytmusicNextJson(videoId) ?: return null
@@ -3791,7 +3813,7 @@ class YoutubeDlRepository(
 
     // Precalienta InnerTubeX al abrir la app (mientras él navega el
     // inicio): la primera extracción descarga la config del player y
-    // compila el descifrador; si eso pasara al primer tap, la rola
+    // compila el descifrador; si eso pasara al primer tap, la canción
     // tardaría segundos de más. Best-effort con timeout de 8 s (fase
     // 3.1, H3a: antes 20 s): si falla o no termina, el primer resolve
     // lo hace igual en caliente.
@@ -3930,7 +3952,7 @@ class YoutubeDlRepository(
             val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val root = JSONObject(text)
             // (a) LOGUEAR el status real: con "no reproducible" a secas
-            // no se podía distinguir si la rola está borrada, si pide
+            // no se podía distinguir si la canción está borrada, si pide
             // login o si YouTube solo pidió recargar la página. (b) Solo
             // lo permanente es NotPlayable; LOGIN_REQUIRED o UNPLAYABLE
             // ("recargar la página") devuelven NoUrl para que la rotación
@@ -4030,7 +4052,7 @@ class YoutubeDlRepository(
     // + PlayerClient.forStreamUrl): googlevideo compara los headers de
     // quien descarga con los de quien creó la URL; si no coinciden,
     // estrangula la descarga hasta hacerla lentísima o la rechaza con
-    // 403 (eso es lo que hacía lenta la rola aunque el resolve fuera
+    // 403 (eso es lo que hacía lenta la canción aunque el resolve fuera
     // de 0.5 s). El rango es de hasta 1 MB (no un token de 1 KB): una
     // URL con reservas sirve rangos chicos y niega los grandes, así que
     // un probe chico pasa y la reproducción muere a los ~50 s. Si el
@@ -4038,7 +4060,7 @@ class YoutubeDlRepository(
     // donde algunas URLs cortan. Se exigen 2xx + Content-Type de
     // audio/video/manifest + 16 KB reales leídos (una respuesta que se
     // queda en headers es un fallo). Si falla, el resolve cae al
-    // siguiente perfil en vez de dejar la rola en "Cargando…" para siempre.
+    // siguiente perfil en vez de dejar la canción en "Cargando…" para siempre.
     private fun probeStreamUrl(url: String, isVideo: Boolean): Boolean {
         val started = System.currentTimeMillis()
         // Longitud del archivo, si la URL la trae (parámetro clen).
@@ -4078,7 +4100,7 @@ class YoutubeDlRepository(
                 // progresivo). Cuando no hay URL directa de audio, yt-dlp
                 // devuelve el mp4 progresivo (video+audio) y ExoPlayer
                 // toca su pista de audio; antes el probe lo rechazaba y
-                // la rola no sonaba aunque había URL válida. El probe
+                // la canción no sonaba aunque había URL válida. El probe
                 // solo descarta respuestas que no son media (HTML/error).
                 contentType.startsWith("audio/") ||
                     contentType.startsWith("video/")
@@ -4135,7 +4157,7 @@ class YoutubeDlRepository(
         // 25 s + 2 intentos yt-dlp de 30 s + probes) corta a los 120 s.
         // Sin estos dos, un resolve colgado era "Cargando…" para siempre
         // (carga inicial, sin watchdog) o un re-resolve trabado a media
-        // rola con streamRefreshInFlight bloqueando más intentos.
+        // canción con streamRefreshInFlight bloqueando más intentos.
         private const val YTDLP_STREAM_TIMEOUT_MS = 30_000L
         private const val RESOLVE_GLOBAL_TIMEOUT_MS = 120_000L
 
@@ -4183,13 +4205,13 @@ class YoutubeDlRepository(
         )
     }
 
-    // Fase 3.3: saca la URL cacheada de una rola. El re-resolve tras
-    // un error o cuelgue a media rola tiene que resolver DE NUEVO: sin
+    // Fase 3.3: saca la URL cacheada de una canción. El re-resolve tras
+    // un error o cuelgue a media canción tiene que resolver DE NUEVO: sin
     // esto devolvería la misma URL muerta de la caché de 10 min y el
     // reintento fallaría igual que la primera vez.
     fun invalidateStreamCache(videoId: String, isVideo: Boolean) {
         // Fase 3.6: la caché va por tier (ver resolveStreamUrl), así
-        // que se borran TODAS las entradas de la rola, no solo la del
+        // que se borran TODAS las entradas de la canción, no solo la del
         // tier normal: si no, el re-resolve con itag bajo podría
         // devolver la URL 251 cacheada del tier 0.
         val prefix = "$videoId:${if (isVideo) "v" else "a"}:"
@@ -4198,15 +4220,15 @@ class YoutubeDlRepository(
         }
     }
 
-    // Resuelve la URL directa de stream de una rola o video, SIN descargar
+    // Resuelve la URL directa de stream de una canción o video, SIN descargar
     // nada. Primero la caché (TTL 10 min); luego la memoria de "no
     // reproducible" (10 min); y si hay que resolver de verdad, COALESCIDO:
     // una sola resolución por videoId aunque varios lo pidan a la vez.
     // Fase 3.6: bitrateTier es la escalera de itag del re-resolve a
-    // media rola (0 = normal 251, 1 = bajo 140/139, 2 = mínimo
+    // media canción (0 = normal 251, 1 = bajo 140/139, 2 = mínimo
     // 139/249). La caché y la coalescencia van por tier (una URL 251
     // no sirve para un re-resolve que pide 140); la memoria de "no
-    // reproducible" es por rola, sin tier.
+    // reproducible" es por canción, sin tier.
     // 4.3 (Bug B): una ruta de archivo local no es una URL de YouTube.
     // Las locales llegan con webpageUrl = ruta del archivo
     // (/storage/..., file://..., content://...); una URL de YouTube
@@ -4271,7 +4293,7 @@ class YoutubeDlRepository(
         // la ESPERA de este llamador (el walk sigue en fondo para los
         // demás que lo esperan) y devuelve failure: playStream lo
         // convierte en failStream/PLAY_FAILED visible, y el re-resolve a
-        // media rola en salto a la siguiente. 120 s = 25 s de ruta rápida
+        // media canción en salto a la siguiente. 120 s = 25 s de ruta rápida
         // + 2 intentos yt-dlp de 30 s + probes. La cancelación externa
         // (nuevo tap) NO se traga: solo TimeoutCancellationException se
         // convierte en failure.
@@ -4361,7 +4383,7 @@ class YoutubeDlRepository(
                         // prueba (rango pasado 1 MiB, headers del
                         // cliente) dentro de su intento: si muere
                         // tras el primer megabyte, no gana la
-                        // carrera ni cuelga la rola a media canción.
+                        // carrera ni cuelga la canción a media canción.
                         if (outcome is PlayerOutcome.Url &&
                             !probeStreamUrl(outcome.url, isVideo)
                         ) {
@@ -4449,7 +4471,7 @@ class YoutubeDlRepository(
         permanentReason?.let { error("No reproducible: $it") }
 
         // Respaldo con la cuenta (Conexiones): solo si el camino
-        // anónimo no dio URL (p. ej. rola que pide login). Su
+        // anónimo no dio URL (p. ej. canción que pide login). Su
         // resultado jamás aborta el resolve: si tampoco da URL
         // usable, se cae a yt-dlp como siempre.
         if (YouTubeSession.isConnected(context)) {
@@ -4483,7 +4505,7 @@ class YoutubeDlRepository(
         withContext(Dispatchers.IO) {
             // Fase 3.2 (logs): una línea por resolve con su tiempo
             // total y el peldaño que ganó (cache/rápido/yt-dlp),
-            // para saber en el log del teléfono dónde cae cada rola.
+            // para saber en el log del teléfono dónde cae cada canción.
             val resolveStarted = System.currentTimeMillis()
             fun resolveElapsed() = System.currentTimeMillis() - resolveStarted
             runCatching {
@@ -4535,7 +4557,7 @@ class YoutubeDlRepository(
                 // LOS headers de su cliente: si googlevideo no sirve los
                 // bytes con esos headers, el intento cuenta como fallido
                 // y se pasa al siguiente perfil (o se devuelve error
-                // visible en vez de dejar la rola cargando).
+                // visible en vez de dejar la canción cargando).
                 LiquidDropApp.awaitEngineReady()
                 val targetUrl = media.webpageUrl
                 // Fase 3.6: con itag bajo, yt-dlp también pide el
@@ -4572,8 +4594,8 @@ class YoutubeDlRepository(
                         // (30 s). YoutubeDL.execute() bloquea SIN límite:
                         // si la ruta rápida cae siempre en el teléfono,
                         // cada resolve se trababa 30-90 s+ aquí — arranque
-                        // lento, cambio de rola lento, y un re-resolve a
-                        // media rola colgado mientras streamRefreshInFlight
+                        // lento, cambio de canción lento, y un re-resolve a
+                        // media canción colgado mientras streamRefreshInFlight
                         // bloquea más intentos. withTimeoutOrNull corta la
                         // ESPERA a los 30 s y el intento cuenta como
                         // fallido (siguiente perfil o error visible); el
@@ -4620,7 +4642,7 @@ class YoutubeDlRepository(
                 // Memoria de "no reproducible" SOLO para el fallo
                 // permanente (un cliente InnerTube dijo NotPlayable: age gate, borrada,
                 // región): un fallo de red o de probe es transitorio y NO
-                // se memoriza — si no, un parpadeo de red dejaría la rola
+                // se memoriza — si no, un parpadeo de red dejaría la canción
                 // bloqueada 10 min aunque ya haya vuelto la conexión.
                 if (it.message?.startsWith("No reproducible") == true) {
                     val cacheKey = "${media.id}:${if (isVideo) "v" else "a"}"
@@ -4637,7 +4659,7 @@ class YoutubeDlRepository(
     // con los del cliente que creó la URL, y googlevideo estrangula
     // la descarga cuando no coinciden (ver streamClientHeaders: es
     // la misma causa que hacía lenta la reproducción) — 93 s para
-    // una rola en el registro del usuario; (3) arranque de Python +
+    // una canción en el registro del usuario; (3) arranque de Python +
     // extractor genérico + ffmpeg aunque el formato fuente ya fuera
     // el pedido. Ahora el camino directo baja con HTTP nativo
     // (headers del cliente creador + rangos en paralelo, como el
@@ -4753,7 +4775,7 @@ class YoutubeDlRepository(
                 // pide al addon primero. FLAC real verificado se
                 // guarda tal cual; otro formato del addon se
                 // convierte a FLAC con ffmpeg (convertNative). Solo
-                // sin addon o sin la rola en el addon entra yt-dlp,
+                // sin addon o sin la canción en el addon entra yt-dlp,
                 // y queda el motivo real en el registro: ese FLAC
                 // sale de una fuente con pérdida, no es lossless.
                 var addonWarning: String? = null
@@ -4986,7 +5008,7 @@ class YoutubeDlRepository(
                 if (code != HttpURLConnection.HTTP_PARTIAL &&
                     !(code == HttpURLConnection.HTTP_OK && start == 0L)
                 ) {
-                    error("HTTP $code bajando la rola")
+                    error("HTTP $code bajando la canción")
                 }
                 RandomAccessFile(target, "rw").use { raf ->
                     raf.seek(start)
@@ -5051,7 +5073,7 @@ class YoutubeDlRepository(
             val connection = openConnection(null, null)
             try {
                 val code = connection.responseCode
-                if (code !in 200..299) error("HTTP $code bajando la rola")
+                if (code !in 200..299) error("HTTP $code bajando la canción")
                 val length = connection.contentLengthLong
                 target.outputStream().use { out ->
                     connection.inputStream.use { input ->
@@ -5562,7 +5584,7 @@ class YoutubeDlRepository(
         }
     }
 
-    /** Nombre de archivo seguro desde el título de la rola (5.1). */
+    /** Nombre de archivo seguro desde el título de la canción (5.1). */
     private fun sanitizeFileBaseName(raw: String?): String? {
         val cleaned = raw
             ?.replace(Regex("[\\/:*?\"<>|\u0000-\u001F]"), " ")

@@ -484,7 +484,7 @@ void main() {
 
     test('nombre de archivo seguro para Windows', () {
       expect(sanitizeWindowsFileBaseName('a/b:c*d?e'), 'a b c d e');
-      expect(sanitizeWindowsFileBaseName('CON'), 'CON (rola)');
+      expect(sanitizeWindowsFileBaseName('CON'), 'CON (canción)');
       expect(sanitizeWindowsFileBaseName('  ...  '), isNull);
       expect(sanitizeWindowsFileBaseName('x' * 100)!.length, 80);
     });

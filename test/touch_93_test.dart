@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocoyitube_music/core/models/media.dart';
@@ -140,12 +139,14 @@ void main() {
       ),
     );
 
-    expect(find.byType(ListView), findsOneWidget);
-    final list = tester.widget<ListView>(find.byType(ListView));
-    expect(list.physics, isA<BouncingScrollPhysics>());
-    // 1.0.8+94: filas pre-construidas (cache amplio + keep-alives);
-    // con cache 0 cada fila entrante se construía en pleno scroll.
-    expect(list.scrollCacheExtent, const ScrollCacheExtent.pixels(1200));
+    // 1.0.9+100: scroll de una sola capa (SingleChildScrollView +
+    // Column con todas las filas construidas una vez); scrollear
+    // traslada el raster, sin construir filas en pleno scroll.
+    expect(find.byType(SingleChildScrollView), findsWidgets);
+    final scroll = tester.widget<SingleChildScrollView>(
+      find.byType(SingleChildScrollView).last,
+    );
+    expect(scroll.physics, isA<BouncingScrollPhysics>());
     expect(find.text('Opción 11', skipOffstage: false), findsOneWidget);
   });
 

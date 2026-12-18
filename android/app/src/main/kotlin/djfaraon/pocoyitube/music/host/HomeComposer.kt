@@ -96,7 +96,7 @@ private fun isVideoSection(title: String): Boolean {
  * - Top Picks: la sección de mixes de YT Music (si la hay; si no, la
  *   primera estantería de carrusel) intercalada con hasta 3 locales.
  * - Recently Played: historial real, máx. 10.
- * - Quick play: 9 rolas, rotación diaria sobre Biblioteca + feed.
+ * - Quick play: 9 canciones, rotación diaria sobre Biblioteca + feed.
  * - Añadidos recientemente: Biblioteca por fecha, máx. 10.
  * - Recommended: el feed reordenado por aprendizaje local (máx. 3 por
  *   artista; 12).
@@ -155,7 +155,7 @@ suspend fun composeHomeSections(
     // Recently Played (Mornye §3.3): historial real, máx. 10.
     val recentlyPlayedItems = history.mapNotNull { toHomeItem(it) }.take(10)
 
-    // Quick play (Mornye home_tab_quick.dart): 9 rolas, rotación
+    // Quick play (Mornye home_tab_quick.dart): 9 canciones, rotación
     // diaria sobre la Biblioteca + el feed.
     val quickPlayItems = run {
         val pool = mutableListOf<HomeCardItem>()
@@ -175,7 +175,7 @@ suspend fun composeHomeSections(
     val recentlyAddedItems = completedDownloads.take(10).map { HomeCardItem.Local(it) }
 
     // Recommended for you (Mornye §3.3): el feed de YT Music
-    // reordenado por aprendizaje local — las rolas cuyo canal
+    // reordenado por aprendizaje local — las canciones cuyo canal
     // aparece en el historial suben; máx. 3 por artista; 12.
     val recommendedItems = run {
         val channelScore = history.groupingBy { it.channel }.eachCount()

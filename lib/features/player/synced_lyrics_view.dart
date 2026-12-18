@@ -12,7 +12,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/media.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
-import '../../core/theme/mornye_motion.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/mornye_sheet.dart';
@@ -222,6 +221,10 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   Timer? _returnTimer;
   int _scrollGeneration = 0;
   bool _programmaticScroll = false;
+  // 1.0.9+100: destino del scroll animado en vuelo y último
+  // watchdog, para no reiniciar la animación a cada reporte.
+  int _scrollAnimTarget = -1;
+  DateTime? _lastWatchdogAt;
   int? _lastPositionMs;
   Size? _viewportSize;
 
@@ -617,6 +620,14 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
 
   void _maybeAutoScroll({bool immediate = false, bool force = false}) {
     if (_userScrolling && !force) return;
+    // 1.0.9+100: en portada/cola la letra está offstage; scrollear
+    // ahí dejaba la lista a mitad de camino y al volver se veía el
+    // catch-up convulsionando. Queda pendiente y al hacerse
+    // visible se centra una sola vez.
+    if (!widget.visible) {
+      _pendingForce = true;
+      return;
+    }
     if (_displayLines.isEmpty || !_scrollController.hasClients) {
       if (force) _pendingForce = true;
       return;
@@ -635,11 +646,38 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   /// Tapa cualquier trigger perdido: altura, backing vocals,
   /// reapertura, letra tardía.
   void _ensureTargetVisible() {
-    if (_userScrolling || _programmaticScroll) return;
+    if (_userScrolling || _programmaticScroll || !widget.visible) return;
     if (_displayLines.isEmpty || !_scrollController.hasClients) return;
+    final now = DateTime.now();
+    if (_lastWatchdogAt != null &&
+        now.difference(_lastWatchdogAt!).inMilliseconds < 600) {
+      return;
+    }
     final target = _targetRow;
-    if (target < 0 || _isRowFullyVisible(target)) return;
+    // 1.0.9+100: antes bastaba que la fila no estuviera COMPLETA
+    // para re-disparar el scroll en cada reporte del host: la
+    // animación se reiniciaba sin asentarse (convulsión). El
+    // watchdog solo corrige si el destino quedó FUERA de pantalla;
+    // centrar es trabajo del cambio de foco.
+    if (target < 0 || _isRowOnScreen(target)) return;
+    _lastWatchdogAt = now;
     _scrollToIndex(target);
+  }
+
+  bool _isRowOnScreen(int displayIndex) {
+    if (displayIndex < 0 || displayIndex >= _rowKeys.length) return false;
+    final rowContext = _rowKeys[displayIndex].currentContext;
+    if (rowContext == null) return false;
+    final rowBox = rowContext.findRenderObject();
+    if (rowBox is! RenderBox || !rowBox.hasSize) return false;
+    final scrollBox =
+        Scrollable.of(rowContext).context.findRenderObject();
+    if (scrollBox is! RenderBox || !scrollBox.hasSize) return false;
+    final rowTop = rowBox.localToGlobal(Offset.zero).dy;
+    final rowBottom = rowTop + rowBox.size.height;
+    final viewTop = scrollBox.localToGlobal(Offset.zero).dy;
+    final viewBottom = viewTop + scrollBox.size.height;
+    return rowBottom > viewTop && rowTop < viewBottom;
   }
 
   void _scrollToIndex(int target, {bool immediate = false}) {
@@ -648,8 +686,16 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       _pendingForce = true;
       return;
     }
-    if (_isRowFullyVisible(target) && !immediate) {
-      _lastScrolledIndex = target;
+    // 1.0.9+100: ya no se espera a que la activa llegue al borde
+    // para saltar centrándola de golpe (eso era el brinco que se
+    // veía convulsionando): cada foco nuevo se centra suave. Solo
+    // se omite si ya es el destino en vuelo o ya está centrada.
+    if (_programmaticScroll && _scrollAnimTarget == target && !immediate) {
+      return;
+    }
+    if (target == _lastScrolledIndex &&
+        _isRowFullyVisible(target) &&
+        !immediate) {
       return;
     }
     // Fase 4.0 (auto-scroll al abrir, letra que llega tarde): el
@@ -681,6 +727,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
               MornyePlayer.lyricPaddingV * 2;
     final controller = _scrollController;
     final generation = ++_scrollGeneration;
+    _scrollAnimTarget = target;
     final far =
         _lastScrolledIndex >= 0 && (target - _lastScrolledIndex).abs() > 3;
     _programmaticScroll = true;
@@ -700,39 +747,92 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       if (context == null) {
         if (attempts >= 24) {
           _programmaticScroll = false;
+          _scrollAnimTarget = -1;
           _pendingForce = true;
           return;
         }
-        // Salto al offset estimado del destino y, si el estimado
-        // quedó corto/largo, pasos en la dirección del estimado
-        // (antes solo bajaba y se alejaba del destino).
+        // 1.0.9+100: dirección según las filas construidas, no
+        // según el estimado: si la fila construida más cercana
+        // está antes del destino se baja, si está después se
+        // sube. Antes, con offset == estimado, el paso era hacia
+        // arriba y el salto se alejaba del destino (seek en pausa
+        // no centraba).
         final viewport = controller.position.viewportDimension;
         final estimated = target * rowHeight - viewport / 2 + rowHeight / 2;
+        var nearestBuilt = -1;
+        var nearestDistance = 1 << 30;
+        for (var i = 0; i < _rowKeys.length; i++) {
+          if (_rowKeys[i].currentContext == null) continue;
+          final distance = (i - target).abs();
+          if (distance < nearestDistance) {
+            nearestDistance = distance;
+            nearestBuilt = i;
+          }
+        }
         final double next;
-        if (attempts == 1) {
+        if (attempts == 1 && (controller.offset - estimated).abs() > 1) {
           next = estimated;
-        } else if (controller.offset < estimated) {
-          next = controller.offset + viewport * 0.9;
-        } else {
+        } else if (nearestBuilt >= 0 && nearestBuilt > target) {
           next = controller.offset - viewport * 0.9;
+        } else {
+          next = controller.offset + viewport * 0.9;
         }
         controller.jumpTo(next.clamp(0.0, controller.position.maxScrollExtent));
         WidgetsBinding.instance.addPostFrameCallback((_) => tryEnsureVisible());
         return;
       }
       _lastScrolledIndex = target;
-      Scrollable.ensureVisible(
-        context,
-        duration: far || immediate
-            ? Duration.zero
-            : MornyeMotion.panelMotion.duration,
-        curve: MornyeMotion.panelMotion.curve,
-        alignment: 0.5,
-      ).whenComplete(() {
-        if (generation == _scrollGeneration) {
+      if (far || immediate) {
+        Scrollable.ensureVisible(
+          context,
+          duration: Duration.zero,
+          alignment: 0.5,
+        ).whenComplete(() {
+          if (generation == _scrollGeneration) {
+            _programmaticScroll = false;
+            _scrollAnimTarget = -1;
+          }
+        });
+        return;
+      }
+      // Offset exacto para centrar la fila: animateTo con curva
+      // corta y sin rebote (el spring de panel reiniciado por
+      // línea rápida se veía a tirones en el A07).
+      final rowBox = context.findRenderObject();
+      final scrollBox =
+          Scrollable.of(context).context.findRenderObject();
+      if (rowBox is RenderBox &&
+          rowBox.hasSize &&
+          scrollBox is RenderBox &&
+          scrollBox.hasSize) {
+        final rowCenter =
+            rowBox.localToGlobal(Offset.zero).dy + rowBox.size.height / 2;
+        final viewCenter =
+            scrollBox.localToGlobal(Offset.zero).dy +
+            scrollBox.size.height / 2;
+        final destination = (controller.offset + rowCenter - viewCenter)
+            .clamp(0.0, controller.position.maxScrollExtent);
+        if ((destination - controller.offset).abs() < 1.0) {
           _programmaticScroll = false;
+          _scrollAnimTarget = -1;
+          return;
         }
-      });
+        controller
+            .animateTo(
+              destination,
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+            )
+            .whenComplete(() {
+              if (generation == _scrollGeneration) {
+                _programmaticScroll = false;
+                _scrollAnimTarget = -1;
+              }
+            });
+      } else {
+        _programmaticScroll = false;
+        _scrollAnimTarget = -1;
+      }
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) => tryEnsureVisible());
@@ -813,7 +913,11 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       // Fase 3.9: el timer de líneas y la línea activa usan la
       // posición del proveedor tal cual, igual que el reloj del
       // barrido. Sin acomodos de tiempo.
-      if (next.isPlaying && !next.isLoadingStream && !next.isBuffering) {
+      // 1.0.9+100: buffering NO apaga la letra. Cerca del final /
+      // rellenando radio el host alterna buffering y la activa se
+      // apagaba y prendía (convulsión del video). Sonando, el
+      // timer sigue con la posición real.
+      if (next.isPlaying) {
         _scheduleNextLine(next.positionMs);
       } else {
         // En pausa/cargando no hay timer, pero la activa SÍ se
@@ -884,20 +988,17 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         // posición viva la lleva el ticker a vsync (`_clock`) y el
         // timer de límite de línea, no este watch: antes el watch
         // entero reconstruía toda la lista en cada reporte.
-        final (isLoadingStream, isBuffering, hasPosition) = ref.watch(
-          playerStateProvider.select(
-            (p) => (p.isLoadingStream, p.isBuffering, p.positionMs > 0),
-          ),
+        final hasPosition = ref.watch(
+          playerStateProvider.select((p) => p.positionMs > 0),
         );
         final glassFull = ref.watch(glassModeProvider) == GlassMode.full;
         final hasTiming = _hasTiming(lines);
         // Mientras carga/buffering, ninguna activa; tampoco empieza
         // hasta que suena o la posición > 0.
+        // 1.0.9+100: sin apagar la activa por buffering/carga una
+        // vez que la rola ya empezó (ver listener).
         final activeSet =
-            !hasTiming ||
-                isLoadingStream ||
-                isBuffering ||
-                (!_hasStarted && !hasPosition)
+            !hasTiming || (!_hasStarted && !hasPosition)
             ? const <int>{}
             : _activeSet;
         // Fase 3.11: filas para mostrar. Si el resultado es nuevo y
@@ -1054,7 +1155,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                         animate:
                             isActive ||
                             focusDisplay < 0 ||
-                            (index - focusDisplay).abs() <= 2,
+                            (index - focusDisplay).abs() <= 1,
                         sigma: hasTiming
                             ? _distanceBlurSigma(
                                 index,
@@ -1097,7 +1198,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                         },
                         child: AnimatedOpacity(
                           opacity: opacity,
-                          duration: MornyeMotion.panelMotion.duration,
+                          duration: const Duration(milliseconds: 260),
                           curve: Curves.easeOutCubic,
                           child: AnimatedScale(
                             scale: !hasTiming || isActive
@@ -1107,7 +1208,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                             alignment: display.side == 1
                                 ? Alignment.centerRight
                                 : Alignment.centerLeft,
-                            duration: MornyeMotion.panelMotion.duration,
+                            duration: const Duration(milliseconds: 260),
                             curve: Curves.easeOutCubic,
                             child: blurredRow,
                           ),

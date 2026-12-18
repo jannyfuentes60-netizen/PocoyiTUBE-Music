@@ -267,7 +267,7 @@ class CastSink(context: Context) : RemoteSink {
     /** Lo llama AudioOutputManager cuando cambia la sesión. */
     var onSessionChanged: ((Boolean) -> Unit)? = null
 
-    /** La rola terminó en el receptor: avanzar a la siguiente. */
+    /** La canción terminó en el receptor: avanzar a la siguiente. */
     var onEnded: (() -> Unit)? = null
 
     init {
@@ -407,7 +407,7 @@ class AudioOutputManager(private val context: Context) {
     /** El PlayerManager lo usa para volver al ExoPlayer al desconectar. */
     var onRemoteDisconnected: (() -> Unit)? = null
 
-    /** La rola terminó en el TV: MainActivity avanza a la siguiente. */
+    /** La canción terminó en el TV: MainActivity avanza a la siguiente. */
     var onCastEnded: (() -> Unit)? = null
 
     private val routerCallback = object : MediaRouter.Callback() {

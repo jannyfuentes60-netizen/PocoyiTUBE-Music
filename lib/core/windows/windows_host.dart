@@ -87,19 +87,19 @@ abstract interface class WindowsInnertubeClient {
   /// Artista registrado por nombre exacto; null sin match exacto.
   Future<MediaItem?> resolveArtist(String name);
 
-  /// Similares reales (radio RDAMVM) de una rola, en orden del
-  /// servidor, sin la propia rola ni duplicados.
+  /// Similares reales (radio RDAMVM) de una canción, en orden del
+  /// servidor, sin la propia canción ni duplicados.
   Future<List<MediaItem>> fetchAutoplay(String videoId, {int limit = 15});
 
-  /// URL directa reproducible de la rola/video. Null o throw si no
+  /// URL directa reproducible de la canción/video. Null o throw si no
   /// se pudo; ver el contrato de errores de la interfaz.
   Future<WindowsResolvedStream?> resolveStreamUrl(
     MediaItem media, {
     bool isVideo = false,
   });
 
-  /// Saca la URL cacheada de una rola: el re-resolve tras un error
-  /// a media rola tiene que resolver de nuevo, no devolver la misma
+  /// Saca la URL cacheada de una canción: el re-resolve tras un error
+  /// a media canción tiene que resolver de nuevo, no devolver la misma
   /// URL muerta.
   void invalidateStreamCache(String videoId, {required bool isVideo});
 }
@@ -272,11 +272,11 @@ typedef WindowsClipboardWriter = Future<void> Function(String text);
 // ---------------------------------------------------------------------------
 
 /// Cola inicial de un tap, espejo de `PlayerHost.playStream`:
-/// - búsqueda o sin contexto: solo la rola (lo similar entra por
+/// - búsqueda o sin contexto: solo la canción (lo similar entra por
 ///   autoplay detrás).
-/// - colección en orden (álbum/playlist/artista): la rola + TODAS
+/// - colección en orden (álbum/playlist/artista): la canción + TODAS
 ///   las que siguen en la colección, en su orden, sin tope.
-/// - resto: la rola + las siguientes de su lista, máx. 10 de
+/// - resto: la canción + las siguientes de su lista, máx. 10 de
 ///   respaldo.
 /// Las colecciones (browseId) nunca entran como pista.
 List<MediaItem> windowsQueueItems(
@@ -551,7 +551,7 @@ String? sanitizeWindowsFileBaseName(String? raw) {
     'LPT8',
     'LPT9',
   };
-  if (reserved.contains(cleaned.toUpperCase())) cleaned = '$cleaned (rola)';
+  if (reserved.contains(cleaned.toUpperCase())) cleaned = '$cleaned (canción)';
   return cleaned;
 }
 
@@ -634,7 +634,7 @@ List<String> buildWindowsYtDlpResolveArgs({
     '--no-warnings',
     '--no-progress',
     // Resolve de reproducción: sin reintentos largos por defecto
-    // (yt-dlp reintenta 10 veces y la rola se queda "cargando").
+    // (yt-dlp reintenta 10 veces y la canción se queda "cargando").
     '--socket-timeout',
     '10',
     '--retries',
@@ -1846,7 +1846,7 @@ class WindowsHost extends HostChannel {
   Future<void>? _ytDlpDownloadFuture;
 
   /// Una sola descarga de yt-dlp.exe en vuelo: el precalentado del
-  /// arranque y el tap de la primera rola escribían el mismo .tmp.
+  /// arranque y el tap de la primera canción escribían el mismo .tmp.
   Future<void> _downloadYtDlp() {
     return _ytDlpDownloadFuture ??= () async {
       try {
@@ -1902,7 +1902,7 @@ class WindowsHost extends HostChannel {
   bool _ytDlpPrewarmStarted = false;
 
   /// Precalienta yt-dlp.exe en segundo plano (solo si falta): la
-  /// primera rola no paga la descarga de ~18 MB en el tap. No
+  /// primera canción no paga la descarga de ~18 MB en el tap. No
   /// bloquea el arranque ni baja ffmpeg.
   void _prewarmYtDlp() {
     // Solo en la app real (sin rutas inyectadas de test).
@@ -2136,13 +2136,13 @@ class WindowsHost extends HostChannel {
   }
 
   /// Hasta cuándo InnerTube se considera sin URL en este equipo
-  /// (LOGIN_REQUIRED/bloqueo anti-bot medido en PC real: las rolas
-  /// no sonaban). Mientras dure, la rola tocada va DIRECTO a
+  /// (LOGIN_REQUIRED/bloqueo anti-bot medido en PC real: las canciones
+  /// no sonaban). Mientras dure, la canción tocada va DIRECTO a
   /// yt-dlp sin esperar a InnerTube otra vez; al vencer se vuelve
   /// a probar InnerTube primero.
   int _innerTubeNoUrlUntilMs = 0;
 
-  /// Una sola resolución en vuelo por rola: el tap, el pre-buffer
+  /// Una sola resolución en vuelo por canción: el tap, el pre-buffer
   /// y el prefetch de la siguiente no resuelven dos veces lo mismo.
   final Map<String, Future<WindowsResolvedStream?>> _resolveInFlight =
       <String, Future<WindowsResolvedStream?>>{};
@@ -2196,7 +2196,7 @@ class WindowsHost extends HostChannel {
         return (stream: resolved, error: null);
       }
       // Sin URL (LOGIN_REQUIRED/anti-bot): se recuerda 10 min para
-      // que la siguiente rola no pague otra vez la espera.
+      // que la siguiente canción no pague otra vez la espera.
       _innerTubeNoUrlUntilMs =
           DateTime.now().millisecondsSinceEpoch + 10 * 60 * 1000;
       return (stream: null, error: null);
@@ -2220,7 +2220,7 @@ class WindowsHost extends HostChannel {
   bool _isPermanent(Object? error) =>
       error != null && error.toString().contains('No reproducible');
 
-  /// Resolve de la rola TOCADA sin esperas en serie. Antes era:
+  /// Resolve de la canción TOCADA sin esperas en serie. Antes era:
   /// InnerTube (sin respaldo) → 1 s de espera → InnerTube OTRA vez
   /// entero → recién ahí yt-dlp. Con InnerTube sin URL en la PC
   /// eso sumaba dos resolves completos + 1 s antes de que yt-dlp
@@ -2232,7 +2232,7 @@ class WindowsHost extends HostChannel {
   /// ya falló sin URL hace poco, yt-dlp va directo. Permanente
   /// (edad/borrada/región) corta al instante con su motivo.
   /// Pre-buffer/prefetch (`allowYtDlpFallback: false`) siguen solo
-  /// con InnerTube: ningún proceso por rolas no tocadas.
+  /// con InnerTube: ningún proceso por canciones no tocadas.
   Future<WindowsResolvedStream?> _doResolveStream(
     MediaItem media, {
     required bool isVideo,
@@ -2415,7 +2415,7 @@ class WindowsHost extends HostChannel {
 
   int _prebufferGeneration = 0;
 
-  /// Pre-resuelve las primeras rolas visibles (máx. 3) y guarda su
+  /// Pre-resuelve las primeras canciones visibles (máx. 3) y guarda su
   /// URL 10 min para que el tap suene sin esperar el resolve. Lista
   /// vacía = cancelar el pre-buffer en vuelo. (El primer byte no se
   /// pre-descarga: libmpv no tiene el caché de ExoPlayer; la URL
@@ -2435,7 +2435,7 @@ class WindowsHost extends HostChannel {
         .toList();
     // En paralelo, no en serie: las 3 visibles quedan listas a la
     // vez (como Android 3.12). Solo InnerTube: ningún proceso
-    // yt-dlp por rolas no tocadas.
+    // yt-dlp por canciones no tocadas.
     await Future.wait(<Future<void>>[
       for (final item in playable)
         () async {
@@ -2663,6 +2663,7 @@ class WindowsHost extends HostChannel {
     artistBrowseId: item.artistBrowseId,
     albumBrowseId: item.albumBrowseId,
     albumTitle: item.albumTitle,
+    artists: item.artists,
   );
 
   void _emitPlayer() {
@@ -2683,6 +2684,7 @@ class WindowsHost extends HostChannel {
       artistBrowseId: item?.artistBrowseId,
       albumBrowseId: item?.albumBrowseId,
       albumTitle: item?.albumTitle,
+      artists: item?.artists ?? const <ArtistRef>[],
       durationMs: durationMs,
       positionMs: _restoredPositionMs ?? engine?.position.inMilliseconds ?? 0,
       isPlaying: engine?.playing ?? false,
@@ -2815,7 +2817,7 @@ class WindowsHost extends HostChannel {
       if (_radioActive) {
         _radioLoading = false;
         _radioError =
-            'La radio no encontró rolas parecidas. '
+            'La radio no encontró canciones parecidas. '
             'Revisa tu conexión y reintenta.';
         _emitPlayer();
       }
@@ -2855,7 +2857,7 @@ class WindowsHost extends HostChannel {
     _currentLocalPath = null;
     _currentFormatInfo = null;
     _playbackError = null;
-    // La pastilla sale AL INSTANTE con la rola y "Cargando…".
+    // La pastilla sale AL INSTANTE con la canción y "Cargando…".
     _emitPlayer();
     _recordPlayed(item);
 
@@ -2879,7 +2881,7 @@ class WindowsHost extends HostChannel {
         );
         if (generation != _playGeneration) return;
         if (resolved == null) {
-          throw StateError('No se pudo cargar la rola: ${item.title}');
+          throw StateError('No se pudo cargar la canción: ${item.title}');
         }
         await engine.open(resolved.url, httpHeaders: resolved.httpHeaders);
       }
@@ -2931,7 +2933,7 @@ class WindowsHost extends HostChannel {
     return raw;
   }
 
-  /// Resolve de la rola tocada: la carrera InnerTube∥yt-dlp de
+  /// Resolve de la canción tocada: la carrera InnerTube∥yt-dlp de
   /// [_doResolveStream] ya cubre el reintento transitorio sin
   /// esperas en serie. Aquí solo se traduce "sin URL" a error
   /// visible; nunca silencio.
@@ -2969,7 +2971,7 @@ class WindowsHost extends HostChannel {
   /// Relleno de cola al acercarse al final (quedan ≤2 detrás):
   /// primero el resto de la colección en orden (ya va en la cola en
   /// Windows, así que al acabarla entra lo similar), si no el
-  /// autoplay de la que suena. Sin repetición y una vez por rola.
+  /// autoplay de la que suena. Sin repetición y una vez por canción.
   Future<void> _maybeRefill() async {
     if (_refillInFlight || _repeatMode != 0) return;
     final seed = _currentItem;
@@ -2991,7 +2993,7 @@ class WindowsHost extends HostChannel {
         if (_radioActive) {
           _radioLoading = false;
           _radioError =
-              'La radio no pudo cargar más rolas parecidas. '
+              'La radio no pudo cargar más canciones parecidas. '
               'Revisa tu conexión y reintenta.';
           _emitPlayer();
         }
@@ -3007,7 +3009,7 @@ class WindowsHost extends HostChannel {
         if (_radioActive) {
           _radioLoading = false;
           _radioError =
-              'La radio no encontró rolas nuevas parecidas. '
+              'La radio no encontró canciones nuevas parecidas. '
               'Reintenta en un momento.';
           _emitPlayer();
         }
@@ -3067,7 +3069,7 @@ class WindowsHost extends HostChannel {
     if (item.isLocal || item.id.startsWith('local:')) return;
     if (_engineErrorRetries >= 1) return;
     _engineErrorRetries++;
-    // URL muerta a media rola: re-resolver una vez y seguir donde
+    // URL muerta a media canción: re-resolver una vez y seguir donde
     // iba (la caché se invalida antes, como en Android).
     final position = _resolveEngine().position;
     _streamCache.remove(item.id);
@@ -3168,7 +3170,7 @@ class WindowsHost extends HostChannel {
     if (_currentItem == null) return;
     final engine = _resolveEngine();
     // Como ExoPlayer: con más de 3 s sonados, "anterior" reinicia
-    // la rola; si no, salta a la anterior.
+    // la canción; si no, salta a la anterior.
     if (engine.position.inMilliseconds > 3000 || _currentIndex <= 0) {
       await engine.seek(Duration.zero);
       _ended = false;
@@ -3359,7 +3361,7 @@ class WindowsHost extends HostChannel {
               : null);
     if (url == null) {
       lastStartDownloadError =
-          'Esta rola no trae enlace de YouTube para descargar.';
+          'Esta canción no trae enlace de YouTube para descargar.';
       return null;
     }
     // La fila existe ANTES de devolver el id (lección 5.1: si no, el

@@ -62,7 +62,7 @@ class AppStrings {
   );
   String get addonCheck => _t('Probar', 'Test');
   String get addonRemove => _t('Quitar', 'Remove');
-  String get addonOk => _t('Jalando', 'Working');
+  String get addonOk => _t('Funcionando', 'Working');
   String get addonDown => _t('No responde', 'Not responding');
   String get addonOff => _t('Apagado', 'Off');
   String get addonChecking => _t('Probando…', 'Checking…');
@@ -118,7 +118,7 @@ class AppStrings {
     'Mixes and today’s releases.',
   );
   String get quickPicksSubtitle =>
-      _t('Tus rolas para escuchar rápido.', 'Your songs for a quick listen.');
+      _t('Tus canciones para escuchar rápido.', 'Your songs for a quick listen.');
   String get recentlyAddedSubtitle => _t(
     'Lo último que llegó a tu biblioteca.',
     'The latest additions to your library.',
@@ -218,7 +218,7 @@ class AppStrings {
     count == 1 ? '1 active download' : '$count active downloads',
   );
 
-  /// Duración corta del detalle de rola: "2 min".
+  /// Duración corta del detalle de canción: "2 min".
   String durationMinutes(int minutes) => '$minutes min';
 
   /// Fecha larga real (descarga): "16 de julio de 2026" /
@@ -295,9 +295,9 @@ class AppStrings {
   );
   String get format => _t('Formato', 'Format');
   String get quality => _t('Calidad', 'Quality');
-  String get findingSong => _t('Buscando la rola…', 'Finding the song…');
+  String get findingSong => _t('Buscando la canción…', 'Finding the song…');
   String get songNotFoundForDownload => _t(
-    'No se encontró esa rola para descargarla.',
+    'No se encontró esa canción para descargarla.',
     'That song was not found for download.',
   );
   String get downloadStarted => _t('Descarga iniciada', 'Download started');
@@ -539,9 +539,9 @@ class AppStrings {
   String get balanceCenter => _t('Centro', 'Center');
   String get preamp => _t('Preamplificador', 'Preamp');
   String get audioEnhancement =>
-      _t('Mejora de audio por rola', 'Per-song audio enhancement');
+      _t('Mejora de audio por canción', 'Per-song audio enhancement');
   String get audioEnhancementSubtitle => _t(
-    'Analiza los primeros instantes y ajusta nivel, graves, brillo y dinámica al momento. No convierte una rola con pérdida en lossless.',
+    'Analiza los primeros instantes y ajusta nivel, graves, brillo y dinámica al momento. No convierte una canción con pérdida en lossless.',
     'Analyzes the first moments and adjusts level, bass, brightness, and dynamics right away. It does not turn a lossy song into lossless.',
   );
   String get enhancementIntensity => _t('Intensidad', 'Intensity');
@@ -568,7 +568,7 @@ class AppStrings {
   String get currentState => _t('Estado actual', 'Current state');
   String get nothingPlaying => _t('No hay nada sonando', 'Nothing is playing');
   String get stateAppearsWhenPlaying => _t(
-    'El estado aparece cuando suene una rola.',
+    'El estado aparece cuando suene una canción.',
     'State appears when a song is playing.',
   );
   String get repeat => _t('Repetición', 'Repeat');
@@ -581,7 +581,7 @@ class AppStrings {
   String get speed => _t('Velocidad', 'Speed');
   String get volume => _t('Volumen', 'Volume');
   String get playbackNote => _t(
-    'AutoMix encendido mezcla con duración inteligente según la rola. Apagado, el fundido dura los segundos que tú pongas.',
+    'AutoMix encendido mezcla con duración inteligente según la canción. Apagado, el fundido dura los segundos que tú pongas.',
     'AutoMix on mixes with a smart length based on the song. Off, the fade lasts the seconds you set.',
   );
   String get autoMix => _t('AutoMix', 'AutoMix');
@@ -589,18 +589,18 @@ class AppStrings {
   String get autoMixOn => _t('AutoMix activado', 'AutoMix on');
   String get autoMixOff => _t('AutoMix desactivado', 'AutoMix off');
   String get autoMixSubtitle => _t(
-    'Mezcla tipo DJ entre rolas: iguala el ritmo y funde sin que se note el cambio',
+    'Mezcla tipo DJ entre canciones: iguala el ritmo y funde sin que se note el cambio',
     'DJ-style mixing between songs: matches the beat and blends the change',
   );
   String get autoMixDuration => _t('Duración de la mezcla', 'Mix length');
   String get autoMixSmart => _t('Duración inteligente', 'Smart length');
   String get autoMixSmartSubtitle => _t(
-    'La mezcla dura lo que pide cada rola según su ritmo y tonalidad',
+    'La mezcla dura lo que pide cada canción según su ritmo y tonalidad',
     'The mix lasts what each song needs based on its beat and key',
   );
   String get manualFade => _t('Fundido manual', 'Manual fade');
   String get manualFadeSubtitle => _t(
-    'Segundos de fundido entre rolas, sin análisis. 0 = sin fundido',
+    'Segundos de fundido entre canciones, sin análisis. 0 = sin fundido',
     'Fade seconds between songs, no analysis. 0 = no fade',
   );
   String get autoMixHarmonic => _t('Mezcla armónica', 'Harmonic mixing');
@@ -626,7 +626,7 @@ class AppStrings {
       _t('Duración si no hay BPM', 'Length without BPM');
   String get transitionVolumeCurve => _t('Curva de volumen', 'Volume curve');
   String get transitionCurveHint => _t(
-    'La línea que baja es la rola que sale; la que sube, la que entra.',
+    'La línea que baja es la canción que sale; la que sube, la que entra.',
     'The falling line is the outgoing song; the rising one is incoming.',
   );
   String get transitionCurveSmooth => _t('Suave', 'Smooth');
@@ -650,7 +650,7 @@ class AppStrings {
   String get transitionTempo =>
       _t('Ajuste manual de tempo', 'Manual tempo adjust');
   String get transitionCue => _t('Entrada de la siguiente', 'Next song entry');
-  String get transitionExit => _t('Salida de esta rola', 'This song exit');
+  String get transitionExit => _t('Salida de esta canción', 'This song exit');
   String get transitionLoopSeconds =>
       _t('Repetir segundos del outro', 'Repeat outro seconds');
   String get transitionLoopCount => _t('Veces que se repite', 'Repeat count');
@@ -664,7 +664,7 @@ class AppStrings {
   );
   String get transitionAdvanced => _t('Avanzado', 'Advanced');
   String get transitionBeatmatchHint =>
-      _t('Iguala el ritmo de las dos rolas', 'Matches the tempo of both songs');
+      _t('Iguala el ritmo de las dos canciones', 'Matches the tempo of both songs');
   String get transitionHintAuto =>
       _t('La app elige la mezcla', 'The app picks the mix');
   String get transitionHintFade =>
@@ -686,7 +686,7 @@ class AppStrings {
   String get transitionBpmUnknown =>
       _t('BPM al reproducirla', 'BPM when played');
   String get lyricsNote => _t(
-    'La letra sincronizada se busca sola para cada rola, en paralelo en estos proveedores; gana el primero que traiga tiempos por palabra. El reproductor muestra qué proveedor la dio.',
+    'La letra sincronizada se busca sola para cada canción, en paralelo en estos proveedores; gana el primero que traiga tiempos por palabra. El reproductor muestra qué proveedor la dio.',
     'Synced lyrics are searched automatically for each song across these providers; the first with word timing wins. The player shows which provider supplied them.',
   );
   String get syncedLyrics => _t('Letra sincronizada', 'Synced lyrics');
@@ -729,7 +729,7 @@ class AppStrings {
   String get copiedPasteInChat =>
       _t('Copiado, pégalo en el chat', 'Copied — paste it in chat');
   String get logsNote => _t(
-    'La app escribe estos registros en el teléfono. Si una rola se cuelga, usa “Compartir registro” y manda el archivo.',
+    'La app escribe estos registros en el teléfono. Si una canción se detiene, usa “Compartir registro” y envía el archivo.',
     'The app writes these logs on the phone. If a song gets stuck, use “Share log” and send the file.',
   );
   String get version => _t('Versión', 'Version');
@@ -789,7 +789,7 @@ class AppStrings {
   String get noLyricsToShare =>
       _t('Sin letra para compartir', 'No lyrics to share');
   String get noLyricsForSong =>
-      _t('Sin letra para esta rola', 'No lyrics for this song');
+      _t('Sin letra para esta canción', 'No lyrics for this song');
   String get searchAgain => _t('Buscar de nuevo', 'Search again');
   String get lyricsSearchHint => _t(
     'Puedes buscarla de nuevo o seguir escuchando.',
@@ -814,9 +814,9 @@ class AppStrings {
   String get exitRadio => _t('Salir de la radio', 'Exit radio');
   String radioFrom(String title) => _t('Radio de $title', '$title radio');
   String get radioLoadingMore =>
-      _t('Cargando más rolas…', 'Loading more songs…');
+      _t('Cargando más canciones…', 'Loading more songs…');
   String get radioFailed => _t(
-    'La radio no pudo cargar más rolas.',
+    'La radio no pudo cargar más canciones.',
     'Radio could not load more songs.',
   );
   String get radioStarted => _t('Radio infinita activada', 'Infinite radio on');
@@ -837,7 +837,7 @@ class AppStrings {
   String get lockQueue => _t('Bloquear cola', 'Lock queue');
   String get emptyQueue => _t('La cola está vacía', 'The queue is empty');
   String get nothingAfterSong =>
-      _t('Nada en cola después de esta rola', 'Nothing queued after this song');
+      _t('Nada en cola después de esta canción', 'Nothing queued after this song');
 
   // Salida de audio e información.
   String get audioRoutesFailed => _t(
@@ -982,6 +982,8 @@ class AppStrings {
 
   // Menú de tres puntos, listas propias, álbum/playlist y artista (5.5).
   String get goToAlbum => _t('Ir al álbum', 'Go to album');
+  String get goToSingle => _t('Ir al single', 'Go to single');
+  String get goToEp => _t('Ir al EP', 'Go to EP');
   String get addToPlaylist => _t('Añadir a la lista', 'Add to playlist');
   String get addToWishlist =>
       _t('Añadir a la lista de deseos', 'Add to wishlist');
@@ -1020,7 +1022,7 @@ class AppStrings {
   String get noPlaylistsYet =>
       _t('Todavía no tienes listas', 'You do not have playlists yet');
   String get noPlaylistsHint => _t(
-    'Crea una lista y añade rolas desde su menú de tres puntos.',
+    'Crea una lista y añade canciones desde su menú de tres puntos.',
     'Create a playlist and add songs from their three-dot menu.',
   );
   String get deletePlaylist => _t('Borrar lista', 'Delete playlist');
@@ -1043,8 +1045,8 @@ class AppStrings {
   String get couldNotOpenPlaylist =>
       _t('No se pudo abrir esa lista.', 'That playlist could not be opened.');
   String get noTracksHere =>
-      _t('Aquí no hay rolas todavía.', 'There are no songs here yet.');
-  String get loadingTracks => _t('Cargando rolas…', 'Loading songs…');
+      _t('Aquí no hay canciones todavía.', 'There are no songs here yet.');
+  String get loadingTracks => _t('Cargando canciones…', 'Loading songs…');
   String get loadingArtist => _t('Cargando artista…', 'Loading artist…');
   String get shareFailed => _t('No se pudo compartir.', 'Sharing failed.');
   String get aboutArtist => _t('Acerca de', 'About');

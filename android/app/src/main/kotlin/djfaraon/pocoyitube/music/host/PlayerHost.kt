@@ -32,13 +32,13 @@ import java.io.File
  * de la app Kotlin, sin ViewModel ni Compose: Dart pide por MethodChannel
  * y este objeto maneja el PlayerManager, la cola y el autoplay.
  *
- * - `playStream`: muestra la rola al instante ("Cargando…"), resuelve
+ * - `playStream`: muestra la canción al instante ("Cargando…"), resuelve
  *   el stream, suena, y rellena la cola con el autoplay REAL de YouTube
  *   Music (next "A continuación"; si falla, radio RDAMVM barajado; si
- *   eso también falla, el resto de la lista de donde salió la rola).
- * - `refillAutoplay`: cuando la rola que empieza es la penúltima de
- *   la cola (margen fase 3.1) o el reproductor se quedó sin rolas,
- *   pide el autoplay de la rola que suena y lo agrega (mismo
+ *   eso también falla, el resto de la lista de donde salió la canción).
+ * - `refillAutoplay`: cuando la canción que empieza es la penúltima de
+ *   la cola (margen fase 3.1) o el reproductor se quedó sin canciones,
+ *   pide el autoplay de la canción que suena y lo agrega (mismo
  *   prefetch que al inicio).
  * - `playLocal`: reproduce un archivo descargado (Room) por su URI.
  * - `formatInfo`: formato/muestreo/kbps del archivo local actual, para
@@ -51,12 +51,12 @@ class PlayerHost(
 ) {
     companion object {
         // Fase 3.8 (prefetch): colchón de buffer que debe tener la
-        // rola que suena antes de gastar red en la cola (15 s por
+        // canción que suena antes de gastar red en la cola (15 s por
         // delante) y tope de espera por ese colchón (90 s).
         private const val BUFFER_HEADROOM_MS = 15_000L
         private const val BUFFER_HEADROOM_TIMEOUT_MS = 90_000L
         // Fase 3.10 (prefetch): pausa entre resolves de la cola
-        // (750 ms) y tope de espera a que la rola que suena empiece
+        // (750 ms) y tope de espera a que la canción que suena empiece
         // de verdad antes de gastar red en la cola (30 s).
         private const val PREFETCH_GAP_MS = 750L
         private const val PREFETCH_PLAYING_TIMEOUT_MS = 30_000L
@@ -65,12 +65,12 @@ class PlayerHost(
     // Fase 3.10 (prefetch): un solo resolve de cola en vuelo en TODA
     // la app. Antes cada llamada a resolveAndAppendTail lanzaba sus
     // ~15 resolves a la vez y la ráfaga competía con la descarga de
-    // la rola que suena (el registro 3.9 muestra ~15 resolves en
+    // la canción que suena (el registro 3.9 muestra ~15 resolves en
     // 1-2 s tras el tap mientras el exo no recibía ni un byte en 5 s).
     private val prefetchMutex = Mutex()
 
     // 1.0.8+95: lossless SOLO en segundo plano, uno a la vez y
-    // sin repetir la misma rola mientras ya se está buscando.
+    // sin repetir la misma canción mientras ya se está buscando.
     private val losslessMutex = Mutex()
     private val losslessScheduled = mutableSetOf<String>()
 
@@ -82,28 +82,28 @@ class PlayerHost(
     private var autoplayJob: Job? = null
     private var lastAutoplaySeed: String? = null
     private var refillConnected = false
-    // Contexto de lista de la rola que suena (rola + siguientes de su
+    // Contexto de lista de la canción que suena (canción + siguientes de su
     // sección): la "siguiente conocida" para el prefetch (H1a) y el
     // refill (H2d). Se actualiza en cada playStream.
     private var lastQueueContext: List<MediaItem> = emptyList()
     // 1.0: true cuando lo que suena es un álbum, playlist o artista
-    // en orden. Mientras queden rolas de la colección, el refill
+    // en orden. Mientras queden canciones de la colección, el refill
     // apenda las siguientes EN ORDEN y NO pide música similar; lo
     // similar entra solo cuando la última de la colección ya suena
     // (o ya está en cola detrás de la actual).
     private var orderedCollectionActive = false
     // Seed del refill en vuelo (H2b): si el aviso es para la misma
-    // rola que suena, el job en curso NO se cancela.
+    // canción que suena, el job en curso NO se cancela.
     private var refillSeed: String? = null
     // Fase 3.12 (pre-buffer de visibles): job en vuelo del
-    // pre-buffer de las rolas visibles de Inicio/Buscar. Cada
+    // pre-buffer de las canciones visibles de Inicio/Buscar. Cada
     // llamada nueva lo cancela (la lista cambió o el usuario
     // navegó a otra pantalla).
     private var visiblePrebufferJob: Job? = null
     // Fase 3.3: generación de la reproducción actual. Cada tap nuevo
     // (playStream/playLocal) la sube: un re-resolve que termina
-    // DESPUÉS de que el usuario picó otra rola se descarta en vez de
-    // pisar la rola nueva con la URL vieja.
+    // DESPUÉS de que el usuario picó otra canción se descarta en vez de
+    // pisar la canción nueva con la URL vieja.
     private var streamGeneration = 0
 
     // 1.0.9+98 radio infinita: modo explícito sobre el autoplay
@@ -118,7 +118,7 @@ class PlayerHost(
         private set
     @Volatile var radioError: String? = null
         private set
-    // Últimas rolas que entraron a la radio: no se repiten en
+    // Últimas canciones que entraron a la radio: no se repiten en
     // corto aunque el servidor las vuelva a mandar.
     private val radioRecentIds = LinkedHashSet<String>()
 
@@ -156,7 +156,7 @@ class PlayerHost(
         refillAutoplay(fromEnded = true, force = true)
     }
 
-    /** Más rolas ya (al bajar en A continuación): rellena si
+    /** Más canciones ya (al bajar en A continuación): rellena si
      * quedan menos de 15 detrás de la actual. */
     fun loadMoreRadio() {
         if (!radioActive || radioLoading) return
@@ -179,8 +179,8 @@ class PlayerHost(
         refillConnected = true
         playerManager.onQueueRunningLow = { refillAutoplay(fromEnded = false) }
         playerManager.onPlaybackEnded = { refillAutoplay(fromEnded = true) }
-        // Fase 3.3: el reproductor pide re-resolver la rola actual
-        // cuando su stream falla o se queda colgado a media rola.
+        // Fase 3.3: el reproductor pide re-resolver la canción actual
+        // cuando su stream falla o se queda colgado a media canción.
         // Fase 3.6: el cuarto parámetro es la escalera de bitrate
         // (0 = 251, 1 = 140/139, 2 = 139/249), decidida por el
         // watchdog con el ancho medido y el número de intento.
@@ -190,7 +190,7 @@ class PlayerHost(
         playerManager.onStreamRefreshNeeded = { videoId, positionMs, isVideo, bitrateTier, fromError ->
             refreshCurrentStream(videoId, positionMs, isVideo, bitrateTier, fromError)
         }
-        // Fase 3.10: la rola arrancó con itag bajo y la red mejoró:
+        // Fase 3.10: la canción arrancó con itag bajo y la red mejoró:
         // subir a 251 en caliente (ver PlayerManager
         // .maybeUpgradeQuality y upgradeCurrentStream).
         playerManager.onQualityUpgradeNeeded = { videoId, positionMs, isVideo ->
@@ -214,7 +214,7 @@ class PlayerHost(
      *   el arranque.
      * - La búsqueda lossless se programa aparte, en segundo
      *   plano y con colchón de buffer (scheduleLosslessBackground):
-     *   si llega, entra en una rola futura de la cola sin corte
+     *   si llega, entra en una canción futura de la cola sin corte
      *   o queda en caché para la próxima reproducción/repeat.
      * La descarga FLAC no pasa por aquí: sigue pidiendo addon
      * primero con su paciencia completa.
@@ -245,10 +245,10 @@ class PlayerHost(
     }
 
     /**
-     * Busca lossless verificado en segundo plano para la rola que
+     * Busca lossless verificado en segundo plano para la canción que
      * suena o la siguiente inmediata. Nunca retrasa tap, Next ni
      * AutoMix: espera a que la actual suene con colchón, corre de
-     * una en una y, si encuentra, solo toca una rola futura no
+     * una en una y, si encuentra, solo toca una canción futura no
      * armada en AutoMix; la que suena no se cambia (sin seek).
      */
     private fun scheduleLosslessBackground(
@@ -352,7 +352,7 @@ class PlayerHost(
 
     // 1.0.9+99 restauración de sesión: cola guardada en pausa,
     // sin resolver nada hasta que el usuario pica play. Si el
-    // servicio seguía vivo (rola cargada), no se toca.
+    // servicio seguía vivo (canción cargada), no se toca.
     private data class RestoredPending(
         val queue: List<MediaItem>,
         val index: Int,
@@ -450,7 +450,7 @@ class PlayerHost(
         }
         currentFormatInfo = null
         currentLocalUri = null
-        // Cola de respaldo: la rola tocada + las siguientes canciones
+        // Cola de respaldo: la canción tocada + las siguientes canciones
         // de su lista (máx. 10). En búsqueda no hay respaldo.
         // 1.0 colección en orden: TODAS las que siguen en la
         // colección, en su orden (sin tope de 10: un álbum largo o
@@ -476,14 +476,15 @@ class PlayerHost(
         lastQueueContext = queueItems
         if (radio) queueItems.forEach { rememberRadio(it.id) }
         restoredPending = null
-        // La pastilla sale AL INSTANTE con la rola y "Cargando…": el
+        // La pastilla sale AL INSTANTE con la canción y "Cargando…": el
         // reproductor completo se abre al picar la pastilla.
         playerManager.showLoadingTrack(
             item.title, item.channel, item.thumbnailUrl, isVideo, item.id,
             explicit = item.explicit,
             artistBrowseId = item.artistBrowseId,
             albumBrowseId = item.albumBrowseId,
-            albumTitle = item.albumTitle
+            albumTitle = item.albumTitle,
+            artists = item.artists
         )
         recordPlayed(item)
         // Fase 3.2 (logs): ms desde el tap hasta que suena, para medir
@@ -499,7 +500,7 @@ class PlayerHost(
             // arranca EN PARALELO al resolve, no después. Antes el
             // tail esperaba a que el resolve terminara para pedir el
             // next (~1 s de POST), y con cola de 1 (búsqueda) la
-            // siguiente rola no tenía URL lista al acabar la actual.
+            // siguiente canción no tenía URL lista al acabar la actual.
             // El fetch solo trae la lista; el resolve+append del tail
             // sigue después de que suena la actual. Si el resolve
             // falla, el fetch se cancela con el job.
@@ -509,11 +510,11 @@ class PlayerHost(
                 if (orderedCollectionActive) emptyList()
                 else repo.fetchAutoplay(item.id, 15)
             }
-            // Fase 3.10 (arranque barato): el itag de esta rola se
-            // elige ANTES del resolve según la red medida en la rola
+            // Fase 3.10 (arranque barato): el itag de esta canción se
+            // elige ANTES del resolve según la red medida en la canción
             // anterior (ver PlayerManager.startupBitrateTier): si la
             // red iba a ~30 kbps, el 251 no junta ni los 800 ms
-            // iniciales y la rola tarda 5-13 s en sonar; el 139 sí
+            // iniciales y la canción tarda 5-13 s en sonar; el 139 sí
             // los junta en ~1.3 s. Si la red mejora, la calidad sube
             // sola en caliente (maybeUpgradeQuality).
             val startupTier = playerManager.startupBitrateTier()
@@ -523,7 +524,7 @@ class PlayerHost(
             // fallo PERMANENTE ("No reproducible": age gate, borrada,
             // región) o un timeout global (120 s: algo está muy mal)
             // no se reintenta: el segundo intento fallaría igual y
-            // solo alargaría la espera. Si el usuario pica otra rola,
+            // solo alargaría la espera. Si el usuario pica otra canción,
             // el job se cancela y el reintento no corre (el delay
             // lanza CancellationException). El reintento NO memoriza
             // nada: solo los fallos permanentes van a la memoria de
@@ -561,7 +562,7 @@ class PlayerHost(
             if (url == null) {
                 autoplayDeferred.cancel()
                 failStream(item, resolveError?.message ?: "error")
-                onDone(false, resolveError?.message ?: "No se pudo cargar la rola")
+                onDone(false, resolveError?.message ?: "No se pudo cargar la canción")
                 return@launch
             }
             val resolveMs = System.currentTimeMillis() - tapStarted
@@ -579,6 +580,7 @@ class PlayerHost(
                 artistBrowseId = item.artistBrowseId,
                 albumBrowseId = item.albumBrowseId,
                 albumTitle = item.albumTitle,
+                artists = item.artists,
                 formatInfo = currentFormatInfo
             )
             AppLog.logAction(
@@ -591,7 +593,7 @@ class PlayerHost(
             if (currentFormatInfo == null) {
                 scheduleLosslessBackground(item, isVideo, "actual")
             }
-            // Fase 3.1 (H1a): la siguiente rola conocida se
+            // Fase 3.1 (H1a): la siguiente canción conocida se
             // resuelve EN PARALELO al fetch de autoplay, sin
             // esperar a sus 15. Si hay contexto de lista, es
             // queueItems[1]; si no (búsqueda), el primer item
@@ -630,7 +632,7 @@ class PlayerHost(
                         if (radio && tail.isEmpty()) {
                             // Sin cola falsa: error real visible
                             // con reintento en A continuación.
-                            radioError = "La radio no encontró rolas " +
+                            radioError = "La radio no encontró canciones " +
                                 "parecidas para ${this@PlayerHost.radioTitle}. " +
                                 "Revisa tu conexión y reintenta."
                             AppLog.logAction(
@@ -707,7 +709,7 @@ class PlayerHost(
                 explicit = entity.explicit,
                 artistBrowseId = entity.artistBrowseId,
                 albumBrowseId = entity.albumBrowseId,
-                albumTitle = entity.albumTitle
+                albumTitle = entity.albumTitle,
             )
             recordPlayed(
                 MediaItem(
@@ -738,14 +740,14 @@ class PlayerHost(
     }
 
     // Fase 3.12 (pre-buffer de visibles): pre-resuelve + pre-bufferea
-    // las primeras rolas visibles de Inicio/Buscar (máx. 3, lo acota
-    // Dart; 256 KB cada una: ~768 KB máx.). El usuario pica una rola
+    // las primeras canciones visibles de Inicio/Buscar (máx. 3, lo acota
+    // Dart; 256 KB cada una: ~768 KB máx.). El usuario pica una canción
     // de la lista y quiere que suene al instante: el pre-buffer de la
-    // 3.11 solo ayudaba a la SIGUIENTE rola de la cola, no al tap.
+    // 3.11 solo ayudaba a la SIGUIENTE canción de la cola, no al tap.
     // Aquí el primer byte ya está en el teléfono ANTES del tap: de
     // una en una, bajo el candado del prefetch (un resolve a la vez
     // en toda la app) y con el caché de resolve (TTL 10 min,
-    // coalescido: si el usuario pica una de estas rolas, el tap
+    // coalescido: si el usuario pica una de estas canciones, el tap
     // reusa la URL ya resuelta y el primer byte sale del caché de
     // ExoPlayer). El tier es el mismo que usaría el tap
     // (startupBitrateTier): si no, la URL sería otra y el pre-buffer
@@ -754,7 +756,7 @@ class PlayerHost(
     // nueva cancela el job anterior (la lista cambió o el usuario
     // navegó); lista vacía = solo cancelar. Corre en IO: el primer
     // byte del pre-buffer también tarda ~5 s, pero en segundo plano
-    // no se siente. La rola que ya está en la cola (sonando o
+    // no se siente. La canción que ya está en la cola (sonando o
     // siguiente) no se pre-bufferea dos veces.
     fun prebufferVisible(items: List<Pair<MediaItem, Boolean>>) {
         visiblePrebufferJob?.cancel()
@@ -777,9 +779,9 @@ class PlayerHost(
         }
     }
 
-    // Resuelve en segundo plano las siguientes rolas de la cola y las
+    // Resuelve en segundo plano las siguientes canciones de la cola y las
     // agrega sin cortar la que suena. Fase 3.10 (prefetch): TODO en
-    // serie y con pausa, y solo cuando la rola que suena YA está
+    // serie y con pausa, y solo cuando la canción que suena YA está
     // sonando. La 3.8 limitó el tail a 2 inmediatas + resto con
     // colchón, pero el registro 3.9 sigue mostrando ~15 resolves en
     // 1-2 s tras el tap: eran DOS llamadas a la vez (prefetchKnown +
@@ -790,14 +792,14 @@ class PlayerHost(
     // una bajo un solo candado para toda la app (prefetchMutex) y
     // con 750 ms entre resolves; a partir de la tercera, además con
     // colchón de buffer (≥15 s por delante). La cola puede esperar
-    // minutos: la rola que suena no.
+    // minutos: la canción que suena no.
     private suspend fun resolveAndAppendTail(
         items: List<MediaItem>,
         isVideo: Boolean,
     ) {
         // En radio la cola es el producto: apendar sigue aunque
-        // la rola actual avance mientras se resuelve el tail
-        // (antes el cambio de rola cortaba el tail a la mitad).
+        // la canción actual avance mientras se resuelve el tail
+        // (antes el cambio de canción cortaba el tail a la mitad).
         val followQueue = radioActive
         if (items.isEmpty()) return
         // Dedupe (fase 3.1, H1a): el prefetch paralelo y el tail del
@@ -810,7 +812,7 @@ class PlayerHost(
         val seedVideoId = playerManager.state.value.current?.videoId.orEmpty()
         if (!awaitPlaying(seedVideoId, followQueue)) return
         for ((index, track) in pending.withIndex()) {
-            // 4.3 (Bug B): un local en la cola (p. ej. la siguiente rola
+            // 4.3 (Bug B): un local en la cola (p. ej. la siguiente canción
             // de una lista con descargadas) NO se resuelve por yt-dlp:
             // su "URL" es la ruta del archivo. Se salta sin intento: el
             // respaldo del repo (resolveStreamUrl) también lo rechaza.
@@ -850,6 +852,7 @@ class PlayerHost(
                 artistBrowseId = track.artistBrowseId,
                 albumBrowseId = track.albumBrowseId,
                 albumTitle = track.albumTitle,
+                artists = track.artists,
                 formatInfo = tailFormatInfo
             )
             // Solo las dos siguientes: preparar Next/AutoMix sin
@@ -861,9 +864,9 @@ class PlayerHost(
         }
     }
 
-    // Espera a que la rola que suena (seedVideoId) esté sonando de
+    // Espera a que la canción que suena (seedVideoId) esté sonando de
     // verdad (READY + isPlaying) antes de gastar red en prefetch.
-    // Devuelve false si se paró la reproducción o cambió la rola
+    // Devuelve false si se paró la reproducción o cambió la canción
     // (este tail ya no vale); si pasan 30 s sin sonar, se sigue de
     // todos modos (la cola no se queda muerta: p. ej. red muy lenta
     // que tarda en arrancar). En locales no hay red que pelear: true.
@@ -880,7 +883,7 @@ class PlayerHost(
             if (System.currentTimeMillis() - started > PREFETCH_PLAYING_TIMEOUT_MS) {
                 AppLog.logAction(
                     context,
-                    "prefetch: la rola no empezó en ${PREFETCH_PLAYING_TIMEOUT_MS / 1000}s, se sigue de todos modos"
+                    "prefetch: la canción no empezó en ${PREFETCH_PLAYING_TIMEOUT_MS / 1000}s, se sigue de todos modos"
                 )
                 return true
             }
@@ -888,10 +891,10 @@ class PlayerHost(
         }
     }
 
-    // Espera a que la rola que suena (seedVideoId) tenga colchón de
+    // Espera a que la canción que suena (seedVideoId) tenga colchón de
     // buffer (≥15 s por delante) antes de gastar red en prefetch.
-    // Devuelve false si se acabó la rola, se paró la reproducción,
-    // cambió la rola que suena (este tail ya no vale) o pasaron 90 s
+    // Devuelve false si se acabó la canción, se paró la reproducción,
+    // cambió la canción que suena (este tail ya no vale) o pasaron 90 s
     // sin colchón (la cola no se queda muerta para siempre: se sigue
     // de todos modos). En locales no hay red que pelear: true.
     private suspend fun awaitBufferHeadroom(seedVideoId: String, followQueue: Boolean = false): Boolean {
@@ -923,15 +926,15 @@ class PlayerHost(
         refillSeed = null
         lastQueueContext = emptyList()
         // Fase 3.3: tap nuevo = generación nueva; un re-resolve en
-        // vuelo de la rola anterior se descarta al terminar.
+        // vuelo de la canción anterior se descarta al terminar.
         streamGeneration++
     }
 
-    // Rellena la cola con el autoplay real de la rola que suena (se lee
+    // Rellena la cola con el autoplay real de la canción que suena (se lee
     // el estado al ejecutar, no al dispararse el aviso). Solo si no es
     // local (videoId vacío), no hay repetición y no se rellenó ya para
-    // esta misma rola.
-    // Fase 3.1 (H2): margen de 2 rolas (guarda `> 2` en
+    // esta misma canción.
+    // Fase 3.1 (H2): margen de 2 canciones (guarda `> 2` en
     // refillAutoplayOnce); no se cancela un refill en vuelo para la
     // misma seed (H2b); la siguiente conocida se resuelve ANTES del
     // autoplay (H2d); y si el refill disparado por ENDED falla, se
@@ -977,7 +980,7 @@ class PlayerHost(
     }
 
     // Un intento de refill para [seedVideoId]. Devuelve true si la cola
-    // creció (se apendó al menos una rola nueva).
+    // creció (se apendó al menos una canción nueva).
     private suspend fun refillAutoplayOnce(
         seedVideoId: String,
         seedTitle: String,
@@ -999,7 +1002,7 @@ class PlayerHost(
             Player.STATE_ENDED
         if (!force && remaining > threshold && !ended) return false
         if (radioActive) radioLoading = true
-        // 1.0 colección en orden: mientras queden rolas de la
+        // 1.0 colección en orden: mientras queden canciones de la
         // colección sin apendar, entran las siguientes EN ORDEN y
         // no se pide música similar. Lo similar solo cuando ya no
         // queda colección por apendar (la última suena o ya va en
@@ -1024,7 +1027,7 @@ class PlayerHost(
                 "colección terminada: entra música similar tras $seedTitle"
             )
         }
-        // H2d: si la siguiente rola ya es conocida (la que sigue a la
+        // H2d: si la siguiente canción ya es conocida (la que sigue a la
         // seed en el contexto de lista de donde salió), se resuelve y
         // se apenda ANTES de pedir el autoplay: la sucesora no espera
         // a los 2 POSTs de youtubei/v1/next.
@@ -1048,10 +1051,10 @@ class PlayerHost(
         if (tail.isEmpty()) {
             if (radioActive) {
                 radioLoading = false
-                radioError = "La radio no pudo cargar más rolas " +
+                radioError = "La radio no pudo cargar más canciones " +
                     "parecidas. Revisa tu conexión y reintenta."
                 AppLog.logAction(
-                    context, "radio: refill sin rolas de $seedTitle"
+                    context, "radio: refill sin canciones de $seedTitle"
                 )
             }
             return playerManager.state.value.queue.size > before
@@ -1061,7 +1064,7 @@ class PlayerHost(
             if (radioActive) radioLoading = false
             return false
         }
-        // En radio la tanda vale aunque la rola haya avanzado
+        // En radio la tanda vale aunque la canción haya avanzado
         // mientras se pedía: son similares de la misma semilla.
         if (!radioActive && freshCurrent.videoId != seedVideoId) {
             return false
@@ -1082,7 +1085,7 @@ class PlayerHost(
         if (fresh.isEmpty()) {
             if (radioActive) {
                 radioLoading = false
-                radioError = "La radio no encontró rolas nuevas " +
+                radioError = "La radio no encontró canciones nuevas " +
                     "parecidas. Reintenta en un momento."
             }
             return playerManager.state.value.queue.size > before
@@ -1103,14 +1106,14 @@ class PlayerHost(
         return grown
     }
 
-    // Fase 3.3: re-resolve de la rola actual tras error o cuelgue a
-    // media rola. La caché se invalida ANTES de resolver (si no, el
+    // Fase 3.3: re-resolve de la canción actual tras error o cuelgue a
+    // media canción. La caché se invalida ANTES de resolver (si no, el
     // re-resolve devolvería la misma URL muerta) y se reanuda en la
-    // posición donde se quedó. Si el usuario ya picó otra rola, el
+    // posición donde se quedó. Si el usuario ya picó otra canción, el
     // resultado se descarta.
     // Fase 3.6: bitrateTier es la escalera de itag (0 = 251, 1 =
     // 140/139, 2 = 139/249) que decide el watchdog.
-    // Fase 3.8: si el re-resolve FALLA a media rola por trabón
+    // Fase 3.8: si el re-resolve FALLA a media canción por trabón
     // (fromError=false), NO se salta de inmediato a la siguiente:
     // la URL original muchas veces se recupera sola (el registro
     // muestra reanudaciones de 6-15 s) y el watchdog en bucle
@@ -1153,7 +1156,7 @@ class PlayerHost(
                 onSuccess = { url ->
                     if (playerManager.state.value.current?.videoId == videoId) {
                         // La URL fresca es de YouTube: la etiqueta
-                        // FLAC anterior ya no aplica a esta rola.
+                        // FLAC anterior ya no aplica a esta canción.
                         currentFormatInfo = null
                         playerManager.refreshCurrentStream(videoId, url, positionMs, bitrateTier)
                     } else {
@@ -1176,11 +1179,11 @@ class PlayerHost(
     }
 
     // Fase 3.10: subir de itag en caliente (ver
-    // PlayerManager.maybeUpgradeQuality): la rola arrancó barata
+    // PlayerManager.maybeUpgradeQuality): la canción arrancó barata
     // (139/140) porque la red iba lenta y la red mejoró, así que se
     // re-resuelve con el 251 y se cambia en el punto exacto. Si el
-    // usuario ya picó otra rola, se descarta (generación). Si el
-    // re-resolve falla, la rola sigue con el itag bajo: no se salta
+    // usuario ya picó otra canción, se descarta (generación). Si el
+    // re-resolve falla, la canción sigue con el itag bajo: no se salta
     // ni se reintenta (el próximo trabón lo maneja el watchdog).
     private fun upgradeCurrentStream(videoId: String, positionMs: Long, isVideo: Boolean) {
         val generation = streamGeneration
@@ -1229,7 +1232,7 @@ class PlayerHost(
         )
     }
 
-    // Registra una rola en el historial real (máx. 10, sin duplicados,
+    // Registra una canción en el historial real (máx. 10, sin duplicados,
     // la más reciente primero). Mismo formato que MainViewModel: 6
     // campos separados por \t por línea.
     private fun recordPlayed(item: MediaItem) {
@@ -1410,10 +1413,10 @@ class PlayerHost(
     }
 
     /**
-     * Info técnica de la rola que suena, para la hoja Audio info
+     * Info técnica de la canción que suena, para la hoja Audio info
      * (fase 3.4). Local: metadata del archivo (MediaMetadataRetriever)
      * + ubicación; stream: formato real del track de ExoPlayer (el
-     * resolve no trae formato). Sin rola: solo `source: none`. Los
+     * resolve no trae formato). Sin canción: solo `source: none`. Los
      * campos que no se saben NO van (null): Dart los muestra como
      * "No disponible", nunca inventados.
      *

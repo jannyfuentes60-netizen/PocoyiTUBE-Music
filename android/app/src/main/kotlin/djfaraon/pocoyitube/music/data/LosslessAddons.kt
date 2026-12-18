@@ -118,11 +118,11 @@ object LosslessAddons {
     fun hasAddons(context: Context): Boolean = load(context).isNotEmpty()
 
     // Caché de resueltos: search+stream+verificación tarda varios
-    // segundos en 4G; repetir la rola no debe pagarlos otra vez.
+    // segundos en 4G; repetir la canción no debe pagarlos otra vez.
     private val cache = mutableMapOf<String, Pair<Long, Resolved>>()
 
     // 1.0.8+84: caché corta de "no estaba" SOLO para reproducción.
-    // Sin ella, cada tap/next de una rola que el addon no tiene
+    // Sin ella, cada tap/next de una canción que el addon no tiene
     // repetía search+stream+verificación en segundo plano y competía
     // con el stream que sí suena. La descarga FLAC no la usa: ahí la
     // regla sigue siendo pedirle primero al addon de verdad.

@@ -1,5 +1,6 @@
 package djfaraon.pocoyitube.music.player
 
+import djfaraon.pocoyitube.music.model.ArtistRef
 import android.content.Context
 import android.content.Intent
 import android.media.AudioFocusRequest
@@ -58,7 +59,7 @@ data class PlayerTrack(
     val thumbnailUrl: String,
     val uri: String,
     val isVideo: Boolean,
-    // Id de YouTube de la rola (vacío en locales): con él se pide la
+    // Id de YouTube de la canción (vacío en locales): con él se pide la
     // letra (transcript de YouTube Music) y el radio. Sin él no hay letra.
     val videoId: String = "",
     // 5.5: E y enlaces de álbum/artista para reproductor, mini y
@@ -71,7 +72,9 @@ data class PlayerTrack(
     // null en stream de YouTube. Por pista, no global: al pasar
     // con siguiente de una descargada a una de YouTube la etiqueta
     // se quita sola porque la pista nueva no trae formato.
-    val formatInfo: Map<String, Any?>? = null
+    val formatInfo: Map<String, Any?>? = null,
+    // Artistas estructurados (1.0.9+100): todos, cada uno picable.
+    val artists: List<ArtistRef> = emptyList()
 )
 
 enum class RepeatMode { OFF, ALL, ONE }
@@ -112,7 +115,7 @@ class PlayerManager(private val context: Context) {
     // cliente (BitChord PlayerClient.forStreamUrl — la URL lleva el
     // cliente en `c=`). googlevideo compara esos headers con los de la
     // petición que creó la URL y si no coinciden estrangula la descarga
-    // (la rola tardaba en cargar aunque el resolve fuera de 0.5 s). La
+    // (la canción tardaba en cargar aunque el resolve fuera de 0.5 s). La
     // URL de VISIONOS se pide con headers VISIONOS; la de yt-dlp (plan
     // B, cliente android) con headers android. Los archivos locales
     // (content:// y file://) no pasan por HTTP: DefaultDataSource los
@@ -143,13 +146,13 @@ class PlayerManager(private val context: Context) {
 
     // Fase 3.11 (pre-buffer): caché de stream de ExoPlayer. El
     // registro 3.10 probó que el primer byte del PRIMER request de
-    // cada rola tarda ~5-7 s (el segundo request al mismo host, en
+    // cada canción tarda ~5-7 s (el segundo request al mismo host, en
     // cambio, trae el primer byte en ~450-800 ms) y que la red NO es
-    // lenta (~781-1131 kbps: la rola sube sola a 251). El itag bajo
+    // lenta (~781-1131 kbps: la canción sube sola a 251). El itag bajo
     // de la 3.10 no arregla el primer byte: lo que falta es que el
-    // primer pedazo ya esté en el teléfono cuando la rola empiece.
+    // primer pedazo ya esté en el teléfono cuando la canción empiece.
     // SimpleCache en el caché de la app (64 MB, LRU): el pre-buffer
-    // descarga los primeros 256 KB de la siguiente rola cuando su
+    // descarga los primeros 256 KB de la siguiente canción cuando su
     // URL ya está resuelta (ver prebufferNext), y el reproductor lee
     // ese pedazo del caché en vez de esperar los ~5 s del servidor.
     // El caché también guarda lo que se va sonando (útil al
@@ -179,7 +182,7 @@ class PlayerManager(private val context: Context) {
 
     // Factoría con caché para el pre-buffer: el MISMO caché que el
     // reproductor, pero SIN los contadores de la 3.6/3.10 (los bytes
-    // del pre-buffer NO son descarga de la rola que suena: si se
+    // del pre-buffer NO son descarga de la canción que suena: si se
     // contaran, el ancho sostenido se inflaría y el watchdog y el
     // itag de arranque decidirían mal).
     private val prebufferDataSourceFactory: CacheDataSource.Factory by lazy {
@@ -210,10 +213,10 @@ class PlayerManager(private val context: Context) {
     // posición del secundario) seguía regresando unos milisegundos
     // al apagar el secundario, porque la latencia de salida de los
     // dos AudioTrack nunca se alinea de verdad midiendo posiciones.
-    // Sin seek no hay nada que alinear: la rola entrante nunca deja
+    // Sin seek no hay nada que alinear: la canción entrante nunca deja
     // de sonar ni se repite un pedazo.
     // 1.0.8+95: un procesador DSP por deck (EQ Manual/Dinámico +
-    // mejora por rola + balance). Viaja con su deck en el
+    // mejora por canción + balance). Viaja con su deck en el
     // intercambio AutoMix: ni deck sin EQ ni EQ doble.
     private var activeDspProcessor = PocoyiAudioProcessor()
     private var standbyDspProcessor: PocoyiAudioProcessor? = null
@@ -289,7 +292,7 @@ class PlayerManager(private val context: Context) {
             // Foco de audio MANUAL (ver audioFocusListener): si cada
             // deck pidiera el suyo, el standby le quitaría el foco al
             // activo al arrancar la mezcla y ExoPlayer pausaría la
-            // rola saliente a media transición.
+            // canción saliente a media transición.
             false
         )
         // Buffer grande (fase 3.6): mínimo 45 s, máximo 120 s,
@@ -312,7 +315,7 @@ class PlayerManager(private val context: Context) {
             DefaultMediaSourceFactory(context)
                 // Fase 3.11: el reproductor lee por el caché (ver
                 // exoCache): el primer pedazo pre-buffereado de la
-                // siguiente rola ya está en el teléfono al empezar.
+                // siguiente canción ya está en el teléfono al empezar.
                 .setDataSourceFactory(cachedDataSourceFactory)
         )
         .build()
@@ -476,12 +479,12 @@ class PlayerManager(private val context: Context) {
     private fun remoteUrlFor(track: PlayerTrack): String? =
         remoteUrlResolver?.invoke(track.uri) ?: track.uri
 
-    /** Carga una rola en el receptor (si se puede servir su URL) y
+    /** Carga una canción en el receptor (si se puede servir su URL) y
      * actualiza el estado visible. Devuelve false si no se pudo. */
     private fun loadRemote(track: PlayerTrack, positionMs: Long = 0L): Boolean {
         val sink = remoteSink ?: return false
         val url = remoteUrlFor(track) ?: return false
-        // El ExoPlayer local se pausa: si no, la rola sonaría en el
+        // El ExoPlayer local se pausa: si no, la canción sonaría en el
         // teléfono Y en el TV a la vez.
         player.pause()
         val dsp = AudioProcessingController.config
@@ -498,7 +501,7 @@ class PlayerManager(private val context: Context) {
         return true
     }
 
-    /** Carga la rola actual en el receptor (al conectar el Cast),
+    /** Carga la canción actual en el receptor (al conectar el Cast),
      * desde la posición en la que iba en el teléfono. */
     fun loadRemoteCurrent(): Boolean {
         val track = _state.value.current ?: return false
@@ -506,7 +509,7 @@ class PlayerManager(private val context: Context) {
     }
 
     /** Vuelve al ExoPlayer tras desconectar el receptor: misma cola,
-     * misma rola, posición del sink; suena si sonaba. Si la rola
+     * misma canción, posición del sink; suena si sonaba. Si la canción
      * actual es el placeholder de carga (uri vacía), no se toca el
      * ExoPlayer: la resolución pendiente la pondrá al llegar. */
     fun resumeLocalAfterCast(positionMs: Long, wasPlaying: Boolean) {
@@ -525,18 +528,18 @@ class PlayerManager(private val context: Context) {
 
     // Autoplay (v1.11.0): avisos para que el ViewModel rellene la
     // cola con el autoplay real de YouTube Music antes de que se
-    // acabe. onQueueRunningLow se dispara cuando la rola que
-    // empieza a sonar es la penúltima de la cola (quedan 2 rolas:
+    // acabe. onQueueRunningLow se dispara cuando la canción que
+    // empieza a sonar es la penúltima de la cola (quedan 2 canciones:
     // margen fase 3.1 H2a): el ViewModel pide el next del video
     // actual y agrega las similares. onPlaybackEnded se dispara
-    // cuando el reproductor se quedó sin rolas (STATE_ENDED):
+    // cuando el reproductor se quedó sin canciones (STATE_ENDED):
     // último intento de rellenar y seguir. Las pone el ViewModel
     // en su init.
     var onQueueRunningLow: ((PlayerTrack) -> Unit)? = null
     var onPlaybackEnded: (() -> Unit)? = null
 
-    // Fase 3.3 (re-resolve a media rola): cuando el stream falla o se
-    // queda colgado, el host re-resuelve la rola actual y se reanuda
+    // Fase 3.3 (re-resolve a media canción): cuando el stream falla o se
+    // queda colgado, el host re-resuelve la canción actual y se reanuda
     // donde se quedó, en vez de saltar a la siguiente o quedarse
     // parado. Lo pone el PlayerHost (es el que conoce el repo).
     // Fase 3.6: el cuarto parámetro es la escalera de bitrate del
@@ -550,16 +553,16 @@ class PlayerManager(private val context: Context) {
     // inmediato a la siguiente).
     var onStreamRefreshNeeded: ((videoId: String, positionMs: Long, isVideo: Boolean, bitrateTier: Int, fromError: Boolean) -> Unit)? = null
 
-    // Intentos de re-resolve de la rola actual (máx. 3 por rola): si la
+    // Intentos de re-resolve de la canción actual (máx. 3 por canción): si la
     // URL está vencida o googlevideo corta la descarga, 3 re-resolves
-    // bastan para distinguir "fallo transitorio" de "rola muerta"; más
+    // bastan para distinguir "fallo transitorio" de "canción muerta"; más
     // sería un bucle infinito de reintentos en silencio.
     private var streamRefreshAttempts = 0
     private var streamRefreshInFlight = false
 
     // Watchdog de rebuffer (fase 3.3): ExoPlayer NO avisa cuando se
     // queda en BUFFERING para siempre (red que se cae sin error de
-    // socket): sin esto la rola se quedaba "colgada" a media canción
+    // socket): sin esto la canción se quedaba "colgada" a media canción
     // sin ningún log ni reintento. A los 5 s se loguea el vacío; a los
     // 6 s (fase 3.6, antes 20 s) se dispara el re-resolve como si
     // fuera un error.
@@ -567,11 +570,11 @@ class PlayerManager(private val context: Context) {
     private var bufferWatchdogJob: Job? = null
 
     // Velocidad sostenida de descarga del stream actual (fase 3.6):
-    // el DataSource suma cada byte leído desde que empezó la rola; el
+    // el DataSource suma cada byte leído desde que empezó la canción; el
     // watchdog la lee para decidir si baja de itag. Sin esto el único
     // dato era el probe de 16 KB (350-600 ms, con el handshake
     // incluido: no mide la descarga sostenida). -1 = aún sin medida
-    // (menos de 1 s de rola). Solo mide la rola que suena (el probe y
+    // (menos de 1 s de canción). Solo mide la canción que suena (el probe y
     // el prefetch no pasan por este DataSource).
     @Volatile private var streamBytesSinceStart = 0L
     @Volatile private var streamStartedAtMs = 0L
@@ -588,16 +591,16 @@ class PlayerManager(private val context: Context) {
 
     private fun resetStreamThroughput() {
         // Fase 3.10: antes de borrar la medida, guardarla como la
-        // red de la rola ANTERIOR: startupBitrateTier() la usa para
+        // red de la canción ANTERIOR: startupBitrateTier() la usa para
         // elegir el itag de arranque de la siguiente (ver
-        // playStream). -1 = aún sin medida (menos de 1 s de rola).
+        // playStream). -1 = aún sin medida (menos de 1 s de canción).
         val kbps = sustainedKbps()
         if (kbps >= 0) lastSustainedKbps = kbps
         streamBytesSinceStart = 0L
         streamStartedAtMs = System.currentTimeMillis()
     }
 
-    // Fase 3.10: itag de arranque de la siguiente rola según la red
+    // Fase 3.10: itag de arranque de la siguiente canción según la red
     // medida en la anterior (<100 kbps → 139; 100-200 → 140; si no
     // se sabe o va bien → 251). Lo lee PlayerHost al resolver el
     // tap, ANTES de llamar a playStream (que resetea la medida).
@@ -608,18 +611,18 @@ class PlayerManager(private val context: Context) {
     }
 
     // Fase 3.11 (pre-buffer): descarga el primer pedazo de la
-    // siguiente rola (URL ya resuelta por el prefetch) al caché
+    // siguiente canción (URL ya resuelta por el prefetch) al caché
     // local, en segundo plano mientras suena la actual. El primer
     // byte del primer request tarda ~5-7 s en googlevideo; el
-    // pre-buffer paga esa espera ANTES, así que al empezar la rola
+    // pre-buffer paga esa espera ANTES, así que al empezar la canción
     // el primer byte ya está en el teléfono. Solo la siguiente
-    // rola, primeros 256 KB (~13 s de Opus 251, ~42 s de AAC 139:
+    // canción, primeros 256 KB (~13 s de Opus 251, ~42 s de AAC 139:
     // de sobra para el arranque de 800 ms). Si el usuario salta de
-    // rola, el pre-buffer en vuelo se cancela; si el pedazo ya está
+    // canción, el pre-buffer en vuelo se cancela; si el pedazo ya está
     // en caché, no se descarga dos veces. Corre en IO: el primer
     // byte del pre-buffer también tarda ~5 s, pero en segundo plano
     // no se siente. La llama PlayerHost tras resolver la URL de la
-    // siguiente rola (resolveAndAppendTail).
+    // siguiente canción (resolveAndAppendTail).
     fun prebufferNext(url: String, title: String) {
         if (!url.startsWith("http")) return
         if (url == prebufferedUrl && cachedPrefixBytes(url) > 0) return
@@ -632,7 +635,7 @@ class PlayerManager(private val context: Context) {
 
     // Fase 3.12 (pre-buffer de visibles): descarga el primer pedazo
     // de [url] al caché, en el hilo que llama (suspende, no lanza
-    // job): PlayerHost la llama en serie para las primeras 3 rolas
+    // job): PlayerHost la llama en serie para las primeras 3 canciones
     // visibles de Inicio/Buscar, ANTES de que el usuario pique una.
     // Devuelve los bytes leídos (los que ya había en caché, si los
     // había). Si el pedazo ya está en caché, no descarga nada: el
@@ -647,10 +650,10 @@ class PlayerManager(private val context: Context) {
     }
 
     // Descarga el primer pedazo de [url] (256 KB) al caché, con el
-    // mismo DataSource del pre-buffer (sin los contadores de la rola
+    // mismo DataSource del pre-buffer (sin los contadores de la canción
     // que suena). Devuelve los bytes leídos. El log dice "visible"
-    // cuando es de las rolas visibles de Inicio/Buscar (fase 3.12)
-    // y sin él cuando es de la siguiente rola de la cola (3.11):
+    // cuando es de las canciones visibles de Inicio/Buscar (fase 3.12)
+    // y sin él cuando es de la siguiente canción de la cola (3.11):
     // el registro distingue de dónde salió el primer byte del tap.
     private suspend fun downloadPrefix(
         url: String,
@@ -664,7 +667,7 @@ class PlayerManager(private val context: Context) {
         // CoroutineScope: se captura el Job de la corrutina que
         // ejecuta esta función (la de prebufferNext o la de
         // prebufferNow de PlayerHost) para poder cancelar el loop
-        // si el usuario saltó de rola. Tiene que ser antes del
+        // si el usuario saltó de canción. Tiene que ser antes del
         // runCatching porque su lambda no es suspend.
         val job = currentCoroutineContext()[Job]
         runCatching {
@@ -674,9 +677,9 @@ class PlayerManager(private val context: Context) {
                 dataSource.open(spec)
                 val buffer = ByteArray(32 * 1024)
                 while (read < PREBUFFER_BYTES) {
-                    // Si el usuario saltó de rola, el pre-buffer
+                    // Si el usuario saltó de canción, el pre-buffer
                     // se cancela aquí (no sigue descargando 256 KB
-                    // de una rola que ya no viene).
+                    // de una canción que ya no viene).
                     job?.ensureActive()
                     val n = dataSource.read(buffer, 0, buffer.size)
                     if (n == C.RESULT_END_OF_INPUT) break
@@ -687,7 +690,7 @@ class PlayerManager(private val context: Context) {
                 runCatching { dataSource.close() }
             }
         }.onFailure {
-            // Un pre-buffer cancelado (el usuario saltó de rola
+            // Un pre-buffer cancelado (el usuario saltó de canción
             // y otro pre-buffer lo reemplazó) no es un fallo: no
             // se loguea como tal.
             if (it is CancellationException) return@onFailure
@@ -708,11 +711,11 @@ class PlayerManager(private val context: Context) {
         return read
     }
 
-    // Fase 3.11 (pre-buffer): si la SIGUIENTE rola de la cola ya
+    // Fase 3.11 (pre-buffer): si la SIGUIENTE canción de la cola ya
     // tiene su URL resuelta (la apendió el prefetch o ya estaba en
     // la cola), descarga su primer pedazo al caché local mientras
-    // suena la actual. Se llama al apendar una rola y al cambiar de
-    // rola: así cada rola que empieza deja pre-buffereada la
+    // suena la actual. Se llama al apendar una canción y al cambiar de
+    // canción: así cada canción que empieza deja pre-buffereada la
     // siguiente, no solo la primera de la cola. Si la siguiente es
     // la misma que ya se está pre-buffereando, no se reinicia.
     // Las locales (uri sin http) no pasan por aquí.
@@ -721,7 +724,7 @@ class PlayerManager(private val context: Context) {
         val next = state.queue.getOrNull(state.currentIndex + 1) ?: return
         if (!next.uri.startsWith("http") || next.uri == prebufferedUrl) return
         // 1.0.8+84: el pre-buffer de la siguiente no compite con una
-        // rola que todavía no tiene colchón. Se reintenta desde el
+        // canción que todavía no tiene colchón. Se reintenta desde el
         // ticker (updatePosition) y entra cuando hay ≥15 s por
         // delante, la actual es local o ya quedan ≤30 s (ahí la
         // siguiente sí urge para Next/AutoMix).
@@ -742,7 +745,7 @@ class PlayerManager(private val context: Context) {
 
     // Bytes del principio de [url] que ya están en el caché (0 si
     // no hay nada). La clave del caché es la URL tal cual: la
-    // misma que usa el reproductor al arrancar la rola.
+    // misma que usa el reproductor al arrancar la canción.
     private fun cachedPrefixBytes(url: String): Long = runCatching {
         val key = url
         exoCache.getCachedBytes(key, 0, PREBUFFER_BYTES)
@@ -776,7 +779,7 @@ class PlayerManager(private val context: Context) {
     }
 
     // Fase 3.2 (logs): instante en que el reproductor se quedó sin
-    // rolas (STATE_ENDED). Al arrancar la siguiente se mide el hueco
+    // canciones (STATE_ENDED). Al arrancar la siguiente se mide el hueco
     // real sin música; un tap nuevo lo limpia (el tiempo que el
     // usuario tarda en picar no es hueco).
     private var endedAtMs: Long = 0L
@@ -786,7 +789,7 @@ class PlayerManager(private val context: Context) {
     // loguea el "sonó en" REAL (tap → sonido, no tap → URL como medía
     // la línea vieja de PlayerHost): total, resolve y arranque de
     // ExoPlayer por separado. Solo para arranques frescos (playStream /
-    // playQueue); un re-resolve o un cambio de rola no lo ponen.
+    // playQueue); un re-resolve o un cambio de canción no lo ponen.
     private var pendingStartAtMs: Long = 0L
     private var pendingStartTitle: String? = null
     private var pendingStartResolveMs: Long = -1L
@@ -813,17 +816,17 @@ class PlayerManager(private val context: Context) {
     private var firstByteFromCache = false
     private var cacheFirstByteMs: Long = -1L
     // Pre-buffer en vuelo (solo uno a la vez: si el usuario salta
-    // de rola, el anterior se cancela) y la URL que ya se
+    // de canción, el anterior se cancela) y la URL que ya se
     // pre-buffereó (para no descargarla dos veces).
     private var prebufferJob: Job? = null
     private var prebufferedUrl: String? = null
 
     // Fase 3.10 (arranque barato + subida de calidad): el itag con
-    // el que suena la rola actual (0 = 251, 1 = 140, 2 = 139) y el
-    // ancho sostenido de la rola ANTERIOR. En el registro 3.9 la red
+    // el que suena la canción actual (0 = 251, 1 = 140, 2 = 139) y el
+    // ancho sostenido de la canción ANTERIOR. En el registro 3.9 la red
     // va a ~25-35 kbps sostenidos: el 251 (~160 kbps) no junta los
     // 800 ms iniciales ni en 5-13 s, mientras el 139 (48 kbps) los
-    // junta en ~1.3 s. La rola siguiente arranca con el itag que la
+    // junta en ~1.3 s. La canción siguiente arranca con el itag que la
     // red anterior aguantó; si la red mejora, se sube a 251 en
     // caliente (ver maybeUpgradeQuality).
     private var currentBitrateTier = 0
@@ -832,19 +835,19 @@ class PlayerManager(private val context: Context) {
     private var playingSinceMs = 0L
 
     // Fase 3.10 (subida de calidad): PlayerHost lo asigna al
-    // conectar. Se invoca cuando la rola arrancó con itag bajo y la
+    // conectar. Se invoca cuando la canción arrancó con itag bajo y la
     // red mejoró: PlayerHost re-resuelve con el 251 y llama a
     // upgradeCurrentStream para cambiar en el punto exacto.
     var onQualityUpgradeNeeded: ((videoId: String, positionMs: Long, isVideo: Boolean) -> Unit)? = null
 
     companion object {
-        // Fase 3.3: reintentos de re-resolve por rola, y tiempos del
+        // Fase 3.3: reintentos de re-resolve por canción, y tiempos del
         // watchdog de rebuffer (ver maybeRefreshStream/startBufferWatchdog).
         private const val MAX_STREAM_REFRESH_ATTEMPTS = 3
         private const val BUFFER_EMPTY_LOG_MS = 3_000L
         // Fase 3.6: el trabón se ataca a los 6 s, no a los 20 s. El log
         // del teléfono prueba que el watchdog de 20 s NUNCA disparaba:
-        // los trabones se resuelven solos en 6-15 s, así que la rola
+        // los trabones se resuelven solos en 6-15 s, así que la canción
         // se quedaba colgada 6-15 s sin que nadie hiciera nada. A los
         // 6 s el re-resolve ya está en marcha (URL fresca + itag más
         // bajo si la descarga no alcanza): en el peor caso la música
@@ -858,15 +861,15 @@ class PlayerManager(private val context: Context) {
         // cada ~13 s de trabón (~35% de la velocidad del 251): el 140
         // va justo y el 139 sí aguanta.
         // Umbrales de ancho medido (kbps sostenidos desde que empezó
-        // la rola): por debajo de 200 el 251 (~160 kbps + cabeceras)
+        // la canción): por debajo de 200 el 251 (~160 kbps + cabeceras)
         // no tiene margen y se baja directo al itag bajo; por debajo
         // de 80 ni el 140 (128 kbps) alcanza y se va al mínimo.
         // Fase 3.11 (pre-buffer): primeros 256 KB de la siguiente
-        // rola al caché local. Es el arranque que la 3.10 midió
+        // canción al caché local. Es el arranque que la 3.10 midió
         // perdiendo ~5-7 s esperando el primer byte de googlevideo;
         // 256 KB es ~13 s de Opus 251 y ~42 s de AAC 139: sobra para
         // el arranque de 800 ms y cabe en el caché de 64 MB aunque
-        // el usuario salte de rola varias veces.
+        // el usuario salte de canción varias veces.
         private const val PREBUFFER_BYTES = 256L * 1024L
         // AutoMix: armar la entrante 15 s antes de mezclar.
         private const val ARM_LEAD_MS = 15_000L
@@ -884,7 +887,7 @@ class PlayerManager(private val context: Context) {
                 // debe pintar "pausa" ni encoger la portada.
                 val effective = isPlaying || autoMixActive
                 _state.update { it.copy(isPlaying = effective) }
-                // Fase 3.10: instante desde el que la rola suena de
+                // Fase 3.10: instante desde el que la canción suena de
                 // verdad (ver maybeUpgradeQuality: no subir de itag
                 // antes de llevar 20 s sonando).
                 playingSinceMs = if (isPlaying) System.currentTimeMillis() else 0L
@@ -916,7 +919,7 @@ class PlayerManager(private val context: Context) {
                     cancelBufferWatchdog(logResume = playbackState == Player.STATE_READY)
                 }
                 // Fase 3.7: primer READY con ganas de sonar tras un
-                // arranque fresco = la rola ya suena: el "sonó en"
+                // arranque fresco = la canción ya suena: el "sonó en"
                 // real (tap → sonido). El split dice dónde se van los
                 // segundos: URL (resolve) o exo (prepare + primer byte
                 // + 1.5 s de buffer). Solo se loguea una vez por tap.
@@ -960,7 +963,7 @@ class PlayerManager(private val context: Context) {
                     pendingStartTitle = null
                     pendingStartResolveMs = -1L
                 }
-                // Autoplay (v1.11.0): sin rolas que seguir, avisar
+                // Autoplay (v1.11.0): sin canciones que seguir, avisar
                 // para un último intento de rellenar con el autoplay
                 // real y seguir sonando.
                 if (playbackState == Player.STATE_ENDED) {
@@ -974,9 +977,9 @@ class PlayerManager(private val context: Context) {
                 val index = mediaItem?.mediaId?.substringBefore('|')?.toIntOrNull() ?: return
                 val queue = _state.value.queue
                 if (index in queue.indices) {
-                    // Fase 3.3: cambió la rola (no un re-resolve del
+                    // Fase 3.3: cambió la canción (no un re-resolve del
                     // mismo videoId): el contador de reintentos es por
-                    // rola, así que la nueva empieza con 3 intentos.
+                    // canción, así que la nueva empieza con 3 intentos.
                     val oldVideoId = _state.value.current?.videoId
                     if (queue[index].videoId != oldVideoId) {
                         streamRefreshAttempts = 0
@@ -1002,13 +1005,13 @@ class PlayerManager(private val context: Context) {
                             isLiked = isLiked(queue[index])
                         )
                     }
-                    // Autoplay (v1.11.0, margen fase 3.1 H2a): la rola
+                    // Autoplay (v1.11.0, margen fase 3.1 H2a): la canción
                     // que empieza es la PENÚLTIMA de la cola (quedan
                     // 2 en cola): avisar para rellenar con similares
                     // del autoplay real antes de que se acabe la
-                    // música. Antes avisaba solo en la última rola.
-                    // Fase 3.2: con UNA sola rola en cola no avisar —
-                    // esa rola es la que playStream acaba de poner y
+                    // música. Antes avisaba solo en la última canción.
+                    // Fase 3.2: con UNA sola canción en cola no avisar —
+                    // esa canción es la que playStream acaba de poner y
                     // su propio tailJob ya está pidiendo el autoplay
                     // para ella; avisar aquí duplicaba el fetch (2
                     // POSTs) y el resolve del tail. Con cola de 1 el
@@ -1026,10 +1029,10 @@ class PlayerManager(private val context: Context) {
                         )
                         endedAtMs = 0L
                     }
-                    // Fase 3.11 (pre-buffer): la rola que empieza deja
+                    // Fase 3.11 (pre-buffer): la canción que empieza deja
                     // pre-buffereada la siguiente de la cola (su URL
                     // ya está resuelta desde el prefetch): así cada
-                    // rola arranca con el primer byte ya en el
+                    // canción arranca con el primer byte ya en el
                     // teléfono, no solo la primera de la cola.
                     maybePrebufferNext()
                 }
@@ -1038,18 +1041,18 @@ class PlayerManager(private val context: Context) {
 
             override fun onPlayerError(error: PlaybackException) {
                 // Un error antes del primer READY no es un arranque: el
-                // "sonó en" pendiente no aplica a la siguiente rola.
+                // "sonó en" pendiente no aplica a la siguiente canción.
                 pendingStartAtMs = 0L
                 pendingStartTitle = null
                 pendingStartResolveMs = -1L
                 // Un archivo local malo no debe cerrar la app: se registra y
-                // se salta a la siguiente rola; si no hay más, se queda parado.
+                // se salta a la siguiente canción; si no hay más, se queda parado.
                 AppLog.logAction(
                     context,
                     "player ERROR: ${error.errorCodeName} ${error.message} " +
-                        "(rola=${_state.value.current?.title})"
+                        "(canción=${_state.value.current?.title})"
                 )
-                // Fase 3.3: un stream que falla a media rola NO se salta
+                // Fase 3.3: un stream que falla a media canción NO se salta
                 // de inmediato: la URL puede estar vencida o googlevideo
                 // haber cortado la descarga, y un re-resolve fresco en
                 // la misma posición lo arregla. Solo si el re-resolve
@@ -1059,7 +1062,7 @@ class PlayerManager(private val context: Context) {
                 AppLog.logAction(
                     context,
                     "stream: error ${error.errorCodeName} ${error.message} " +
-                        "(rola=${_state.value.current?.title}, pos=${position}ms)"
+                        "(canción=${_state.value.current?.title}, pos=${position}ms)"
                 )
                 if (maybeRefreshStream("error ${error.errorCodeName}")) return
                 skipOrStopAfterError()
@@ -1087,7 +1090,7 @@ class PlayerManager(private val context: Context) {
         prepareStartedAtMs = System.currentTimeMillis()
         prepareTitle = tracks[index].title
         firstByteAtMs = 0L
-        // Fase 3.11: el primer byte de la rola de la cola puede ya
+        // Fase 3.11: el primer byte de la canción de la cola puede ya
         // estar en el caché (pre-buffer): se mide igual que en
         // playStream.
         markCacheStart(tracks[index].uri)
@@ -1123,7 +1126,7 @@ class PlayerManager(private val context: Context) {
         )
     }
 
-    fun playStream(url: String, title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", resolveMs: Long = -1, bitrateTier: Int = 0, explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null, formatInfo: Map<String, Any?>? = null) {
+    fun playStream(url: String, title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", resolveMs: Long = -1, bitrateTier: Int = 0, explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null, formatInfo: Map<String, Any?>? = null, artists: List<ArtistRef> = emptyList()) {
         cancelAutoMix(restoreVolume = true)
         val track = PlayerTrack(
             title = title,
@@ -1136,7 +1139,8 @@ class PlayerManager(private val context: Context) {
             artistBrowseId = artistBrowseId,
             albumBrowseId = albumBrowseId,
             albumTitle = albumTitle,
-            formatInfo = formatInfo
+            formatInfo = formatInfo,
+            artists = artists
         )
         endedAtMs = 0L
         analysisJob?.cancel()
@@ -1155,7 +1159,7 @@ class PlayerManager(private val context: Context) {
         pendingStartTitle = title
         pendingStartResolveMs = resolveMs
         // Fase 3.10: itag de arranque (PlayerHost lo elige según la
-        // red medida en la rola anterior) y marcas de prepare para el
+        // red medida en la canción anterior) y marcas de prepare para el
         // split del exo.
         currentBitrateTier = bitrateTier
         qualityUpgradedThisTrack = false
@@ -1177,7 +1181,7 @@ class PlayerManager(private val context: Context) {
         _state.update { it.copy(queue = listOf(track), current = track, currentIndex = 0, shuffle = false, isLoadingStream = false) }
         activeDspProcessor.setTrackKey(analysisKey(track))
         if (isCasting) {
-            // La rola nueva va al TV, no al ExoPlayer local. El "sonó
+            // La canción nueva va al TV, no al ExoPlayer local. El "sonó
             // en" es local: se limpia para que no se loguee rancio en
             // el próximo arranque local.
             pendingStartAtMs = 0L
@@ -1193,12 +1197,12 @@ class PlayerManager(private val context: Context) {
         startPlaybackService()
     }
 
-    // Muestra la rola en el reproductor ANTES de que se resuelva su
+    // Muestra la canción en el reproductor ANTES de que se resuelva su
     // stream: el reproductor completo se abre al instante con la imagen
     // y "Cargando…", y la reproducción arranca cuando llega la URL. No
     // toca el ExoPlayer (uri vacía): solo es el estado visible.
     // 1.0.9+99: cola restaurada en pausa (uri vacía, sin tocar
-    // ExoPlayer ni autoplay): se ve la rola/cola/posición tal
+    // ExoPlayer ni autoplay): se ve la canción/cola/posición tal
     // cual quedó; PlayerHost resuelve al picar play.
     fun restorePaused(
         items: List<djfaraon.pocoyitube.music.model.MediaItem>,
@@ -1218,7 +1222,8 @@ class PlayerManager(private val context: Context) {
                 explicit = item.explicit,
                 artistBrowseId = item.artistBrowseId,
                 albumBrowseId = item.albumBrowseId,
-                albumTitle = item.albumTitle
+                albumTitle = item.albumTitle,
+                artists = item.artists
             )
         }
         val safeIndex = index.coerceIn(0, tracks.size - 1)
@@ -1238,10 +1243,11 @@ class PlayerManager(private val context: Context) {
         }
     }
 
-    fun showLoadingTrack(title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null) {
+    fun showLoadingTrack(title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null, artists: List<ArtistRef> = emptyList()) {
         val track = PlayerTrack(
             title, channel, thumbnail, "", isVideo, videoId,
-            explicit, artistBrowseId, albumBrowseId, albumTitle
+            explicit, artistBrowseId, albumBrowseId, albumTitle,
+            artists = artists
         )
         endedAtMs = 0L
         streamRefreshAttempts = 0
@@ -1261,14 +1267,14 @@ class PlayerManager(private val context: Context) {
         }
     }
 
-    // Agrega una rola resuelta por stream al final de la cola sin cortar
+    // Agrega una canción resuelta por stream al final de la cola sin cortar
     // la que está sonando (para las playlists de YT Music, que se van
     // resolviendo en segundo plano mientras suena la primera).
-    fun appendStreamTrack(url: String, title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null, formatInfo: Map<String, Any?>? = null) {
+    fun appendStreamTrack(url: String, title: String, channel: String, thumbnail: String, isVideo: Boolean, videoId: String = "", explicit: Boolean = false, artistBrowseId: String? = null, albumBrowseId: String? = null, albumTitle: String? = null, formatInfo: Map<String, Any?>? = null, artists: List<ArtistRef> = emptyList()) {
         // Fase 3.2 (dedupe): el tailJob de playStream y un refill
         // pueden traer el mismo videoId a la vez (el filtro de
         // resolveAndAppendTail se toma al entrar, antes de que el
-        // otro apende); sin este guarda la rola caía dos veces en
+        // otro apende); sin este guarda la canción caía dos veces en
         // la cola. Los locales tienen videoId vacío: no se dedupean.
         if (videoId.isNotBlank() && _state.value.queue.any { it.videoId == videoId }) {
             AppLog.logAction(context, "player append duplicado, se ignora: $title")
@@ -1276,7 +1282,8 @@ class PlayerManager(private val context: Context) {
         }
         val track = PlayerTrack(
             title, channel, thumbnail, url, isVideo, videoId,
-            explicit, artistBrowseId, albumBrowseId, albumTitle, formatInfo
+            explicit, artistBrowseId, albumBrowseId, albumTitle, formatInfo,
+            artists = artists
         )
         val queue = _state.value.queue + track
         val index = queue.size - 1
@@ -1291,7 +1298,7 @@ class PlayerManager(private val context: Context) {
                 mixPlayerInstance?.addMediaItem(track.toMediaItem(index.toString()))
             }
             // Autoplay (v1.11.0): si el reproductor ya se había
-            // quedado sin rolas (STATE_ENDED) y acaba de llegar una
+            // quedado sin canciones (STATE_ENDED) y acaba de llegar una
             // nueva, seguir con ella en vez de quedarse parado con
             // cola nueva.
             if (player.playbackState == Player.STATE_ENDED && player.hasNextMediaItem()) {
@@ -1300,7 +1307,7 @@ class PlayerManager(private val context: Context) {
                 player.play()
             }
         }
-        // Fase 3.11 (pre-buffer): si la rola apendada quedó como la
+        // Fase 3.11 (pre-buffer): si la canción apendada quedó como la
         // siguiente de la que suena, su primer pedazo se descarga al
         // caché local mientras suena la actual.
         maybePrebufferNext()
@@ -1308,7 +1315,7 @@ class PlayerManager(private val context: Context) {
 
     /**
      * 1.0.8+95: lossless verificado que llegó en segundo plano.
-     * Solo reemplaza una rola FUTURA de la cola que aún no suena
+     * Solo reemplaza una canción FUTURA de la cola que aún no suena
      * ni está armada como entrante AutoMix: sin corte, sin seek y
      * sin retroceso. La que suena jamás se cambia por esta vía
      * (quedó en caché para la próxima reproducción/repeat).
@@ -1364,9 +1371,9 @@ class PlayerManager(private val context: Context) {
         return true
     }
 
-    // Fase 3.3: reanuda la rola actual con una URL recién resuelta,
+    // Fase 3.3: reanuda la canción actual con una URL recién resuelta,
     // en la posición donde se quedó (la llama el PlayerHost cuando el
-    // re-resolve termina bien). Si la rola ya cambió, se descarta: el
+    // re-resolve termina bien). Si la canción ya cambió, se descarta: el
     // usuario picó otra cosa mientras se resolvía.
     fun refreshCurrentStream(videoId: String, url: String, positionMs: Long, bitrateTier: Int = 0) {
         val state = _state.value
@@ -1376,19 +1383,19 @@ class PlayerManager(private val context: Context) {
             streamRefreshInFlight = false
             AppLog.logAction(
                 context,
-                "stream: re-resuelto pero la rola cambió, se descarta ($videoId)"
+                "stream: re-resuelto pero la canción cambió, se descarta ($videoId)"
             )
             return
         }
-        // Fase 3.8: si la rola YA volvió a sonar sola con la URL vieja
+        // Fase 3.8: si la canción YA volvió a sonar sola con la URL vieja
         // mientras el re-resolve estaba en vuelo, la URL fresca se
-        // descarta: reemplazarla rebobinaría la rola a la posición del
+        // descarta: reemplazarla rebobinaría la canción a la posición del
         // trabón. El re-resolve solo vale si sigue trabada.
         if (player.playbackState == Player.STATE_READY && player.isPlaying) {
             streamRefreshInFlight = false
             AppLog.logAction(
                 context,
-                "stream: re-resuelto pero la rola ya sonaba sola, se descarta ($videoId)"
+                "stream: re-resuelto pero la canción ya sonaba sola, se descarta ($videoId)"
             )
             return
         }
@@ -1397,7 +1404,7 @@ class PlayerManager(private val context: Context) {
         originalQueue = originalQueue.map { if (it.videoId == videoId) track else it }
         _state.update { it.copy(queue = queue, current = track) }
         if (isCasting) {
-            // URL fresca en el TV, desde donde iba la rola.
+            // URL fresca en el TV, desde donde iba la canción.
             streamRefreshInFlight = false
             AppLog.logAction(
                 context,
@@ -1408,7 +1415,7 @@ class PlayerManager(private val context: Context) {
         }
         streamRefreshInFlight = false
         // URL nueva = medida nueva: el ancho sostenido se mide desde
-        // este re-resolve, no desde el arranque de la rola.
+        // este re-resolve, no desde el arranque de la canción.
         resetStreamThroughput()
         // Fase 3.10: la URL fresca trae su propio itag (el re-resolve
         // bajó de tier si la red no alcanzaba): si luego la red
@@ -1439,12 +1446,12 @@ class PlayerManager(private val context: Context) {
         }
     }
 
-    // Fase 3.10: ¿subir de itag en caliente? Solo si la rola
+    // Fase 3.10: ¿subir de itag en caliente? Solo si la canción
     // arrancó barata (139/140) porque la red iba lenta y la red
     // mejoró de verdad: ≥200 kbps sostenidos, ≥20 s de colchón y
-    // ≥20 s sonando. Una sola vez por rola: el cambio cuesta un
+    // ≥20 s sonando. Una sola vez por canción: el cambio cuesta un
     // re-buffer, así que no se hace a la primera medida buena (la
-    // red sube y baja por momentos). Si la red sigue lenta, la rola
+    // red sube y baja por momentos). Si la red sigue lenta, la canción
     // sigue con el itag bajo y suena bien: la calidad no vale un
     // trabón. La subida la ejecuta PlayerHost (re-resolve con el
     // 251) y aterriza en upgradeCurrentStream.
@@ -1475,15 +1482,15 @@ class PlayerManager(private val context: Context) {
     // Fase 3.10: cambio a itag alto en caliente (ver
     // maybeUpgradeQuality). Igual que refreshCurrentStream pero SIN
     // el guarda de "ya suena sola" — el cambio ES mientras suena, en
-    // la posición actual: no rebobina ni para la rola más que el
-    // re-buffer del cambio. Si la rola cambió mientras se resolvía,
+    // la posición actual: no rebobina ni para la canción más que el
+    // re-buffer del cambio. Si la canción cambió mientras se resolvía,
     // se descarta (la subida era para la anterior).
     fun upgradeCurrentStream(videoId: String, url: String, positionMs: Long) {
         val state = _state.value
         val index = state.currentIndex
         val current = state.current
         if (current == null || current.videoId != videoId || index !in state.queue.indices) {
-            AppLog.logAction(context, "stream: subida descartada, la rola cambió ($videoId)")
+            AppLog.logAction(context, "stream: subida descartada, la canción cambió ($videoId)")
             return
         }
         val track = current.copy(uri = url, formatInfo = null)
@@ -1515,24 +1522,24 @@ class PlayerManager(private val context: Context) {
 
     // Fase 3.3: el re-resolve falló con ERROR DURO de ExoPlayer (o se
     // acabaron los intentos y lo decide el watchdog): se salta a la
-    // siguiente rola, como hacía el error antes. La llama el
+    // siguiente canción, como hacía el error antes. La llama el
     // PlayerHost solo cuando fromError=true (3.8): un re-resolve
-    // fallido a media rola por trabón ya NO salta (abortStreamRefresh
+    // fallido a media canción por trabón ya NO salta (abortStreamRefresh
     // + el watchdog reintenta).
     fun skipAfterStreamError() {
         streamRefreshInFlight = false
         AppLog.logAction(context, "stream: re-resolve fallido, se salta a la siguiente")
         skipOrStopAfterError()
     }
-    // Fase 3.3: el re-resolve ya no aplica (la rola cambió mientras se
-    // resolvía): solo libera el candado para que la rola nueva pueda
+    // Fase 3.3: el re-resolve ya no aplica (la canción cambió mientras se
+    // resolvía): solo libera el candado para que la canción nueva pueda
     // reintentarlo si le toca.
     fun abortStreamRefresh() {
         streamRefreshInFlight = false
     }
 
-    // El comportamiento viejo del error: siguiente rola si hay, si no
-    // parar. Sin esto, una rola sin re-resolve posible se quedaba
+    // El comportamiento viejo del error: siguiente canción si hay, si no
+    // parar. Sin esto, una canción sin re-resolve posible se quedaba
     // colgada en error.
     private fun skipOrStopAfterError() {
         if (player.hasNextMediaItem()) {
@@ -1545,9 +1552,9 @@ class PlayerManager(private val context: Context) {
         }
     }
 
-    // Fase 3.3: ¿vale re-resolver la rola actual? Solo streams de
+    // Fase 3.3: ¿vale re-resolver la canción actual? Solo streams de
     // YouTube (videoId + URL http): un local malo no se arregla
-    // resolviendo. Máx. 3 intentos por rola y uno en vuelo. Devuelve
+    // resolviendo. Máx. 3 intentos por canción y uno en vuelo. Devuelve
     // true si disparó el re-resolve (el llamador no debe hacer nada
     // más); false si no aplica y hay que seguir con el camino viejo.
     // Fase 3.6 (escalera de itag): el intento 1 pide la URL fresca
@@ -1598,11 +1605,11 @@ class PlayerManager(private val context: Context) {
     // Fase 3.8: BUCLE mientras siga en BUFFERING. Antes el watchdog
     // disparaba UNA vez por entrada en BUFFERING: si el re-resolve
     // fallaba, el candado se liberaba pero nadie volvía a intentarlo
-    // (la rola se quedaba colgada en silencio hasta que la URL
+    // (la canción se quedaba colgada en silencio hasta que la URL
     // original se recuperara sola). Ahora, tras un re-resolve
     // fallido, el bucle espera a que termine y vuelve a intentarlo
     // con el siguiente intento, hasta agotar los 3: solo entonces se
-    // salta a la siguiente rola. Si la música vuelve en medio, el
+    // salta a la siguiente canción. Si la música vuelve en medio, el
     // bucle sale solo (la condición del while ya no entra).
     private fun startBufferWatchdog() {
         if (bufferWatchdogJob?.isActive == true) return
@@ -1797,8 +1804,8 @@ class PlayerManager(private val context: Context) {
 
     fun toggleShuffle() {
         // 1.0.8+93: reordenar con standby armado dejaba su timeline
-        // viejo; al promover, el índice caía en otra rola de la cola
-        // nueva y Samsung/UI decían una rola distinta a la audible.
+        // viejo; al promover, el índice caía en otra canción de la cola
+        // nueva y Samsung/UI decían una canción distinta a la audible.
         cancelAutoMix(restoreVolume = true)
         val state = _state.value
         val current = state.current
@@ -1895,7 +1902,7 @@ class PlayerManager(private val context: Context) {
         pendingStartTitle = null
         pendingStartResolveMs = -1L
         // Fase 3.10: limpiar las marcas de la 3.10 (prepare, itag,
-        // subida) para que la siguiente rola empiece limpia.
+        // subida) para que la siguiente canción empiece limpia.
         prepareStartedAtMs = 0L
         prepareTitle = null
         firstByteAtMs = 0L
@@ -1911,7 +1918,7 @@ class PlayerManager(private val context: Context) {
         standbyDspProcessor?.setTrackKey(null)
         _positionMs.value = 0L
         _lyricsPositionMs.value = 0L
-        // El volumen es propiedad del player (persiste entre rolas): no
+        // El volumen es propiedad del player (persiste entre canciones): no
         // resetearlo al parar.
         _state.update { PlayerState(volume = it.volume) }
         runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
@@ -1929,7 +1936,7 @@ class PlayerManager(private val context: Context) {
     }
 
     // ---------- AutoMix (1.0.6) ----------
-    // Mezcla tipo DJ entre la rola que suena y la siguiente:
+    // Mezcla tipo DJ entre la canción que suena y la siguiente:
     // análisis BPM/tonalidad en el teléfono (AutoMixAnalyzer),
     // beatmatch con pitch corregido (PlaybackParameters velocidad
     // sin ardilla), fundido equal-power con intercambio de bajos
@@ -1951,7 +1958,7 @@ class PlayerManager(private val context: Context) {
     // La sesión ya apunta al deck entrante (mitad del fundido).
     private var sessionOnIncoming = false
 
-    // Transiciones creadas por el usuario entre dos rolas de una
+    // Transiciones creadas por el usuario entre dos canciones de una
     // playlist (tipo Spotify Mix): mandan sobre AutoMix general y
     // se aplican aunque AutoMix esté apagado.
     data class CustomTransition(
@@ -2056,7 +2063,7 @@ class PlayerManager(private val context: Context) {
 
         // Análisis anticipado: solo AutoMix encendido y con colchón
         // de buffer amplio (o archivo local) para no robarle red a
-        // la rola que suena. En fundido manual no se analiza nada.
+        // la canción que suena. En fundido manual no se analiza nada.
         if (smart && remaining < 150_000L) {
             scheduleAnalysis(current, next)
         }
@@ -2093,8 +2100,8 @@ class PlayerManager(private val context: Context) {
         var mixStartMs = minOf(outroMs, duration) - fadeMs
         // Fade real detectado (primer casi silencio o patrón de
         // desvanecimiento): la mezcla arranca un poco ANTES de que
-        // la rola se empiece a apagar y dura lo que dura ese
-        // apagado, no una duración fija. Cada rola mezcla distinto.
+        // la canción se empiece a apagar y dura lo que dura ese
+        // apagado, no una duración fija. Cada canción mezcla distinto.
         val fadeStart = currentAnalysis?.fadeStartMs ?: 0L
         val fadeEnd = currentAnalysis?.fadeEndMs ?: 0L
         if (smart && custom == null && fadeStart > 0L && fadeEnd > fadeStart) {
@@ -2125,7 +2132,7 @@ class PlayerManager(private val context: Context) {
     }
 
     /**
-     * Duración inteligente de la mezcla según las dos rolas:
+     * Duración inteligente de la mezcla según las dos canciones:
      * compatibles en tonalidad y BPM cercano = mezcla larga de DJ;
      * choque armónico o BPM lejano = mezcla corta y limpia. Se
      * redondea a frase musical (16 beats de la saliente) cuando hay
@@ -2301,11 +2308,11 @@ class PlayerManager(private val context: Context) {
                 incoming.repeatMode = player.repeatMode
                 incoming.prepare()
             }
-            // El saliente NO debe avanzar solo a la siguiente rola al
+            // El saliente NO debe avanzar solo a la siguiente canción al
             // terminar la suya: sonaría la entrante desde 0 a volumen
             // casi cero encima de la mezcla (en el video del usuario
             // el principal cambió solo a Dale Bogueto en 0:00). Se
-            // pausa al final de su rola y el fundido lo apaga.
+            // pausa al final de su canción y el fundido lo apaga.
             player.setPauseAtEndOfMediaItems(true)
             incoming.setPauseAtEndOfMediaItems(false)
             incoming.volume = 0f
@@ -2353,19 +2360,22 @@ class PlayerManager(private val context: Context) {
                 promoteAutoMix(next, nextIndex, matchedSpeed)
                 return@launch
             }
-            val steps = maxOf(1L, effectiveFadeMs / 50L)
-            var step = 0L
-            // Repetir outro: la saliente repite sus últimos
-            // segundos bajando el volumen, como un loop de DJ.
+            // 1.0.9+100: fundido por reloj de pared con pasos de
+            // 20 ms. Antes t salía de contar pasos de 50 ms en el
+            // hilo principal: si un frame se atrasaba, los pasos
+            // se acumulaban y el volumen/BPM avanzaba a tirones
+            // ("se traba mucho" al cambiar el BPM).
+            val fadeStartAt = android.os.SystemClock.elapsedRealtime()
             val loopStartPos = player.currentPosition
             var loopsDone = 0
-            while (step <= steps) {
-                val t = step.toDouble() / steps.toDouble()
+            var lastProgressSent = -1f
+            while (true) {
+                val elapsed = android.os.SystemClock.elapsedRealtime() - fadeStartAt
+                val t = (elapsed.toDouble() / effectiveFadeMs.toDouble())
+                    .coerceIn(0.0, 1.0)
                 // 1.0.8+93: a mitad del fundido la entrante ya es la
                 // audible dominante: Samsung/notificación pasan a
-                // ella ahí, no hasta el promote (antes decía la
-                // saliente todo el fundido: DR. DOCTOR sonando y el
-                // reproductor de Samsung en B de Bellako).
+                // ella ahí, no hasta el promote.
                 if (t >= 0.5 && !sessionOnIncoming) {
                     sessionOnIncoming = true
                     onActiveDeckChanged?.invoke(incoming)
@@ -2383,17 +2393,22 @@ class PlayerManager(private val context: Context) {
                 } else {
                     AutoMixCurves.outGain(t) to AutoMixCurves.inGain(t)
                 }
-                // Headroom: dos rolas a la vez no deben clipear.
+                // Headroom: dos canciones a la vez no deben clipear.
                 val trim = 1f / kotlin.math.sqrt(
                     maxOf(1f, outGain + inGain)
                 )
                 player.volume = volume * duckFactor * outGain * trim
                 incoming.volume = volume * duckFactor * inGain * trim
                 applyBassSwap(t, custom)
-                // Avance para el crossfade de portada en la UI.
-                _state.update { it.copy(mixProgress = t.toFloat()) }
-                step++
-                if (step <= steps) delay(50L)
+                // Crossfade de portada: solo cuando avanza de verdad
+                // (cada update reconstruye UI en el hilo principal).
+                val progress = t.toFloat()
+                if (progress - lastProgressSent >= 0.02f || t >= 1.0) {
+                    lastProgressSent = progress
+                    _state.update { it.copy(mixProgress = progress) }
+                }
+                if (t >= 1.0) break
+                delay(20L)
             }
             promoteAutoMix(next, nextIndex, matchedSpeed)
         }
@@ -2505,20 +2520,37 @@ class PlayerManager(private val context: Context) {
         Equalizer(0, sessionId).apply { enabled = true }
     }.getOrNull()
 
+    // 1.0.9+100: bandas/rango/último nivel cacheados por EQ. Antes
+    // cada paso del fundido hacía IPC al AudioEffect
+    // (numberOfBands, bandLevelRange, setBandLevel x2-8) en el
+    // hilo principal aunque el nivel no hubiera cambiado.
+    private val bassEqCache = mutableMapOf<Int, Triple<Int, Short, Short>>()
+    private val bassEqLastLevel = mutableMapOf<Long, Short>()
+
     private fun applyBassSwap(t: Double, custom: CustomTransition? = null) {
         fun setBand(eq: Equalizer?, band: Int, fraction: Double) {
             if (eq == null) return
             runCatching {
-                if (band < 0 || band >= eq.numberOfBands) return
-                val range = eq.bandLevelRange
-                val level = (range[0] + (0 - range[0]) *
+                val info = bassEqCache.getOrPut(eq.id) {
+                    Triple(
+                        eq.numberOfBands.toInt(),
+                        eq.bandLevelRange[0],
+                        eq.bandLevelRange[1]
+                    )
+                }
+                if (band < 0 || band >= info.first) return
+                val level = (info.second + (0 - info.second) *
                     fraction.coerceIn(0.0, 1.0)).toInt().toShort()
+                val key = (eq.id.toLong() shl 16) or band.toLong()
+                if (bassEqLastLevel[key] == level) return
+                bassEqLastLevel[key] = level
                 eq.setBandLevel(band.toShort(), level)
             }
         }
         fun bands(eq: Equalizer?): Triple<Int, Int, Int> {
-            val n = runCatching { eq?.numberOfBands?.toInt() ?: 0 }
-                .getOrDefault(0)
+            if (eq == null) return Triple(0, 0, 0)
+            val n = bassEqCache[eq.id]?.first
+                ?: runCatching { eq.numberOfBands.toInt() }.getOrDefault(0)
             if (n <= 0) return Triple(0, 0, 0)
             return Triple(0, n / 2, n - 1)
         }
@@ -2577,6 +2609,8 @@ class PlayerManager(private val context: Context) {
         runCatching { mixEqualizerIn?.release() }
         mixEqualizerOut = null
         mixEqualizerIn = null
+        bassEqCache.clear()
+        bassEqLastLevel.clear()
     }
 
     /**
@@ -2586,7 +2620,7 @@ class PlayerManager(private val context: Context) {
      *
      * La entrega anterior hacía seek del principal a la posición
      * del secundario (predictivo + resincronización medida) y al
-     * apagar el secundario la rola se regresaba unos milisegundos:
+     * apagar el secundario la canción se regresaba unos milisegundos:
      * las posiciones que reporta ExoPlayer no incluyen la latencia
      * real de cada AudioTrack, así que "alineado a ±60 ms" en
      * papel sonaba desfasado en el altavoz. Aquí no hay seek ni
@@ -2604,9 +2638,9 @@ class PlayerManager(private val context: Context) {
             incoming.isPlaying
         if (!incomingReady || incoming == null) {
             // La entrante no llegó a sonar (buffer/red): entrega
-            // clásica en el deck activo, a la siguiente rola en su
+            // clásica en el deck activo, a la siguiente canción en su
             // cue, mejor que quedarse en silencio o en la saliente
-            // pausada al final de su rola.
+            // pausada al final de su canción.
             AppLog.logAction(
                 context,
                 "automix: entrante no lista, entrega clásica (${next.title})"
@@ -2632,7 +2666,7 @@ class PlayerManager(private val context: Context) {
             return
         }
         val outgoing = player
-        // Índice real del entrante (si la rola era cortísima y ya
+        // Índice real del entrante (si la canción era cortísima y ya
         // avanzó dentro de su timeline, el estado sigue al deck).
         val actualIndex = incoming.currentMediaItemIndex
             .takeIf { it in queue.indices } ?: nextIndex
@@ -2712,29 +2746,46 @@ class PlayerManager(private val context: Context) {
         // Lo que el listener habría hecho en una transición normal:
         // rellenar autoplay si quedan pocas y pre-bufferear la
         // siguiente. En el intercambio no hay transición que lo
-        // dispare porque el deck ya venía sonando esta rola.
+        // dispare porque el deck ya venía sonando esta canción.
         if (swapped) {
             if (queue.size >= 2 && index >= queue.size - 7) {
                 onQueueRunningLow?.invoke(track)
             }
             maybePrebufferNext()
         }
-        // Regreso suave de tempo al original de la rola (10 s),
+        // Regreso suave de tempo al original de la canción (10 s),
         // como soltar el pitch fader poco a poco. `player` ya es el
         // deck entrante tras el intercambio.
         val target = _state.value.playbackSpeed
         if (abs(matchedSpeed - target) > 0.005f) {
             tempoReturnJob?.cancel()
+            // 1.0.9+100: regreso de BPM con curva coseno (arranca y
+            // termina sin escalón), pasos finos cada 33 ms y el
+            // deck capturado: antes 100 pasos lineales cada 100 ms
+            // sobre `player` (que otra mezcla podía cambiar) y el
+            // cambio de tempo se oía a trabones.
+            val deck = player
             tempoReturnJob = scope.launch {
-                val steps = 100
-                for (i in 1..steps) {
-                    val speed = matchedSpeed +
-                        (target - matchedSpeed) * i / steps
-                    runCatching {
-                        player.playbackParameters =
-                            PlaybackParameters(speed, 1f)
+                val durationMs = 12_000L
+                val startAt = android.os.SystemClock.elapsedRealtime()
+                var lastSent = matchedSpeed
+                while (true) {
+                    if (player !== deck) break
+                    val elapsed =
+                        android.os.SystemClock.elapsedRealtime() - startAt
+                    val t = (elapsed.toDouble() / durationMs).coerceIn(0.0, 1.0)
+                    val eased = 0.5 - 0.5 * kotlin.math.cos(Math.PI * t)
+                    val speed = (matchedSpeed +
+                        (target - matchedSpeed) * eased).toFloat()
+                    if (abs(speed - lastSent) >= 0.0004f || t >= 1.0) {
+                        lastSent = speed
+                        runCatching {
+                            deck.playbackParameters =
+                                PlaybackParameters(speed, 1f)
+                        }
                     }
-                    delay(100L)
+                    if (t >= 1.0) break
+                    delay(33L)
                 }
             }
         }
@@ -2748,7 +2799,7 @@ class PlayerManager(private val context: Context) {
         if (!autoMixActive && autoMixJob?.isActive != true) {
             // Solo armado (standby bufferizando en silencio): se
             // limpia igual, para que no quede un deck fantasma con
-            // la cola vieja si el usuario saltó de rola.
+            // la cola vieja si el usuario saltó de canción.
             if (armedKey != null) {
                 runCatching {
                     mixPlayerInstance?.pause()
@@ -2841,7 +2892,7 @@ class PlayerManager(private val context: Context) {
         // reproductor entero en cada tick.
         runCatching {
             _positionMs.value = player.currentPosition.coerceAtLeast(0L)
-            // El seek / cambio de rola / pausa actualiza también la
+            // El seek / cambio de canción / pausa actualiza también la
             // posición de la letra al instante (el bucle de 16 ms solo
             // corre mientras suena).
             _lyricsPositionMs.value = _positionMs.value
@@ -2881,9 +2932,9 @@ class PlayerManager(private val context: Context) {
             .build()
         return MediaItem.Builder()
             .setUri(uri)
-            // 1.0.8+93: mediaId único por rola. Antes era solo el
+            // 1.0.8+93: mediaId único por canción. Antes era solo el
             // índice ("0" en cada tap suelto): One UI podía quedarse
-            // con título/portada de la rola anterior (DR. DOCTOR
+            // con título/portada de la canción anterior (DR. DOCTOR
             // sonando, Samsung diciendo B de Bellako).
             .setMediaId(
                 "$id|" + videoId.ifBlank { "${uri.hashCode()}|$title" }
@@ -2926,9 +2977,9 @@ private class ClientAwareHttpDataSource(
     // 1.0.8+84 (mecanismo de BitChord, ChunkedDataSource):
     // googlevideo estrangula un GET abierto hasta ~velocidad de
     // reproducción (BitChord midió 15.5 kB/s abierto contra
-    // 5.7 MB/s por rangos acotados en la misma rola/red). Con la
+    // 5.7 MB/s por rangos acotados en la misma canción/red). Con la
     // lectura abierta, cualquier competencia de red (prefetch,
-    // letra, portada) vaciaba el buffer a media rola. Aquí cada
+    // letra, portada) vaciaba el buffer a media canción. Aquí cada
     // lectura larga de googlevideo se parte en rangos acotados de
     // 1 MB: el servidor entrega a velocidad de red, el buffer se
     // llena por delante y un trabón de red se absorbe con colchón.

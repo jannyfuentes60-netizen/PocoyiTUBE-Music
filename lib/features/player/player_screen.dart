@@ -16,6 +16,7 @@ import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/desktop_platform.dart';
 import '../../widgets/mornye_menu.dart';
 import '../../widgets/mornye_sheet.dart';
+import '../../widgets/artists_line.dart';
 import '../../widgets/song_actions.dart';
 import '../downloads/download_sheet.dart';
 import 'animated_artwork.dart';
@@ -206,7 +207,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// Abrir el artista desde el reproductor: primero el reproductor
   /// se baja suavemente con su animación de cierre, y ya abajo se
   /// busca y se abre el perfil. Nada aparece de repente encima.
-  Future<void> _openArtistSmoothly(MediaItem item) async {
+  Future<void> _openArtistSmoothly(MediaItem item, [ArtistRef? specific]) async {
     final router = GoRouter.of(context);
     final host = ref.read(hostChannelProvider);
     final rootContext = Navigator.of(context, rootNavigator: true).context;
@@ -214,17 +215,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final artistLabel = context.s.artist;
     _minimize();
     await Future<void>.delayed(MornyeMotion.playerClose);
-    final directId = item.artistBrowseId;
+    final directId = specific?.browseId ?? item.artistBrowseId;
     final artist = directId != null && directId.isNotEmpty
         ? MediaItem(
             id: directId,
-            title: item.channel,
+            title: specific?.name ?? item.channel,
             channel: artistLabel,
             browseId: directId,
             kind: 'artist',
             pageType: 'MUSIC_PAGE_TYPE_ARTIST',
           )
-        : await resolveArtistItem(host, item);
+        : await resolveArtistItem(
+            host,
+            specific == null
+                ? item
+                : item.copyWith(channel: specific.name),
+          );
     if (artist == null || (artist.browseId?.isEmpty ?? true)) {
       if (rootContext.mounted) {
         ScaffoldMessenger.of(rootContext)
@@ -1182,10 +1188,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final iconSize = compact ? MornyePlayer.compactIconSize : 24.0;
     final textScale = transitioning ? (20 - 2 * p) / 20 : 1.0;
     final iconScale = transitioning ? (24 + 4 * p) / 24 : 1.0;
-    final channel = player.channel ?? '';
-    // 1.0.9+99: artista completo tal cual lo manda la metadata,
-    // sin colapsar a "primero …" (se veía recortado/incompleto).
-    final artistText = channel;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -1238,20 +1240,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       ),
                     ),
                     const SizedBox(height: 2),
-                    GestureDetector(
-                      onTap: () => _openArtistSmoothly(_currentItem(player)),
-                      child: Text(
-                        artistText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontSize: artistSize,
-                          height: MornyePlayer.headerLineHeight,
-                          color: Colors.white.withValues(
-                            alpha: MornyePlayer.artistAlpha,
-                          ),
+                    // 1.0.9+100: todos los artistas, cada uno
+                    // picable a su perfil; marquesina suave solo
+                    // si no caben, como BitChord.
+                    ArtistsLine(
+                      artists: _currentItem(player).displayArtists,
+                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                        fontSize: artistSize,
+                        height: MornyePlayer.headerLineHeight,
+                        color: Colors.white.withValues(
+                          alpha: MornyePlayer.artistAlpha,
                         ),
                       ),
+                      onTapArtist: (artist) =>
+                          _openArtistSmoothly(_currentItem(player), artist),
                     ),
                   ],
                 ),
@@ -1707,6 +1709,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     artistBrowseId: player.artistBrowseId,
     albumBrowseId: player.albumBrowseId,
     albumTitle: player.albumTitle,
+    artists: player.artists,
   );
 
   bool _isFavorite(PlayerState player) =>
@@ -1821,12 +1824,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               }
             },
           ),
-          MornyeMenuAction(
-            icon: CupertinoIcons.square_stack,
-            label: context.s.goToAlbum,
-            onPressed: () =>
-                openAlbumForSong(context, ref, _currentItem(player)),
-          ),
+          goToAlbumAction(context, ref, _currentItem(player)),
           MornyeMenuAction(
             icon: CupertinoIcons.music_note_list,
             label: context.s.addToPlaylist,
@@ -1863,10 +1861,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               messenger.showSnackBar(SnackBar(content: Text(context.s.copied)));
             },
           ),
-          MornyeMenuAction(
-            icon: CupertinoIcons.mic,
-            label: context.s.goToArtist,
-            onPressed: () => _openArtistSmoothly(_currentItem(player)),
+          goToArtistAction(
+            context,
+            ref,
+            _currentItem(player),
+            onPick: (artist) =>
+                _openArtistSmoothly(_currentItem(player), artist),
           ),
           MornyeMenuAction(
             icon: CupertinoIcons.doc_on_clipboard,

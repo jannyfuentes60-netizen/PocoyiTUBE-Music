@@ -39,7 +39,7 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
             '¡Llegó la 1.0 oficial de PocoyiTUBE Music!\n\n'
             '• Álbumes, playlists y artistas suenan en orden; la '
             'música similar entra solo cuando se acaba la colección.\n'
-            '• Controla tu música con los botones de audífonos y '
+            '• Contcanción tu música con los botones de audífonos y '
             'bocinas externos: play, pausa, siguiente, anterior y '
             'adelantar/retroceder.\n'
             '• Descargas para cada arquitectura de celular: la app '
@@ -131,8 +131,8 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
             'preamplificador y balance, o Dinámico con pad de tono '
             'Amplio/Enfocado. Solo suena el modo seleccionado; el '
             'otro se guarda sin sumarse.\n'
-            '• Mejora DSP por rola al instante y lossless buscando '
-            'solo en segundo plano, sin retrasar al picar, cambiar '
+            '• Mejora DSP por canción al instante y lossless buscando '
+            'solo en segundo plano, sin retrasar al reproducir, cambiar '
             'o mezclar con AutoMix.\n'
             '• Diseño y fluidez renovados: Ajustes como BitChord, '
             'liquid glass de Mornye, títulos grandes que colapsan '
@@ -162,8 +162,8 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
         es:
             'PocoyiTUBE Music 1.0.9 (prueba)\n\n'
             '• Radio infinita: iníciala desde los 3 puntos de una '
-            'rola, artista, álbum o playlist, o desde el menú del '
-            'reproductor, y siguen rolas parecidas sin acabarse.\n'
+            'canción, artista, álbum o playlist, o desde el menú del '
+            'reproductor, y siguen canciones parecidas sin acabarse.\n'
             '• La radio carga más antes de que se acabe la cola, '
             'sin repetir en corto; en A continuación ves qué sigue, '
             'puedes salir de la radio y reintentar si la fuente '
@@ -182,11 +182,11 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
             'PocoyiTUBE Music 1.0.9 (prueba)\n\n'
             '• Nueva sección Radio: los mixes que YouTube Music '
             'hace según los gustos de tu cuenta, o mixes '
-            'recomendados sin sesión. Pica uno y arranca al '
+            'recomendados sin sesión. Toca uno y comienza al '
             'instante con su cola y relleno infinito.\n'
             '• Si la app se cierra en Buscar o Biblioteca '
-            'escuchando una rola, al abrir queda como estaba: '
-            'misma sección, misma rola y posición, lista para '
+            'escuchando una canción, al abrir queda como estaba: '
+            'misma sección, misma canción y posición, lista para '
             'reanudar.',
         en:
             'PocoyiTUBE Music 1.0.9 (test)\n\n'
@@ -197,6 +197,31 @@ const Map<int, ({String es, String en})> whatsNewByBaseVersionCode =
             '• If the app closes in Search or Library while a '
             'song is playing, reopening restores the same '
             'section, song and position, ready to resume.',
+      ),
+      100: (
+        es:
+            'PocoyiTUBE Music 1.0.9 (prueba)\n\n'
+            '• Letra estable: ya no parpadea entre portada y letra '
+            'ni salta de línea en línea; la línea activa se centra '
+            'con suavidad.\n'
+            '• AutoMix más suave: el cambio de ritmo ya no se '
+            'traba al mezclar.\n'
+            '• El menú de tres puntos se desplaza con más '
+            'fluidez, e Ir al álbum ahora dice Ir al single o Ir '
+            'al EP cuando corresponde, sin bloquear la app si no '
+            'encuentra la colección.\n'
+            '• Textos en español neutro en toda la app.',
+        en:
+            'PocoyiTUBE Music 1.0.9 (test)\n\n'
+            '• Stable lyrics: no more flickering between artwork '
+            'and lyrics or jumping line to line; the active line '
+            'centers smoothly.\n'
+            '• Smoother AutoMix: tempo changes no longer stutter '
+            'while mixing.\n'
+            '• The three-dot menu scrolls more smoothly, and Go '
+            'to album now says Go to single or Go to EP when '
+            'applicable, without freezing the app if the '
+            'collection is not found.',
       ),
     };
 

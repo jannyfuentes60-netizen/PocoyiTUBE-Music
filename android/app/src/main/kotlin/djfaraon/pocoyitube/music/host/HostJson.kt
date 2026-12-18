@@ -7,6 +7,7 @@ import djfaraon.pocoyitube.music.data.ytdlp.YoutubeDlRepository.LyricsResult
 import djfaraon.pocoyitube.music.data.ytdlp.YoutubeDlRepository.ArtistPage
 import djfaraon.pocoyitube.music.data.ytdlp.YoutubeDlRepository.CollectionPage
 import djfaraon.pocoyitube.music.data.ytdlp.YoutubeDlRepository.YtmSearchResult
+import djfaraon.pocoyitube.music.model.ArtistRef
 import djfaraon.pocoyitube.music.model.MediaItem
 import djfaraon.pocoyitube.music.player.PlayerState
 import djfaraon.pocoyitube.music.player.PlayerTrack
@@ -15,6 +16,17 @@ import djfaraon.pocoyitube.music.player.RepeatMode
 // Mapeo a JSON (Map) para Dart: todo lo que cruza el MethodChannel
 // va como tipos que el canal entiende (String, Number, Boolean, List,
 // Map). Nada de clases Kotlin del otro lado.
+
+fun artistsToList(artists: List<ArtistRef>): List<Map<String, Any?>> =
+    artists.map { mapOf("name" to it.name, "browseId" to it.browseId) }
+
+fun artistsFromJson(raw: Any?): List<ArtistRef> =
+    (raw as? List<*>)?.mapNotNull { entry ->
+        val map = entry as? Map<*, *> ?: return@mapNotNull null
+        val name = (map["name"] as? String)?.trim().orEmpty()
+        if (name.isEmpty()) null
+        else ArtistRef(name, map["browseId"] as? String)
+    }.orEmpty()
 
 // MediaItem de stream: duración en ms para Dart.
 fun mediaToMap(media: MediaItem): Map<String, Any?> = mapOf(
@@ -35,7 +47,8 @@ fun mediaToMap(media: MediaItem): Map<String, Any?> = mapOf(
     "albumBrowseId" to media.albumBrowseId,
     "albumTitle" to media.albumTitle,
     "year" to media.year,
-    "subtitle" to media.subtitle
+    "subtitle" to media.subtitle,
+    "artists" to artistsToList(media.artists)
 )
 
 // Archivo local descargado: id "local:<entityId>", sin duración
@@ -159,7 +172,8 @@ fun mediaFromJson(map: Map<String, Any?>): MediaItem {
         albumTitle = map["albumTitle"] as? String,
         year = (map["year"] as? Number)?.toInt(),
         subtitle = map["subtitle"] as? String,
-        isVideo = map["isVideo"] as? Boolean ?: false
+        isVideo = map["isVideo"] as? Boolean ?: false,
+        artists = artistsFromJson(map["artists"])
     )
 }
 
@@ -175,7 +189,8 @@ fun playerTrackToMap(track: PlayerTrack): Map<String, Any?> = mapOf(
     "explicit" to track.explicit,
     "artistBrowseId" to track.artistBrowseId,
     "albumBrowseId" to track.albumBrowseId,
-    "albumTitle" to track.albumTitle
+    "albumTitle" to track.albumTitle,
+    "artists" to artistsToList(track.artists)
 )
 
 fun playerStateToMap(
@@ -196,6 +211,7 @@ fun playerStateToMap(
     "artistBrowseId" to state.current?.artistBrowseId,
     "albumBrowseId" to state.current?.albumBrowseId,
     "albumTitle" to state.current?.albumTitle,
+    "artists" to artistsToList(state.current?.artists.orEmpty()),
     "durationMs" to state.durationMs,
     "positionMs" to positionMs,
     "isPlaying" to state.isPlaying,

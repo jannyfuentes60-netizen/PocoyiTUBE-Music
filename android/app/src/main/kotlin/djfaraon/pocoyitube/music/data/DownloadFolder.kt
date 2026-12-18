@@ -18,7 +18,7 @@ import java.io.FileInputStream
  * (Music/PocoyiTUBE Music y Movies/PocoyiTUBE Music). Con carpeta,
  * el árbol `content://` guardado en DataStore tiene permiso
  * persistente de lectura/escritura y cada descarga crea su documento
- * ahí con el título de la rola. Room guarda el `content://` del
+ * ahí con el título de la canción. Room guarda el `content://` del
  * documento, así que Biblioteca lo lista en vivo y ExoPlayer lo
  * reproduce local igual que un URI de MediaStore.
  *

@@ -375,8 +375,8 @@ class MainActivity : FlutterFragmentActivity() {
                 "selectAudioRoute" -> selectAudioRoute(call, result)
                 "castDisconnect" -> castDisconnect(result)
                 // Fase 3.12: pre-resolver + pre-bufferear las primeras
-                // rolas visibles de Inicio/Buscar (el tap suena al
-                // instante, no solo la siguiente rola de la cola).
+                // canciones visibles de Inicio/Buscar (el tap suena al
+                // instante, no solo la siguiente canción de la cola).
                 "prebufferVisible" -> prebufferVisible(call, result)
                 "getHomeLayout" -> getHomeLayout(result)
                 "setHomeLayout" -> setHomeLayout(call, result)
@@ -430,7 +430,7 @@ class MainActivity : FlutterFragmentActivity() {
                     container().playerManager.setCustomTransitions(transitions)
                 }
                 // 1.0.8+95: ecualizador Manual/Dinámico + mejora
-                // DSP por rola; aplica en vivo a ambos decks.
+                // DSP por canción; aplica en vivo a ambos decks.
                 "setAudioProcessing" -> runPlayerOp(result) {
                     container().playerManager.setAudioProcessing(
                         callArgs(call)
@@ -459,7 +459,7 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "fetchAutoplay" -> fetchAutoplay(call, result)
                 "fetchLyrics" -> fetchLyrics(call, result)
-                // Hoja Audio info (fase 3.4): metadata real de la rola
+                // Hoja Audio info (fase 3.4): metadata real de la canción
                 // que suena (archivo local o track de ExoPlayer).
                 "getAudioInfo" -> getAudioInfo(result)
                 // Selector de salida de audio del sistema (fase 3.5):
@@ -684,7 +684,7 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 // InnerTubeX también se precalienta al abrir: la primera
                 // extracción descarga la config del player y compila el
-                // descifrador; si eso pasara al primer tap, la rola
+                // descifrador; si eso pasara al primer tap, la canción
                 // tardaría segundos de más. Best-effort, no bloquea nada.
                 hostScope.launch {
                     runCatching { container().youtubeDlRepository.prewarmInnerTubeX() }
@@ -855,7 +855,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // 1.0.9+99: sesión guardada por Dart (cola/posición/radio)
-    // restaurada en pausa si el host no tiene rola viva.
+    // restaurada en pausa si el host no tiene canción viva.
     private fun restoreSession(call: MethodCall, result: MethodChannel.Result) {
         try {
             val args = callArgs(call)
@@ -1214,7 +1214,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    // Fase 3.12: pre-resuelve + pre-bufferea las primeras rolas
+    // Fase 3.12: pre-resuelve + pre-bufferea las primeras canciones
     // visibles de Inicio/Buscar (Dart manda máx. 3). Fire-and-forget:
     // el trabajo corre en el job del host; la respuesta solo confirma
     // que se recibió. Lista vacía = cancelar el pre-buffer en vuelo
@@ -1310,10 +1310,10 @@ class MainActivity : FlutterFragmentActivity() {
             ?.mapNotNull { (it as? Map<*, *>)?.entries?.associate { (k, v) -> k.toString() to v } }
             ?.map { mediaFromJson(it) }
             .orEmpty()
-        // Una playlist/álbum/artista (browseId) no es una rola: Dart ya
+        // Una playlist/álbum/artista (browseId) no es una canción: Dart ya
         // no lo manda a reproducir; si llega, error visible, no silencio.
         if (media.browseId != null) {
-            result.error("BROWSE", "Es una lista, no una rola", null)
+            result.error("BROWSE", "Es una lista, no una canción", null)
             return
         }
         // Locales: id "local:<entityId>" → archivo de Room, no stream.
@@ -1329,7 +1329,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
         playerHost().playStream(media, isVideo, queueContext, fromSearch, orderedCollection, radio, radioTitle) { ok, message ->
             if (ok) result.success(true)
-            else result.error("PLAY_FAILED", message ?: "No se pudo cargar la rola", null)
+            else result.error("PLAY_FAILED", message ?: "No se pudo cargar la canción", null)
         }
     }
 
@@ -1371,7 +1371,7 @@ class MainActivity : FlutterFragmentActivity() {
                     onFailure = {
                         result.error(
                             "NO_LYRICS",
-                            it.message ?: "Sin letra para esta rola",
+                            it.message ?: "Sin letra para esta canción",
                             null
                         )
                     }
@@ -1386,7 +1386,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    // Hoja Audio info (fase 3.4): metadata real de la rola que suena.
+    // Hoja Audio info (fase 3.4): metadata real de la canción que suena.
     private fun getAudioInfo(result: MethodChannel.Result) {
         hostScope.launch {
             try {
@@ -1608,7 +1608,7 @@ class MainActivity : FlutterFragmentActivity() {
                                 pm.state.value,
                                 pm.positionMs.value,
                                 // Formato de la pista ACTUAL: al pasar
-                                // con siguiente a otra rola, la
+                                // con siguiente a otra canción, la
                                 // etiqueta sigue a esa pista.
                                 pm.state.value.current?.formatInfo,
                                 playerHost().radioActive,
@@ -1842,9 +1842,9 @@ class MainActivity : FlutterFragmentActivity() {
                     // de abajo): antes el fallo era silencioso.
                     AppLog.logAction(
                         this@MainActivity,
-                        "descarga: no se pudo iniciar: sin rola para descargar"
+                        "descarga: no se pudo iniciar: sin canción para descargar"
                     )
-                    result.error("DOWNLOAD_FAILED", "Sin rola para descargar", null)
+                    result.error("DOWNLOAD_FAILED", "Sin canción para descargar", null)
                     return@launch
                 }
                 val mode = when ((args["mode"] as? String)?.uppercase()) {
@@ -2140,7 +2140,7 @@ class MainActivity : FlutterFragmentActivity() {
                 val args = callArgs(call)
                 val title = (args["title"] as? String).orEmpty()
                 if (title.isBlank()) {
-                    result.error("MORNYE_FAILED", "Sin rola para descargar", null)
+                    result.error("MORNYE_FAILED", "Sin canción para descargar", null)
                     return@launch
                 }
                 val downloadId = "dl_${UUID.randomUUID().toString().take(8)}"
@@ -2806,7 +2806,7 @@ class MainActivity : FlutterFragmentActivity() {
                         pm.loadRemoteCurrent()
                         AppLog.logAction(
                             this@MainActivity,
-                            "cast: sesión activa, rola actual al TV"
+                            "cast: sesión activa, canción actual al TV"
                         )
                     } else if (sink == null && previous != null) {
                         val (positionMs, wasPlaying) = manager.lastRemoteState()

@@ -24,7 +24,7 @@ import java.util.Locale
  *   (append + flush) ANTES de la llamada, así que si la app se cierra
  *   la última línea dice qué estaba haciendo.
  * - Descargas/"PocoyiTUBE Music"/crash.log — fecha/hora + stacktrace completo
- *   de cada cierre no controlado (uncaught exception).
+ *   de cada cierre no contcancióndo (uncaught exception).
  *
  * El registro nunca debe tumbar la app: todo va dentro de runCatching.
  * En Android 10+ se escribe por MediaStore (el acceso directo a la
@@ -121,7 +121,7 @@ object AppLog {
     }
 
     /**
-     * Instala el handler global de excepciones no controladas. Escribe el
+     * Instala el handler global de excepciones no contcancióndas. Escribe el
      * fallo en crash.log (y una línea en last_action.log) y después:
      *
      * - App en PRIMER PLANO o visible: deja que el handler anterior haga

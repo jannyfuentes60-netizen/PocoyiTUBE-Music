@@ -97,51 +97,159 @@ void openMediaItem(
       );
 }
 
+/// Tipo real de la colección de una rola, ya confirmado
+/// (album/single/ep) por browseId o título+artista. La metadata de
+/// la rola no dice si su colección es single o álbum: se confirma
+/// con la búsqueda real y se cachea, sin inventar el tipo.
+final Map<String, String> _albumKindCache = <String, String>{};
+bool _openingAlbum = false;
+
+String _albumCacheKey(MediaItem item) =>
+    item.albumBrowseId ?? '${item.channel}|${item.albumTitle ?? item.title}';
+
+String? knownAlbumKind(MediaItem item) {
+  if (item.isAlbum) return item.kind;
+  return _albumKindCache[_albumCacheKey(item)];
+}
+
+String goToAlbumLabel(AppStrings strings, MediaItem item) =>
+    switch (knownAlbumKind(item)) {
+      'single' => strings.goToSingle,
+      'ep' => strings.goToEp,
+      _ => strings.goToAlbum,
+    };
+
+/// Acción "Ir al álbum/single/EP" para menús de rola y reproductor
+/// (1.0.9+100): la etiqueta arranca con lo conocido y se corrige
+/// en vivo cuando la búsqueda confirma el tipo real, sin retrasar
+/// la apertura del menú ni bloquear toques si no encuentra nada.
+MornyeMenuAction goToAlbumAction(
+  BuildContext context,
+  WidgetRef ref,
+  MediaItem item,
+) {
+  final strings = context.s;
+  final label = ValueNotifier<String>(goToAlbumLabel(strings, item));
+  if (knownAlbumKind(item) == null) {
+    unawaited(() async {
+      final kind = await _resolveAlbumKind(ref, item);
+      if (kind == null) return;
+      label.value = switch (kind) {
+        'single' => strings.goToSingle,
+        'ep' => strings.goToEp,
+        _ => strings.goToAlbum,
+      };
+    }());
+  }
+  return MornyeMenuAction(
+    icon: CupertinoIcons.square_stack,
+    label: label.value,
+    labelListenable: label,
+    onPressed: () => unawaited(openAlbumForSong(context, ref, item)),
+  );
+}
+
+Future<String?> _resolveAlbumKind(WidgetRef ref, MediaItem item) async {
+  try {
+    final album = await _findAlbumForSong(ref, item).timeout(
+      const Duration(seconds: 6),
+    );
+    if (album == null) return null;
+    _albumKindCache[_albumCacheKey(item)] = album.kind;
+    return album.kind;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Busca la colección real de la rola: primero por browseId, luego
+/// título de álbum exacto (normalizado) y artista compatible.
+/// Nunca la primera a ciegas: abrir la colección equivocada era
+/// parte del bug.
+Future<MediaItem?> _findAlbumForSong(WidgetRef ref, MediaItem item) async {
+  final query = '${item.channel} ${item.albumTitle ?? item.title}'.trim();
+  final results = await ref
+      .read(hostChannelProvider)
+      .searchYtmusicCategorized(query);
+  final candidates = results.albums
+      .where((c) => c.browseId != null && c.browseId!.isNotEmpty)
+      .toList();
+  if (candidates.isEmpty) return null;
+  for (final candidate in candidates) {
+    if (item.albumBrowseId != null &&
+        candidate.browseId == item.albumBrowseId) {
+      return candidate;
+    }
+  }
+  final wantedTitle = normalizedArtistKey(item.albumTitle ?? item.title);
+  final wantedChannel = normalizedArtistKey(item.channel);
+  for (final candidate in candidates) {
+    if (normalizedArtistKey(candidate.title) != wantedTitle) continue;
+    final candidateChannel = normalizedArtistKey(candidate.channel);
+    if (wantedChannel.isEmpty ||
+        candidateChannel.isEmpty ||
+        candidateChannel.contains(wantedChannel) ||
+        wantedChannel.contains(candidateChannel)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 Future<void> openAlbumForSong(
   BuildContext context,
   WidgetRef ref,
   MediaItem item,
 ) async {
-  final albumId = item.albumBrowseId;
-  if (albumId != null && albumId.isNotEmpty) {
-    if (!context.mounted) return;
-    context.push(
-      '/collection',
-      extra: CollectionPageArgs(
-        item: MediaItem(
-          id: albumId,
-          title: item.albumTitle ?? item.title,
-          channel: item.channel,
-          thumbnailUrl: item.thumbnailUrl,
-          browseId: albumId,
-          explicit: item.explicit,
-          kind: 'album',
-          pageType: 'MUSIC_PAGE_TYPE_ALBUM',
-          artistBrowseId: item.artistBrowseId,
+  // 1.0.9+100: sin doble apertura y sin excepciones sin atrapar.
+  // Antes la búsqueda sin timeout ni try/catch podía colgar o
+  // tronar en silencio y ningún botón respondía después.
+  if (_openingAlbum) return;
+  _openingAlbum = true;
+  try {
+    final albumId = item.albumBrowseId;
+    if (albumId != null && albumId.isNotEmpty) {
+      if (!context.mounted) return;
+      context.push(
+        '/collection',
+        extra: CollectionPageArgs(
+          item: MediaItem(
+            id: albumId,
+            title: item.albumTitle ?? item.title,
+            channel: item.channel,
+            thumbnailUrl: item.thumbnailUrl,
+            browseId: albumId,
+            explicit: item.explicit,
+            kind: knownAlbumKind(item) ?? 'album',
+            pageType: 'MUSIC_PAGE_TYPE_ALBUM',
+            artistBrowseId: item.artistBrowseId,
+          ),
         ),
-      ),
-    );
-    return;
-  }
-  final query = '${item.channel} ${item.albumTitle ?? item.title}'.trim();
-  final results = await ref
-      .read(hostChannelProvider)
-      .searchYtmusicCategorized(query);
-  if (!context.mounted) return;
-  MediaItem? album;
-  for (final candidate in results.albums) {
-    if (item.albumTitle != null &&
-        candidate.title.toLowerCase() == item.albumTitle!.toLowerCase()) {
-      album = candidate;
-      break;
+      );
+      return;
     }
+    MediaItem? album;
+    try {
+      album = await _findAlbumForSong(ref, item).timeout(
+        const Duration(seconds: 12),
+      );
+    } catch (_) {
+      album = null;
+    }
+    if (!context.mounted) return;
+    if (album == null) {
+      // No se encontró: error visible y la app sigue usable, sin
+      // capa fantasma bloqueando toques.
+      _snack(context, context.s.couldNotOpenAlbum);
+      return;
+    }
+    _albumKindCache[_albumCacheKey(item)] = album.kind;
+    context.push('/collection', extra: CollectionPageArgs(item: album));
+  } catch (_) {
+    if (context.mounted) _snack(context, context.s.couldNotOpenAlbum);
+  } finally {
+    _openingAlbum = false;
   }
-  album ??= results.albums.isEmpty ? null : results.albums.first;
-  if (album == null) {
-    _snack(context, context.s.couldNotOpenAlbum);
-    return;
-  }
-  context.push('/collection', extra: CollectionPageArgs(item: album));
 }
 
 /// Variantes del nombre para resolver el artista: sin "- Topic"
@@ -227,6 +335,102 @@ MediaItem? pickArtistCandidate(List<MediaItem> candidates, String name) {
     }
   }
   return null;
+}
+
+/// Abre el perfil de UN artista específico (1.0.9+100): con su
+/// browseId directo, o resolviendo solo ese nombre. Error visible
+/// sin congelar botones si no se encuentra.
+Future<void> openSpecificArtist(
+  BuildContext context,
+  WidgetRef ref,
+  MediaItem item,
+  ArtistRef artist,
+) async {
+  final browseId = artist.browseId;
+  if (browseId != null && browseId.isNotEmpty) {
+    if (!context.mounted) return;
+    context.push(
+      '/artist',
+      extra: ArtistPageArgs(
+        item: MediaItem(
+          id: browseId,
+          title: artist.name,
+          channel: context.s.artist,
+          browseId: browseId,
+          kind: 'artist',
+          pageType: 'MUSIC_PAGE_TYPE_ARTIST',
+        ),
+      ),
+    );
+    return;
+  }
+  try {
+    final host = ref.read(hostChannelProvider);
+    final resolved = await resolveArtistItem(
+      host,
+      item.copyWith(channel: artist.name),
+    ).timeout(const Duration(seconds: 12));
+    if (!context.mounted) return;
+    if (resolved == null || (resolved.browseId?.isEmpty ?? true)) {
+      _snack(context, context.s.couldNotOpenArtist);
+      return;
+    }
+    context.push('/artist', extra: ArtistPageArgs(item: resolved));
+  } catch (_) {
+    if (context.mounted) _snack(context, context.s.couldNotOpenArtist);
+  }
+}
+
+/// Acción "Ir al artista": con varios artistas abre la elección
+/// (cada uno a su perfil), no siempre el primero.
+MornyeMenuAction goToArtistAction(
+  BuildContext context,
+  WidgetRef ref,
+  MediaItem item, {
+  void Function(ArtistRef artist)? onPick,
+}) {
+  return MornyeMenuAction(
+    icon: CupertinoIcons.mic,
+    label: context.s.goToArtist,
+    disclosure: item.displayArtists.length > 1,
+    onPressed: () {
+      final artists = item.displayArtists;
+      if (artists.length <= 1) {
+        if (onPick != null && artists.isNotEmpty) {
+          onPick(artists.first);
+        } else {
+          unawaited(openArtistForSong(context, ref, item));
+        }
+        return;
+      }
+      unawaited(
+        showMornyeSheet<void>(
+          context,
+          glassEnabled: ref.read(glassActuallyEnabledProvider),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final artist in artists)
+                MornyeMenuRow(
+                  icon: CupertinoIcons.mic,
+                  label: artist.name,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    if (onPick != null) {
+                      onPick(artist);
+                    } else {
+                      unawaited(
+                        openSpecificArtist(context, ref, item, artist),
+                      );
+                    }
+                  },
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 Future<void> openArtistForSong(
@@ -611,11 +815,7 @@ Future<void> showSongContextMenu(
             label: strings.startRadio,
             onPressed: () => unawaited(startRadio(context, ref, item)),
           ),
-        MornyeMenuAction(
-          icon: CupertinoIcons.square_stack,
-          label: strings.goToAlbum,
-          onPressed: () => unawaited(openAlbumForSong(context, ref, item)),
-        ),
+        goToAlbumAction(context, ref, item),
         MornyeMenuAction(
           icon: CupertinoIcons.music_note_list,
           label: strings.addToPlaylist,
@@ -647,11 +847,7 @@ Future<void> showSongContextMenu(
           onPressed: () =>
               unawaited(_copy(context, item.title, strings.trackNameCopied)),
         ),
-        MornyeMenuAction(
-          icon: CupertinoIcons.mic,
-          label: strings.goToArtist,
-          onPressed: () => unawaited(openArtistForSong(context, ref, item)),
-        ),
+        goToArtistAction(context, ref, item),
         MornyeMenuAction(
           icon: CupertinoIcons.text_quote,
           label: strings.copySongAndArtist,
@@ -769,12 +965,7 @@ Future<void> showCollectionContextMenu(
           label: strings.startRadio,
           onPressed: () => unawaited(startRadio(context, ref, item)),
         ),
-        if (!item.isArtist)
-          MornyeMenuAction(
-            icon: CupertinoIcons.mic,
-            label: strings.goToArtist,
-            onPressed: () => unawaited(openArtistForSong(context, ref, item)),
-          ),
+        if (!item.isArtist) goToArtistAction(context, ref, item),
         MornyeMenuAction(
           icon: CupertinoIcons.music_note_list,
           label: strings.addToPlaylist,

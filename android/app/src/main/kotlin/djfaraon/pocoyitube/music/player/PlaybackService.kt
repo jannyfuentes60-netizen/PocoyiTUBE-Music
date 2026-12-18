@@ -25,7 +25,7 @@ import djfaraon.pocoyitube.music.util.AppLog
 // Multimedia REAL (v1.10): la sesión de Media3 con su notificación
 // de medios. Antes el servicio solo tenía su notificación básica
 // ("PocoyiTUBE Music / Reproduciendo") y la sesión se creaba perezosa
-// al primer controlador, así que la rola NO aparecía en la pantalla de
+// al primer contcancióndor, así que la canción NO aparecía en la pantalla de
 // bloqueo, la bandeja de notificaciones, el Bluetooth ni Android Auto.
 // Ahora la sesión se crea al arrancar el servicio y Media3 publica la
 // notificación MediaStyle con portada en alta resolución, título,
@@ -68,7 +68,7 @@ class PlaybackService : MediaSessionService() {
         createChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
         // Notificación de medios de Media3 en el mismo canal y con el
-        // mismo id: al sonar la primera rola reemplaza a la básica.
+        // mismo id: al sonar la primera canción reemplaza a la básica.
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
                 .setNotificationId(NOTIFICATION_ID)
@@ -97,11 +97,11 @@ class PlaybackService : MediaSessionService() {
         // tarjeta viva y cae al slot de reanudación ("última canción",
         // sin título ni portada). El startForeground manual de arriba
         // se queda: el manager reemplaza esa notificación plana por la
-        // de medios con el mismo id 1001 en cuanto suena la rola.
+        // de medios con el mismo id 1001 en cuanto suena la canción.
         addSession(mediaSession!!)
         // Decks DJ de AutoMix: al terminar una mezcla el deck
         // entrante queda como principal (sin seek de entrega, para
-        // que la rola no se regrese unos milisegundos). La sesión
+        // que la canción no se regrese unos milisegundos). La sesión
         // debe apuntar al deck nuevo o los controles externos y la
         // notificación seguirían hablando con el deck apagado.
         val callback: (androidx.media3.exoplayer.ExoPlayer) -> Unit = { deck ->
@@ -152,9 +152,9 @@ class PlaybackService : MediaSessionService() {
     // muerto, sesión liberada y proceso a caché, que One UI mata
     // enseguida. Resultado para el usuario: pausar con los
     // audífonos cerraba la app y el mismo botón ya no reanudaba.
-    // Con una rola cargada, la pausa solo pausa: el servicio se
+    // Con una canción cargada, la pausa solo pausa: el servicio se
     // queda en primer plano con su notificación de medios y la
-    // sesión viva para reanudar con el mismo botón. Sin rola
+    // sesión viva para reanudar con el mismo botón. Sin canción
     // cargada sí se apaga, como antes.
     override fun onUpdateNotification(
         session: MediaSession,
@@ -171,7 +171,7 @@ class PlaybackService : MediaSessionService() {
         val hasCurrent = playerManager?.state?.value?.current != null
         AppLog.logAction(
             this,
-            "PlaybackService onTaskRemoved (rola cargada=$hasCurrent)"
+            "PlaybackService onTaskRemoved (canción cargada=$hasCurrent)"
         )
         if (!hasCurrent) {
             super.onTaskRemoved(rootIntent)
@@ -236,12 +236,12 @@ class PlaybackService : MediaSessionService() {
  * * La estrella solo aparece si la sesión anuncia el comando de
  *   rating (`COMMAND_CODE_SESSION_SET_RATING`). Sin anunciarlo, el
  *   panel no la dibuja y `onSetRating` jamás llega.
- * * Al tocarla, alterna el like de la rola actual: el mismo
+ * * Al tocarla, alterna el like de la canción actual: el mismo
  *   `toggleLike()` del reproductor (y de la estrella del reproductor
  *   completo en Flutter).
  *
  * Estado de la estrella (llena/vacía): lo lee el sistema de
- * `MediaMetadata.userRating` de la rola actual. Eso lo pone
+ * `MediaMetadata.userRating` de la canción actual. Eso lo pone
  * PlayerManager al construir los metadatos, NO este archivo: hasta
  * que PlayerManager lo ponga, la estrella aparece pero siempre
  * vacía. Pendiente en ese frente.
@@ -283,7 +283,7 @@ private class PocoyiSessionCallback(
         rating: Rating,
     ): ListenableFuture<SessionResult> {
         // La estrella es un "me gusta" sin más: alterna el like de la
-        // rola actual, sea corazón o porcentaje lo que mande el panel.
+        // canción actual, sea corazón o porcentaje lo que mande el panel.
         playerManager.toggleLike()
         val result = SettableFuture.create<SessionResult>()
         result.set(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -303,7 +303,7 @@ private class PocoyiSessionCallback(
  * teléfono: por eso play/pausa/seek/siguiente/anterior se desvían
  * al PlayerManager, que ya sabe hablar con el sink remoto. Sin
  * esto, picarle play a la bocina mientras se castea arrancaba la
- * rola en el teléfono a la vez que en el TV.
+ * canción en el teléfono a la vez que en el TV.
  */
 @OptIn(UnstableApi::class)
 private class ExternalControlsPlayer(
@@ -315,7 +315,7 @@ private class ExternalControlsPlayer(
     // solo en Cast. Antes delegaba directo al deck saliente: en
     // plena mezcla, pausa/Next desde Samsung/audífonos actuaban
     // sobre la saliente mientras la entrante seguía sonando y la
-    // metadata quedaba en la rola equivocada. PlayerManager
+    // metadata quedaba en la canción equivocada. PlayerManager
     // cancela la mezcla y actúa sobre lo audible.
 
     // 1.0.1: ningún comando externo puede tumbar la app. Si algo
@@ -378,7 +378,7 @@ private class ExternalControlsPlayer(
     }
 
     override fun seekToPrevious() {
-        // Como el botón anterior de siempre: si ya avanzó la rola,
+        // Como el botón anterior de siempre: si ya avanzó la canción,
         // regresa a su inicio; si va empezando, a la anterior.
         if (playerManager.positionMs.value > 3_000L) playerManager.seekTo(0L)
         else playerManager.previous()
@@ -409,7 +409,7 @@ private class ExternalControlsPlayer(
         // mandan al pausar) NO para el reproductor: super.stop()
         // dejaba ExoPlayer en STATE_IDLE, Media3 retiraba la
         // notificación y bajaba el servicio, y la app se cerraba
-        // sin poder reanudar. Stop externo = pausa, con la rola,
+        // sin poder reanudar. Stop externo = pausa, con la canción,
         // la posición y la cola intactas.
         AppLog.logAction(context, "externo: stop -> pausa")
         pause()

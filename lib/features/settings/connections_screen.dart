@@ -271,7 +271,7 @@ class _ProfileInfoSection extends ConsumerWidget {
   }
 }
 
-/// Discord Rich Presence fijo: rola, artista, portada, logo
+/// Discord Rich Presence fijo: canción, artista, portada, logo
 /// chiquito y tiempo de reproducción. El contenido no se edita;
 /// solo conectar/desconectar y prender/apagar.
 class _DiscordSection extends ConsumerWidget {
@@ -348,7 +348,7 @@ class _DiscordSection extends ConsumerWidget {
             SettingsRow(
               icon: CupertinoIcons.music_note_2,
               title: 'Rich Presence',
-              subtitle: 'Rola, portada y tiempo en tu perfil',
+              subtitle: 'Canción, portada y tiempo en tu perfil',
               trailing: Ios27Switch(
                 value: discord.enabled,
                 onChanged: (value) => unawaited(
@@ -360,7 +360,7 @@ class _DiscordSection extends ConsumerWidget {
         ),
         const SettingsNote(
           text:
-              'Al conectar, tu perfil de Discord muestra la rola que '
+              'Al conectar, tu perfil de Discord muestra la canción que '
               'suena en PocoyiTUBE Music con su portada, el logo de la '
               'app en chiquito y el tiempo de reproducción. Es fijo: '
               'no se puede cambiar el contenido.',

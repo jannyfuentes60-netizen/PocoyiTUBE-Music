@@ -27,6 +27,14 @@ data class QualityOption(
     val estimatedSizeLabel: String? = null
 )
 
+// Artista estructurado de YouTube Music (1.0.9+100): cada artista
+// con su nombre y su browseId, para mostrarlos todos y que cada
+// uno abra su perfil. Antes solo se guardaba el primero.
+data class ArtistRef(
+    val name: String,
+    val browseId: String? = null
+)
+
 data class MediaItem(
     val id: String,
     val title: String,
@@ -55,7 +63,8 @@ data class MediaItem(
     val albumTitle: String? = null,
     val year: Int? = null,
     val subtitle: String? = null,
-    val isVideo: Boolean = false
+    val isVideo: Boolean = false,
+    val artists: List<ArtistRef> = emptyList()
 )
 
 data class DownloadConfig(

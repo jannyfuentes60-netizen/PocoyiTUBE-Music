@@ -23,6 +23,7 @@ class MornyeGlassPress extends StatefulWidget {
     required this.child,
     this.enabled = true,
     this.cancelOnDrag = false,
+    this.paintLight = true,
   });
 
   /// Corner radius of the glass, which bounds the light.
@@ -36,6 +37,11 @@ class MornyeGlassPress extends StatefulWidget {
   /// el touch slop, el press cede y deja de deformar la fila
   /// mientras la lista se mueve (1.0.8+93).
   final bool cancelOnDrag;
+
+  /// false en filas de menú (1.0.9+100): sin CustomPaint ni
+  /// RepaintBoundary por fila; la deformación sigue, pero el
+  /// scroll no carga una capa de luz por opción.
+  final bool paintLight;
 
   @override
   State<MornyeGlassPress> createState() => _MornyeGlassPressState();
@@ -155,15 +161,17 @@ class _MornyeGlassPressState extends State<MornyeGlassPress>
       },
       child: AnimatedBuilder(
         animation: _motion,
-        child: CustomPaint(
-          foregroundPainter: _GlassLightPainter(
-            repaint: _motion,
-            readCenter: () => _pointer,
-            readStrength: () => _pressValue.value.clamp(0.0, 1.0),
-            radius: radius,
-          ),
-          child: RepaintBoundary(child: widget.child),
-        ),
+        child: widget.paintLight
+            ? CustomPaint(
+                foregroundPainter: _GlassLightPainter(
+                  repaint: _motion,
+                  readCenter: () => _pointer,
+                  readStrength: () => _pressValue.value.clamp(0.0, 1.0),
+                  radius: radius,
+                ),
+                child: RepaintBoundary(child: widget.child),
+              )
+            : widget.child,
         builder: (context, child) {
           final press = _pressValue.value;
           // These stay in the tree at rest: inserting one mid-press would

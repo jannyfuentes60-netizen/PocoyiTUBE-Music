@@ -475,12 +475,19 @@ abstract final class InnerTubeParser {
       kind = forcedKind ?? 'playlist';
     }
 
-    final artistRun = subtitleRuns
+    // 1.0.9+100: todos los artistas estructurados.
+    final artistRuns = subtitleRuns
         .where(
           (run) =>
-              run.pageType == 'MUSIC_PAGE_TYPE_ARTIST' && run.browseId != null,
+              run.pageType == 'MUSIC_PAGE_TYPE_ARTIST' &&
+              run.browseId != null &&
+              run.text.trim().isNotEmpty,
         )
-        .firstOrNull;
+        .toList();
+    final artistRun = artistRuns.firstOrNull;
+    final artists = artistRuns
+        .map((run) => ArtistRef(name: run.text.trim(), browseId: run.browseId))
+        .toList();
     final albumRun = subtitleRuns
         .where(
           (run) =>
@@ -516,8 +523,8 @@ abstract final class InnerTubeParser {
           !lower.contains('views');
     }).toList();
     final String channel;
-    if (artistRun != null) {
-      channel = artistRun.text.trim();
+    if (artists.isNotEmpty) {
+      channel = artists.map((a) => a.name).join(', ');
     } else if (kind == 'artist' || kind == 'profile') {
       final rest = parts.skip(1).join(' • ');
       channel = rest.isEmpty ? subtitle : rest;
@@ -551,6 +558,7 @@ abstract final class InnerTubeParser {
         albumTitle: albumTitle,
         year: year,
         subtitle: subtitle.isEmpty ? null : subtitle,
+        artists: artists,
       );
     }
     if (browseId != null) {
@@ -575,6 +583,7 @@ abstract final class InnerTubeParser {
         albumTitle: isAlbumKind ? title : albumTitle,
         year: year,
         subtitle: subtitle.isEmpty ? null : subtitle,
+        artists: artists,
       );
     }
     return null;

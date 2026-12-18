@@ -21,7 +21,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 1.0.8+95: ecualizador Manual/Dinámico + mejora DSP por rola.
+ * 1.0.8+95: ecualizador Manual/Dinámico + mejora DSP por canción.
  *
  * Un procesador por deck de ExoPlayer (activo y standby de
  * AutoMix), con la misma configuración compartida: cada deck suena
@@ -139,7 +139,7 @@ class PocoyiAudioProcessor : BaseAudioProcessor() {
     private val dcPrevInput = FloatArray(8)
     private val exciterLowState = FloatArray(8)
 
-    // Perfil de mejora suavizado (sin clicks al cambiar de rola).
+    // Perfil de mejora suavizado (sin clicks al cambiar de canción).
     private var normDb = 0.0
     private var bassDb = 0.0
     private var trebleDb = 0.0
@@ -152,7 +152,7 @@ class PocoyiAudioProcessor : BaseAudioProcessor() {
     private var limiterGain = 1.0f
     private var compressorEnvelope = 0.0f
 
-    // Análisis de la rola actual (primeros buffers y continuo).
+    // Análisis de la canción actual (primeros buffers y continuo).
     private var analyzedFrames = 0L
     private var sumSquares = 0.0
     private var peak = 0.0
@@ -202,9 +202,9 @@ class PocoyiAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush() {
-        // Seek / nueva rola en el mismo deck: estados a cero para
+        // Seek / nueva canción en el mismo deck: estados a cero para
         // no arrastrar la cola del filtro anterior. El perfil y la
-        // clave de rola se conservan (un seek no cambia de rola).
+        // clave de canción se conservan (un seek no cambia de canción).
         resetFilterState()
     }
 
@@ -248,7 +248,7 @@ class PocoyiAudioProcessor : BaseAudioProcessor() {
         if (pending == appliedTrackKey) return
         appliedTrackKey = pending
         resetAnalysis()
-        // Perfil cacheado: la rola repetida/siguiente preparada
+        // Perfil cacheado: la canción repetida/siguiente preparada
         // arranca ya adaptada. Sin caché, el objetivo parte de
         // neutro y se adapta con los primeros buffers; los valores
         // suavizados actuales no saltan (sin click).
@@ -396,7 +396,7 @@ class PocoyiAudioProcessor : BaseAudioProcessor() {
         if (!config.enhancementEnabled) return EnhancementProfile()
         val cached = AudioProcessingController.profileFor(appliedTrackKey)
         // Con menos de ~250 ms analizados manda la caché (si hay);
-        // después manda lo que suena de verdad en esta rola.
+        // después manda lo que suena de verdad en esta canción.
         if (analyzedFrames < sampleRate / 4 && cached != null) return cached
         if (analyzedFrames < sampleRate / 20 || sumSquares <= 1e-12) {
             return cached ?: EnhancementProfile()
@@ -592,7 +592,7 @@ class PocoyiAudioProcessor : BaseAudioProcessor() {
             else -> 0.72
         }
         // Suavizado por bloque (~80 ms): mover sliders, cambiar de
-        // modo o de rola no produce clicks ni zipper noise.
+        // modo o de canción no produce clicks ni zipper noise.
         val blockAlpha = (1.0 - exp(
             -frames.toDouble() / (sampleRate * 0.08)
         )).toFloat()

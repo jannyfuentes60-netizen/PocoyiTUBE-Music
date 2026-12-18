@@ -5,6 +5,38 @@
 /// mismos que en Kotlin para que el host no tenga que traducir nada.
 library;
 
+/// Artista estructurado (1.0.9+100): nombre + browseId propio,
+/// para mostrar todos los artistas y que cada uno abra su perfil.
+class ArtistRef {
+  const ArtistRef({required this.name, this.browseId});
+
+  factory ArtistRef.fromJson(Map<String, dynamic> json) => ArtistRef(
+    name: json['name'] as String? ?? '',
+    browseId: json['browseId'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'name': name,
+    'browseId': browseId,
+  };
+
+  final String name;
+  final String? browseId;
+}
+
+List<ArtistRef> artistsFromJson(dynamic raw) {
+  if (raw is! List) return const <ArtistRef>[];
+  return raw
+      .whereType<Map<dynamic, dynamic>>()
+      .map(
+        (e) => ArtistRef.fromJson(
+          e.map((k, v) => MapEntry(k.toString(), v)),
+        ),
+      )
+      .where((a) => a.name.trim().isNotEmpty)
+      .toList();
+}
+
 /// Un ítem de contenido: canción, video, lista o artista.
 class MediaItem {
   const MediaItem({
@@ -26,6 +58,7 @@ class MediaItem {
     this.albumTitle,
     this.year,
     this.subtitle,
+    this.artists = const <ArtistRef>[],
   });
 
   factory MediaItem.fromJson(Map<String, dynamic> json) => MediaItem(
@@ -49,6 +82,7 @@ class MediaItem {
     albumTitle: json['albumTitle'] as String?,
     year: (json['year'] as num?)?.toInt(),
     subtitle: json['subtitle'] as String?,
+    artists: artistsFromJson(json['artists']),
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -70,6 +104,7 @@ class MediaItem {
     'albumTitle': albumTitle,
     'year': year,
     'subtitle': subtitle,
+    'artists': artists.map((a) => a.toJson()).toList(),
   };
 
   final String id;
@@ -96,6 +131,20 @@ class MediaItem {
   final String? albumTitle;
   final int? year;
   final String? subtitle;
+  final List<ArtistRef> artists;
+
+  /// Artistas para mostrar: los estructurados si existen; si no,
+  /// el canal partido por comas (descargas/locales), sin inventar.
+  List<ArtistRef> get displayArtists {
+    if (artists.isNotEmpty) return artists;
+    if (channel.trim().isEmpty) return const <ArtistRef>[];
+    return channel
+        .split(',')
+        .map((n) => n.trim())
+        .where((n) => n.isNotEmpty)
+        .map((n) => ArtistRef(name: n, browseId: artistBrowseId))
+        .toList();
+  }
 
   bool get isArtist => kind == 'artist' || pageType == 'MUSIC_PAGE_TYPE_ARTIST';
   bool get isAlbum => kind == 'album' || kind == 'single' || kind == 'ep';
@@ -149,6 +198,7 @@ class MediaItem {
     String? albumTitle,
     int? year,
     String? subtitle,
+    List<ArtistRef>? artists,
   }) => MediaItem(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -168,6 +218,7 @@ class MediaItem {
     albumTitle: albumTitle ?? this.albumTitle,
     year: year ?? this.year,
     subtitle: subtitle ?? this.subtitle,
+    artists: artists ?? this.artists,
   );
 }
 
@@ -362,6 +413,7 @@ class PlayerTrack {
     this.artistBrowseId,
     this.albumBrowseId,
     this.albumTitle,
+    this.artists = const <ArtistRef>[],
   });
 
   factory PlayerTrack.fromJson(Map<String, dynamic> json) => PlayerTrack(
@@ -374,6 +426,7 @@ class PlayerTrack {
     artistBrowseId: json['artistBrowseId'] as String?,
     albumBrowseId: json['albumBrowseId'] as String?,
     albumTitle: json['albumTitle'] as String?,
+    artists: artistsFromJson(json['artists']),
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -386,6 +439,7 @@ class PlayerTrack {
     'artistBrowseId': artistBrowseId,
     'albumBrowseId': albumBrowseId,
     'albumTitle': albumTitle,
+    'artists': artists.map((a) => a.toJson()).toList(),
   };
 
   final String title;
@@ -397,6 +451,7 @@ class PlayerTrack {
   final String? artistBrowseId;
   final String? albumBrowseId;
   final String? albumTitle;
+  final List<ArtistRef> artists;
 
   MediaItem toMediaItem() => MediaItem(
     id: videoId,
@@ -412,6 +467,7 @@ class PlayerTrack {
     artistBrowseId: artistBrowseId,
     albumBrowseId: albumBrowseId,
     albumTitle: albumTitle,
+    artists: artists,
   );
 }
 
@@ -553,6 +609,7 @@ class PlayerState {
     this.radioTitle,
     this.radioLoading = false,
     this.radioError,
+    this.artists = const <ArtistRef>[],
   });
 
   factory PlayerState.fromJson(Map<String, dynamic> json) {
@@ -596,6 +653,7 @@ class PlayerState {
       radioTitle: json['radioTitle'] as String?,
       radioLoading: json['radioLoading'] as bool? ?? false,
       radioError: json['radioError'] as String?,
+      artists: artistsFromJson(json['artists']),
     );
   }
 
@@ -633,6 +691,7 @@ class PlayerState {
     String? radioTitle,
     bool? radioLoading,
     String? radioError,
+    List<ArtistRef>? artists,
   }) => PlayerState(
     title: title ?? this.title,
     channel: channel ?? this.channel,
@@ -668,6 +727,7 @@ class PlayerState {
     radioTitle: radioTitle ?? this.radioTitle,
     radioLoading: radioLoading ?? this.radioLoading,
     radioError: radioError ?? this.radioError,
+    artists: artists ?? this.artists,
   );
 
   /// No hay pista cargada: la pastilla no se muestra.
@@ -688,6 +748,7 @@ class PlayerState {
   final String? artistBrowseId;
   final String? albumBrowseId;
   final String? albumTitle;
+  final List<ArtistRef> artists;
   final int durationMs;
   final int positionMs;
   final bool isPlaying;

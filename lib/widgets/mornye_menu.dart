@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
@@ -36,6 +36,7 @@ class MornyeMenuAction {
     this.selected = false,
     this.destructive = false,
     this.disclosure = false,
+    this.labelListenable,
   });
 
   /// Null para una fila solo de texto.
@@ -48,6 +49,11 @@ class MornyeMenuAction {
 
   /// Marca una fila que lleva a más opciones con un chevron.
   final bool disclosure;
+
+  /// Etiqueta viva (1.0.9+100): p. ej. "Ir al álbum" que se vuelve
+  /// "Ir al single" cuando se confirma el tipo real sin retrasar
+  /// la apertura del menú.
+  final ValueListenable<String>? labelListenable;
 }
 
 /// Un popover de vidrio con atajos compactos y grupos de acciones
@@ -119,41 +125,40 @@ class MornyeContextMenu extends StatelessWidget {
             ),
           ),
         Flexible(
-          // 1.0.8+94: scroll aislado en su propia capa Y filas
-          // pre-construidas. La +93 puso cacheExtent 0: cada fila
-          // que entraba al viewport durante el scroll hacía
-          // build+layout+raster en ese frame y al salir se
-          // destruía (volver = reconstruir otra vez): el tirón
-          // que siguió viendo Linejaque. Son 8-12 filas: se
-          // construyen una vez durante el vertido, tapadas por
-          // el recorte, y scrollear es traslación de capas ya
-          // rasterizadas sobre la lente quieta.
+          // 1.0.9+100: scroll de una sola capa. Son 8-14 filas: se
+          // construyen una vez y scrollear es trasladar el raster
+          // ya hecho. Antes ListView.builder con cacheExtent 1200 +
+          // keepAlives mantenía filas vivas entrando/saliendo del
+          // viewport (build/layout/raster en el frame del scroll)
+          // sobre la lente del vidrio: en el A07 iba más fluido
+          // GTA 6 en un A12, según Linejaque.
           child: RepaintBoundary(
-            child: ListView.builder(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(0, 10, 0, 24),
               physics: const _MenuScrollPhysics(),
-              scrollCacheExtent: ScrollCacheExtent.pixels(1200),
-              addAutomaticKeepAlives: true,
-              itemCount: entries.length,
-              itemBuilder: (context, index) {
-                final entry = entries[index];
-                if (entry != null) return entry;
-                final first = index == 0;
-                return Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: first ? 0 : (dense ? 4 : 8),
-                  ),
-                  child: Divider(
-                    height: 0.5,
-                    thickness: 0.5,
-                    indent: 16,
-                    endIndent: 16,
-                    color: theme.colorScheme.onSurface.withValues(
-                      alpha: dark ? 0.18 : 0.12,
-                    ),
-                  ),
-                );
-              },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (var i = 0; i < entries.length; i++)
+                    if (entries[i] != null)
+                      entries[i]!
+                    else
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: i == 0 ? 0 : (dense ? 4 : 8),
+                        ),
+                        child: Divider(
+                          height: 0.5,
+                          thickness: 0.5,
+                          indent: 16,
+                          endIndent: 16,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: dark ? 0.18 : 0.12,
+                          ),
+                        ),
+                      ),
+                ],
+              ),
             ),
           ),
         ),
@@ -284,6 +289,7 @@ class _MenuRow extends StatelessWidget {
     return MornyeGlassPress(
       radius: 12,
       cancelOnDrag: true,
+      paintLight: false,
       enabled: action.onPressed != null,
       child: Material(
         color: Colors.transparent,
@@ -330,14 +336,27 @@ class _MenuRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        Text(
-                          action.label,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: color,
-                            fontSize: dense ? 16.5 : 17.5,
-                            fontWeight: FontWeight.w400,
+                        if (action.labelListenable != null)
+                          ValueListenableBuilder<String>(
+                            valueListenable: action.labelListenable!,
+                            builder: (context, label, _) => Text(
+                              label,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: color,
+                                fontSize: dense ? 16.5 : 17.5,
+                                fontWeight: FontWeight.w400,
+                              ),
+                            ),
+                          )
+                        else
+                          Text(
+                            action.label,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: color,
+                              fontSize: dense ? 16.5 : 17.5,
+                              fontWeight: FontWeight.w400,
+                            ),
                           ),
-                        ),
                         if (action.subtitle != null) ...<Widget>[
                           const SizedBox(height: 3),
                           Text(
@@ -633,6 +652,9 @@ class _PouringMenuState extends State<_PouringMenu> {
                 // 38% de la apertura; al cerrar, ya no.
                 ignoring: closing || animation.value < 0.38,
                 child: ClipRRect(
+                  // 1.0.9+100: recorte duro; el anti-alias del clip
+                  // se re-rasterizaba en cada frame del scroll.
+                  clipBehavior: Clip.hardEdge,
                   borderRadius: BorderRadius.circular(radius),
                   child: OverflowBox(
                     alignment: Alignment.topLeft,

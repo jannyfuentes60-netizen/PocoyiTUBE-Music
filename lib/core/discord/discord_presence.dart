@@ -45,7 +45,7 @@ const String kDiscordLogoUrl =
 String _cap128(String value) =>
     value.length <= 128 ? value : value.substring(0, 128);
 
-/// Actividad FIJA: nombre de la app, rola, artista, portada grande,
+/// Actividad FIJA: nombre de la app, canción, artista, portada grande,
 /// logo chiquito y tiempo de reproducción (start/end). Pausado: sin
 /// temporizador y estado «Pausado». Nada de esto lo edita el usuario.
 Map<String, dynamic> buildDiscordActivity({
@@ -84,7 +84,7 @@ Map<String, dynamic> buildDiscordActivity({
   if (playing && player.durationMs > 0) {
     // Discord espera los timestamps de la actividad en
     // MILISEGUNDOS unix. En segundos (como iban) el inicio quedaba
-    // en 1970 y el fin ya vencido: la rola «ya había terminado».
+    // en 1970 y el fin ya vencido: la canción «ya había terminado».
     final startMs = nowMs - player.positionMs;
     activity['timestamps'] = <String, dynamic>{
       'start': startMs,
@@ -111,7 +111,7 @@ class DiscordPresenceState {
   final String? username;
   final String? avatarUrl;
 
-  /// Estado visible y honesto: Jalando / Sin conectar / motivo real.
+  /// Estado visible y honesto: Funcionando / Sin conectar / motivo real.
   final String status;
   final bool busy;
 
@@ -169,7 +169,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
   /// cierra el socket con 4003 (Not authenticated): eso era lo que
   /// pasaba, porque _publish mandaba el op 3 apenas abría el
   /// socket, antes de Hello/Identify, y cada intento moría igual
-  /// sin que el estado lo dijera (decía «Jalando» sin publicar).
+  /// sin que el estado lo dijera (decía «Funcionando» sin publicar).
   bool _gatewayReady = false;
   bool _connecting = false;
   bool _disposed = false;
@@ -181,7 +181,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
 
   @override
   DiscordPresenceState build() {
-    // La presencia sigue al reproductor: cambio de rola, play/pausa
+    // La presencia sigue al reproductor: cambio de canción, play/pausa
     // y seek (salto de posición) re-publican con debounce corto.
     ref.listen<PlayerState>(playerStateProvider, (previous, next) {
       if (!_started) return;
@@ -453,7 +453,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
     final key = jsonEncode(activity);
     if (key == _lastSentKey) {
       state = state.copyWith(
-        status: activity == null ? 'Conectado' : 'Jalando',
+        status: activity == null ? 'Conectado' : 'Funcionando',
       );
       return;
     }
@@ -468,7 +468,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
         'afk': false,
       },
     });
-    state = state.copyWith(status: activity == null ? 'Conectado' : 'Jalando');
+    state = state.copyWith(status: activity == null ? 'Conectado' : 'Funcionando');
   }
 
   /// Logo chiquito: el asset del portal si ya existe; si no, el
@@ -495,7 +495,7 @@ class DiscordPresenceNotifier extends Notifier<DiscordPresenceState> {
     return _externalAsset(kDiscordLogoUrl);
   }
 
-  /// Portada de la rola como asset externo de Discord (mp:external/…).
+  /// Portada de la canción como asset externo de Discord (mp:external/…).
   Future<String?> _externalAsset(String? url) async {
     if (url == null || !url.startsWith('http')) return null;
     final cached = _externalAssets[url];

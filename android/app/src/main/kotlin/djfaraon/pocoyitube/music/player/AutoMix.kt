@@ -20,7 +20,7 @@ import kotlin.math.sqrt
 
 /**
  * Análisis musical para AutoMix (1.0.6): BPM, tonalidad (Camelot),
- * punto de entrada (cue) y punto de salida (outro) de cada rola,
+ * punto de entrada (cue) y punto de salida (outro) de cada canción,
  * calculado EN el teléfono decodificando con MediaCodec dos
  * ventanas cortas (inicio y final). Sin API en la nube, sin cuenta.
  *
@@ -33,12 +33,12 @@ import kotlin.math.sqrt
  *    a la rueda Camelot para decidir compatibilidad armónica.
  *  - Cue: primer punto donde la energía se sostiene (salta intros
  *    de silencio/ruido), alineado a la rejilla de beats.
- *  - Outro: último punto fuerte del final; si la rola se apaga
+ *  - Outro: último punto fuerte del final; si la canción se apaga
  *    antes de terminar, la mezcla arranca ahí y no sobre el fade
  *    ya muerto de la grabación.
  *
  * Todo corre en IO, de uno en uno, con caché en memoria y en
- * SharedPreferences por rola. Si algo falla (formato que
+ * SharedPreferences por canción. Si algo falla (formato que
  * MediaExtractor no abre, red lenta), devuelve null y AutoMix cae
  * a fundido equal-power sin beatmatch: nunca bloquea la música.
  */
@@ -50,10 +50,10 @@ data class AutoMixAnalysis(
     val outroMs: Long, // 0 = usar el final real
     val beatPhaseMs: Long,
     val confidence: Double,
-    // Desvanecimiento real del outro (1.0.6+49): dónde la rola
+    // Desvanecimiento real del outro (1.0.6+49): dónde la canción
     // empieza a apagarse (primer casi silencio sostenido o patrón
     // de fade) y dónde ya quedó en silencio. 0 = no hay fade: la
-    // rola termina fuerte y la mezcla va contra el final normal.
+    // canción termina fuerte y la mezcla va contra el final normal.
     val fadeStartMs: Long = 0L,
     val fadeEndMs: Long = 0L
 ) {
@@ -406,7 +406,7 @@ object AutoMixAnalyzer {
                 }
                 corr /= zeroLag
                 // Preferencia suave por el rango DJ habitual: mata
-                // la octava equivocada sin prohibir rolas lentas.
+                // la octava equivocada sin prohibir canciones lentas.
                 val weight = when {
                     bpm in 70.0..160.0 -> 1.0
                     bpm < 70.0 -> 0.82
@@ -515,10 +515,10 @@ object AutoMixAnalyzer {
 
     /**
      * Desvanecimiento real del outro: el primer casi silencio
-     * sostenido del que la rola ya no se recupera, o el patrón de
+     * sostenido del que la canción ya no se recupera, o el patrón de
      * fade (energía cayendo de forma sostenida hasta el final).
      * Devuelve (inicio del fade, fin en silencio) en ms absolutos,
-     * o (0,0) si la rola termina fuerte. Un silencio de breakdown
+     * o (0,0) si la canción termina fuerte. Un silencio de breakdown
      * con regreso fuerte NO cuenta: después del punto la energía
      * no puede volver a subir de verdad.
      */
@@ -582,7 +582,7 @@ object AutoMixAnalyzer {
 
         // Inicio del fade: caminar hacia atrás desde el silencio /
         // final mientras la energía siga por debajo del nivel
-        // fuerte; el borde es donde la rola aún sonaba normal.
+        // fuerte; el borde es donde la canción aún sonaba normal.
         var startFrame = endFrame
         while (startFrame > 0 && smooth[startFrame - 1] < p90 * 0.60) {
             startFrame--
@@ -626,7 +626,7 @@ object AutoMixAnalyzer {
         if (lastStrong < 0) return 0L
         val lastStrongMs = windowStartMs +
             lastStrong.toLong() * HOP * 1000L / TARGET_RATE
-        // Solo vale si la rola se apaga de verdad antes del final
+        // Solo vale si la canción se apaga de verdad antes del final
         // (al menos 4 s de cola muerta); si no, final normal.
         return if (durationMs - lastStrongMs >= 4_000L) {
             min(durationMs, lastStrongMs + 2_000L)
