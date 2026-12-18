@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
@@ -9,7 +10,6 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/services.dart';
 
 import '../core/theme/mornye_motion.dart';
-import '../core/theme/mornye_tokens.dart';
 import 'mornye_chrome.dart';
 import 'mornye_glass_press.dart';
 
@@ -63,97 +63,120 @@ class MornyeContextMenu extends StatelessWidget {
     this.quickActions = const <MornyeMenuAction>[],
     required this.groups,
     this.dense = false,
+    this.showGlass = true,
   });
 
   final List<MornyeMenuAction> quickActions;
   final List<List<MornyeMenuAction>> groups;
   final bool dense;
 
+  /// false cuando el vertido pinta el vidrio separado, al tamaño
+  /// actual, y este widget es solo el contenido (1.0.8+93).
+  final bool showGlass;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final visibleGroups = groups.where((group) => group.isNotEmpty).toList();
-    // RepaintBoundary (fase 3.6, fluidez): el menú se anima con
-    // escala en cada tick; sin esto cada tick repintaba también la
-    // página de atrás. El panel de vidrio es lo pesado (desenfoque)
-    // y queda aislado en su propia capa.
-    // Sin boundary propio: el vertido ya aísla el menú completo.
-    return MornyeGlassPanel.overlay(
-      radius: 28,
-      // El vidrio y las opciones grandes de arriba quedan fijos:
-      // solo se desliza la lista de opciones en fila, dentro del
-      // panel. Antes todo el menú iba en un solo scroll y al
-      // deslizar se arrastraba el vidrio completo con sus opciones.
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (quickActions.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  // Con 3 atajos o menos ocupan todo el ancho, como
-                  // siempre; si algún menú trae más, la tira se
-                  // desliza en horizontal sin mover el resto.
-                  final itemWidth = quickActions.length <= 3
-                      ? constraints.maxWidth / quickActions.length
-                      : 96.0;
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        for (final action in quickActions)
-                          SizedBox(
-                            width: itemWidth,
-                            child: _QuickAction(action: action, dense: dense),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          Flexible(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(0, 10, 0, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+    final entries = <Widget?>[];
+    for (var i = 0; i < visibleGroups.length; i++) {
+      if (i > 0 || quickActions.isNotEmpty) entries.add(null);
+      entries.addAll(
+        visibleGroups[i].map<Widget?>((a) => _MenuRow(action: a, dense: dense)),
+      );
+    }
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (quickActions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final itemWidth = quickActions.length <= 3
+                    ? constraints.maxWidth / quickActions.length
+                    : 96.0;
+                final row = Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    for (var i = 0; i < visibleGroups.length; i++) ...<Widget>[
-                      if (i > 0 || quickActions.isNotEmpty)
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: i == 0
-                                ? 0
-                                : dense
-                                ? 4
-                                : 8,
-                          ),
-                          child: Divider(
-                            height: 0.5,
-                            thickness: 0.5,
-                            indent: 16,
-                            endIndent: 16,
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: dark ? 0.18 : 0.12,
-                            ),
-                          ),
-                        ),
-                      for (final action in visibleGroups[i])
-                        _MenuRow(action: action, dense: dense),
-                    ],
+                    for (final action in quickActions)
+                      SizedBox(
+                        width: itemWidth,
+                        child: _QuickAction(action: action, dense: dense),
+                      ),
                   ],
-                ),
-              ),
+                );
+                // Con <=3 atajos ya caben: sin scroll horizontal
+                // muerto compitiendo con el gesto (1.0.8+93).
+                return quickActions.length <= 3
+                    ? row
+                    : SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: row,
+                      );
+              },
             ),
           ),
-        ],
-      ),
+        Flexible(
+          // 1.0.8+93: scroll aislado en su propia capa. Antes
+          // vidrio+contenido compartían el RepaintBoundary del
+          // vertido y cada frame de scroll re-ejecutaba la lente
+          // premium completa. ListView perezoso, sin keep-alives
+          // ni cache, y física que no rebota si todo cabe (el
+          // rubber-band sin extent se sentía como tironeo).
+          child: RepaintBoundary(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(0, 10, 0, 24),
+              physics: const _MenuScrollPhysics(),
+              scrollCacheExtent: ScrollCacheExtent.pixels(0),
+              addAutomaticKeepAlives: false,
+              itemCount: entries.length,
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                if (entry != null) return entry;
+                final first = index == 0;
+                return Padding(
+                  padding: EdgeInsets.symmetric(
+                    vertical: first ? 0 : (dense ? 4 : 8),
+                  ),
+                  child: Divider(
+                    height: 0.5,
+                    thickness: 0.5,
+                    indent: 16,
+                    endIndent: 16,
+                    color: theme.colorScheme.onSurface.withValues(
+                      alpha: dark ? 0.18 : 0.12,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
     );
+    if (!showGlass) {
+      return Material(color: Colors.transparent, child: content);
+    }
+    return MornyeGlassPanel.overlay(radius: 28, child: content);
   }
+}
+
+/// Física del menú: rebote iOS solo si hay algo que desplazar.
+/// Si el contenido cabe, arrastrar no mueve nada (antes el
+/// AlwaysScrollable global aceptaba offset con extent 0 y el
+/// rubber-band se sentía como tironeo).
+class _MenuScrollPhysics extends BouncingScrollPhysics {
+  const _MenuScrollPhysics({super.parent});
+
+  @override
+  _MenuScrollPhysics applyTo(ScrollPhysics? ancestor) =>
+      _MenuScrollPhysics(parent: buildParent(ancestor));
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) =>
+      position.minScrollExtent != position.maxScrollExtent;
 }
 
 /// Atajo compacto de la fila superior del menú (Mornye `_action` con
@@ -174,6 +197,7 @@ class _QuickAction extends StatelessWidget {
         : theme.colorScheme.onSurface;
     return MornyeGlassPress(
       radius: 12,
+      cancelOnDrag: true,
       enabled: action.onPressed != null,
       child: Material(
         color: Colors.transparent,
@@ -250,6 +274,7 @@ class _MenuRow extends StatelessWidget {
         : theme.colorScheme.onSurface;
     return MornyeGlassPress(
       radius: 12,
+      cancelOnDrag: true,
       enabled: action.onPressed != null,
       child: Material(
         color: Colors.transparent,
@@ -377,15 +402,17 @@ class _MenuRow extends StatelessWidget {
 /// debajo del ancla si cabe y si no encima, siempre dentro de la
 /// pantalla con 12 de margen.
 ///
-/// Fluidez: el contenido se construye y rasteriza UNA vez a su
-/// tamaño final dentro de un [RepaintBoundary]; por frame solo
-/// cambian el recorte y la posición (composición), sin re-layout
-/// ni re-raster del vidrio. Mornye redimensiona el vidrio de
-/// verdad para que la lente sea exacta en cada frame; aquí el
-/// recorte sobre el vidrio ya rasterizado es lo que sostiene
-/// 90/120 Hz en gama baja, y el vidrio en reposo es el mismo
-/// exacto de siempre. La ruta corre sobre `SteadyStartTicks`: el
-/// frame pesado de construir el menú no se come el arranque.
+/// Fluidez (1.0.8+93): el VIDRIO se redimensiona de verdad al
+/// tamaño actual del vertido, como Mornye, en su propia capa; el
+/// contenido va encima, fijo en su sitio final, recortado. Antes
+/// el panel completo a tamaño final se recortaba: un
+/// RepaintBoundary no cachea un BackdropFilter/lente cuya región
+/// muestreada se mueve y crece, así que la lente premium se
+/// re-ejecutaba por tick sobre el área final y la apertura
+/// tironeaba en el A07. Ahora el shader solo cubre el área
+/// visible que crece desde la gota, y al scrollear el contenido
+/// no ensucia la capa del vidrio. En reposo es el mismo vidrio
+/// exacto. La ruta corre sobre `SteadyStartTicks`.
 Future<T?> showMornyeContextMenu<T>(
   BuildContext context, {
   required Offset anchor,
@@ -396,14 +423,37 @@ Future<T?> showMornyeContextMenu<T>(
 }) {
   HapticFeedback.lightImpact();
   final menuWidth = width.clamp(220.0, MediaQuery.sizeOf(context).width - 24);
-  // Alto estimado solo para COLOCAR el menú (debajo o encima del
-  // ancla); el alto real lo mide el contenido ya construido.
-  final rowCount = groups.fold<int>(0, (sum, g) => sum + g.length);
-  final estimatedHeight =
-      20.0 +
-      rowCount * 48.0 +
-      (groups.length - 1) * 17.0 +
-      (quickActions.isEmpty ? 0.0 : 64.0 + 17.0);
+  // Alto EXACTO calculado (1.0.8+93): antes se estimaba y luego
+  // se medía con setState tras el primer frame; el objetivo del
+  // vertido saltaba ~13 dp a mitad de apertura. Fórmula = la
+  // geometría real de filas/atajos/divisores de abajo.
+  final scaler = MediaQuery.textScalerOf(context);
+  double rowHeight(MornyeMenuAction a) {
+    final label = scaler.scale(dense ? 16.5 : 17.5) * 1.2;
+    final subtitle = a.subtitle == null
+        ? 0.0
+        : 3 + scaler.scale(14.5) * 1.2 * (a.subtitle!.length > 34 ? 2 : 1);
+    final content = (dense ? 18.0 : 24.0) + label + subtitle;
+    return content < 48 ? 48 : content;
+  }
+
+  final visibleGroups = groups.where((g) => g.isNotEmpty).toList();
+  var estimatedHeight = 34.0; // padding lista 10 + 24
+  if (quickActions.isNotEmpty) {
+    estimatedHeight +=
+        8 +
+        (dense ? 12.0 : 20.0) +
+        25 +
+        (dense ? 4.0 : 7.0) +
+        scaler.scale(14.5) * 1.2 +
+        0.5;
+  }
+  for (var i = 0; i < visibleGroups.length; i++) {
+    if (i > 0) estimatedHeight += (dense ? 8.0 : 16.0) + 0.5;
+    for (final a in visibleGroups[i]) {
+      estimatedHeight += rowHeight(a);
+    }
+  }
   final media = MediaQuery.of(context);
   final screen = media.size;
   final padding = media.padding;
@@ -425,12 +475,16 @@ Future<T?> showMornyeContextMenu<T>(
       barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.12),
       barrierLabel: 'Cerrar',
+      // Duración = asentamiento real del spring (1.0.8+93):
+      // 480 ms comprimía la curva glassMorph (~658 ms) 1.37x y
+      // un frame perdido en la zona empinada saltaba decenas de
+      // dp. El movimiento visible sigue rápido; la cola asienta.
       transitionDuration: reduceMotion
           ? Duration.zero
-          : Duration(milliseconds: MornyeSprings.glassMorph.durationMs),
+          : MornyeMotion.glassMorphCurve.duration,
       reverseTransitionDuration: reduceMotion
           ? Duration.zero
-          : const Duration(milliseconds: 240),
+          : MornyeMotion.fastCurve.duration,
       pageBuilder: (context, animation, secondaryAnimation) {
         return _PouringMenu(
           animation: animation,
@@ -440,10 +494,15 @@ Future<T?> showMornyeContextMenu<T>(
           width: menuWidth,
           estimatedHeight: height,
           maxHeight: maxHeight,
-          child: MornyeContextMenu(
-            quickActions: quickActions,
-            groups: groups,
-            dense: dense,
+          child: SizedBox(
+            width: menuWidth,
+            height: height,
+            child: MornyeContextMenu(
+              quickActions: quickActions,
+              groups: groups,
+              dense: dense,
+              showGlass: false,
+            ),
           ),
         );
       },
@@ -491,37 +550,14 @@ class _PouringMenuState extends State<_PouringMenu> {
   /// Radio del menú en reposo.
   static const double _restingRadius = 28;
 
-  final GlobalKey _contentKey = GlobalKey();
-  double? _measuredHeight;
-
-  void _measure() {
-    final box = _contentKey.currentContext?.findRenderObject();
-    if (box is RenderBox && box.hasSize && box.size.height > 0) {
-      if (_measuredHeight != box.size.height && mounted) {
-        setState(() => _measuredHeight = box.size.height);
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (_measuredHeight == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-    }
-    final restingHeight = _measuredHeight ?? widget.estimatedHeight;
+    final restingHeight = widget.estimatedHeight;
     return AnimatedBuilder(
       animation: widget.animation,
       // El contenido no se reconstruye por tick: entra como hijo
       // cacheado y su raster vive en su propia capa.
-      child: RepaintBoundary(
-        child: KeyedSubtree(
-          key: _contentKey,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: widget.maxHeight),
-            child: widget.child,
-          ),
-        ),
-      ),
+      child: RepaintBoundary(child: widget.child),
       builder: (context, content) {
         final animation = widget.animation;
         final closing = animation.status == AnimationStatus.reverse;
@@ -557,6 +593,21 @@ class _PouringMenuState extends State<_PouringMenu> {
         );
         return Stack(
           children: <Widget>[
+            // Vidrio al tamaño ACTUAL, capa propia (1.0.8+93).
+            Positioned(
+              left: currentLeft,
+              top: currentTop,
+              width: currentWidth,
+              height: currentHeight,
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: MornyeGlassPanel.overlay(
+                    radius: radius,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
             Positioned(
               left: currentLeft,
               top: currentTop,

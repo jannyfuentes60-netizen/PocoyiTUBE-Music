@@ -908,7 +908,7 @@ class PlayerManager(private val context: Context) {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                val index = mediaItem?.mediaId?.toIntOrNull() ?: return
+                val index = mediaItem?.mediaId?.substringBefore('|')?.toIntOrNull() ?: return
                 val queue = _state.value.queue
                 if (index in queue.indices) {
                     // Fase 3.3: cambió la rola (no un re-resolve del
@@ -1489,6 +1489,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun togglePlay() {
+        startPlaybackService()
         if (_state.value.current == null) return
         if (isCasting) {
             val sink = remoteSink ?: return
@@ -1506,6 +1507,7 @@ class PlayerManager(private val context: Context) {
 
     /** Play desde dispositivo externo / sesión multimedia. */
     fun playExternal() {
+        startPlaybackService()
         if (_state.value.current == null) return
         if (isCasting) {
             remoteSink?.play()
@@ -1547,6 +1549,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun next() {
+        startPlaybackService()
         cancelAutoMix(restoreVolume = true)
         if (isCasting) {
             val state = _state.value
@@ -1566,6 +1569,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun previous() {
+        startPlaybackService()
         cancelAutoMix(restoreVolume = true)
         if (isCasting) {
             val state = _state.value
@@ -1584,6 +1588,18 @@ class PlayerManager(private val context: Context) {
         if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
     }
 
+    /** Repeat desde el panel del sistema: sincroniza estado y decks. */
+    fun setRepeatModeExternal(mode: Int) {
+        val repeat = when (mode) {
+            Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+            Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+            else -> RepeatMode.OFF
+        }
+        _state.update { it.copy(repeatMode = repeat) }
+        player.repeatMode = mode
+        mixPlayerInstance?.repeatMode = mode
+    }
+
     fun cycleRepeatMode() {
         val next = when (_state.value.repeatMode) {
             RepeatMode.OFF -> RepeatMode.ALL
@@ -1591,14 +1607,20 @@ class PlayerManager(private val context: Context) {
             RepeatMode.ONE -> RepeatMode.OFF
         }
         _state.update { it.copy(repeatMode = next) }
-        player.repeatMode = when (next) {
+        val mode = when (next) {
             RepeatMode.OFF -> Player.REPEAT_MODE_OFF
             RepeatMode.ALL -> Player.REPEAT_MODE_ALL
             RepeatMode.ONE -> Player.REPEAT_MODE_ONE
         }
+        player.repeatMode = mode
+        mixPlayerInstance?.repeatMode = mode
     }
 
     fun toggleShuffle() {
+        // 1.0.8+93: reordenar con standby armado dejaba su timeline
+        // viejo; al promover, el índice caía en otra rola de la cola
+        // nueva y Samsung/UI decían una rola distinta a la audible.
+        cancelAutoMix(restoreVolume = true)
         val state = _state.value
         val current = state.current
         if (current == null) {
@@ -1662,6 +1684,7 @@ class PlayerManager(private val context: Context) {
     }
 
     fun playAt(index: Int) {
+        startPlaybackService()
         cancelAutoMix(restoreVolume = true)
         val queue = _state.value.queue
         if (index !in queue.indices) return
@@ -1744,6 +1767,8 @@ class PlayerManager(private val context: Context) {
     private var mixEqualizerIn: Equalizer? = null
     private var autoMixForKey: String? = null
     private var armedKey: String? = null
+    // La sesión ya apunta al deck entrante (mitad del fundido).
+    private var sessionOnIncoming = false
 
     // Transiciones creadas por el usuario entre dos rolas de una
     // playlist (tipo Spotify Mix): mandan sobre AutoMix general y
@@ -2134,6 +2159,8 @@ class PlayerManager(private val context: Context) {
             }
             val effectiveFadeMs = maxOf(1_500L, fadeMs - waited)
             if (custom != null && custom.preset == "alternado") {
+                sessionOnIncoming = true
+                onActiveDeckChanged?.invoke(incoming)
                 runAlternado(
                     incoming, next, nextIndex, cueMs,
                     effectiveFadeMs, custom
@@ -2149,6 +2176,15 @@ class PlayerManager(private val context: Context) {
             var loopsDone = 0
             while (step <= steps) {
                 val t = step.toDouble() / steps.toDouble()
+                // 1.0.8+93: a mitad del fundido la entrante ya es la
+                // audible dominante: Samsung/notificación pasan a
+                // ella ahí, no hasta el promote (antes decía la
+                // saliente todo el fundido: DR. DOCTOR sonando y el
+                // reproductor de Samsung en B de Bellako).
+                if (t >= 0.5 && !sessionOnIncoming) {
+                    sessionOnIncoming = true
+                    onActiveDeckChanged?.invoke(incoming)
+                }
                 if (custom != null && custom.loopMs >= 500L &&
                     loopsDone < custom.loopCount &&
                     player.currentPosition >= loopStartPos + custom.loopMs
@@ -2403,6 +2439,8 @@ class PlayerManager(private val context: Context) {
                 incoming?.stop()
                 incoming?.clearMediaItems()
             }
+            sessionOnIncoming = false
+            onActiveDeckChanged?.invoke(player)
             finishAutoMix(next, nextIndex, matchedSpeed, swapped = false)
             return
         }
@@ -2421,6 +2459,16 @@ class PlayerManager(private val context: Context) {
             incoming.volume = _state.value.volume * duckFactor
             incoming.repeatMode = outgoing.repeatMode
         }
+        // Intercambio: listener y sesión al nuevo principal ANTES
+        // de limpiar el saliente (1.0.8+93): si la sesión aún
+        // envolvía el deck que se vacía, Samsung se quedaba con el
+        // deck viejo/vacío mientras la entrante sonaba.
+        outgoing.removeListener(playerListener)
+        player = incoming
+        mixPlayerInstance = outgoing
+        incoming.addListener(playerListener)
+        sessionOnIncoming = false
+        onActiveDeckChanged?.invoke(incoming)
         runCatching {
             outgoing.pause()
             outgoing.stop()
@@ -2428,12 +2476,6 @@ class PlayerManager(private val context: Context) {
             outgoing.setPauseAtEndOfMediaItems(false)
             outgoing.volume = _state.value.volume * duckFactor
         }
-        // Intercambio: listener y sesión al nuevo principal.
-        outgoing.removeListener(playerListener)
-        player = incoming
-        mixPlayerInstance = outgoing
-        incoming.addListener(playerListener)
-        onActiveDeckChanged?.invoke(incoming)
         AppLog.logAction(
             context,
             "automix: mezcla completa, deck entrante queda como " +
@@ -2503,6 +2545,10 @@ class PlayerManager(private val context: Context) {
     }
 
     private fun cancelAutoMix(restoreVolume: Boolean) {
+        if (sessionOnIncoming) {
+            sessionOnIncoming = false
+            onActiveDeckChanged?.invoke(player)
+        }
         if (!autoMixActive && autoMixJob?.isActive != true) {
             // Solo armado (standby bufferizando en silencio): se
             // limpia igual, para que no quede un deck fantasma con
@@ -2620,6 +2666,7 @@ class PlayerManager(private val context: Context) {
     }
 
     private fun startPlaybackService() {
+        if (_state.value.current == null) return
         runCatching {
             context.startForegroundService(Intent(context, PlaybackService::class.java))
         }
@@ -2636,7 +2683,13 @@ class PlayerManager(private val context: Context) {
             .build()
         return MediaItem.Builder()
             .setUri(uri)
-            .setMediaId(id)
+            // 1.0.8+93: mediaId único por rola. Antes era solo el
+            // índice ("0" en cada tap suelto): One UI podía quedarse
+            // con título/portada de la rola anterior (DR. DOCTOR
+            // sonando, Samsung diciendo B de Bellako).
+            .setMediaId(
+                "$id|" + videoId.ifBlank { "${uri.hashCode()}|$title" }
+            )
             .setMediaMetadata(metadata)
             .build()
     }

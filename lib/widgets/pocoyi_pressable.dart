@@ -120,12 +120,20 @@ class _PocoyiPressableState extends State<PocoyiPressable>
       builder: (context, child) {
         final t = _pressValue.value.clamp(0.0, 1.0);
         final scale = 1 - (1 - widget.pressedScale) * t;
-        // 1.0.8+92: en reposo (t=0, la inmensa mayoría de filas y
-        // tarjetas del scroll) no hay Transform: cada Transform
-        // promueve su propia capa aunque la escala sea 1.
-        if (t == 0) return child!;
-        return Transform.scale(
-          scale: scale,
+        // 1.0.8+93: la estructura NUNCA cambia a media presión.
+        // La +92 quitaba Transform/Stack en reposo y los insertaba
+        // al bajar el dedo: el hijo (InkWell/GestureDetector) se
+        // remontaba con el gesto ya empezado y el primer toque se
+        // perdía en Cuenta y integraciones e Inicio/Biblioteca/
+        // Buscar. Transform identidad en reposo no promueve capa
+        // extra (sin filterQuality) y el highlight va siempre con
+        // alfa 0, así el reconocedor que recibió el pointer-down
+        // es el mismo que recibe el up.
+        return Transform(
+          alignment: Alignment.center,
+          transform: t == 0
+              ? Matrix4.identity()
+              : (Matrix4.identity()..scaleByDouble(scale, scale, 1, 1)),
           transformHitTests: false,
           child: Stack(
             fit: StackFit.passthrough,
@@ -134,17 +142,16 @@ class _PocoyiPressableState extends State<PocoyiPressable>
                 : Clip.antiAlias,
             children: <Widget>[
               child!,
-              if (t > 0)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: highlight.withValues(alpha: alpha * t),
-                        borderRadius: widget.borderRadius,
-                      ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: highlight.withValues(alpha: alpha * t),
+                      borderRadius: widget.borderRadius,
                     ),
                   ),
                 ),
+              ),
             ],
           ),
         );

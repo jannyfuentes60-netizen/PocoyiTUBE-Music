@@ -36,6 +36,7 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var playerManager: PlayerManager? = null
+    private var deckCallback: ((androidx.media3.exoplayer.ExoPlayer) -> Unit)? = null
 
     override fun onCreate() {
         // (v1.12.0) Cierre limpio por falta de RAM: si el sistema
@@ -103,10 +104,15 @@ class PlaybackService : MediaSessionService() {
         // que la rola no se regrese unos milisegundos). La sesión
         // debe apuntar al deck nuevo o los controles externos y la
         // notificación seguirían hablando con el deck apagado.
-        playerManager.onActiveDeckChanged = {
+        val callback: (androidx.media3.exoplayer.ExoPlayer) -> Unit = { deck ->
             runCatching {
                 mediaSession?.setPlayer(
-                    ExternalControlsPlayer(this, playerManager)
+                    ExternalControlsPlayer(this, playerManager, deck)
+                )
+                AppLog.logAction(
+                    this,
+                    "sesión: deck publicado " +
+                        (deck.currentMediaItem?.mediaMetadata?.title ?: "?")
                 )
             }.onFailure {
                 AppLog.logAction(
@@ -115,6 +121,8 @@ class PlaybackService : MediaSessionService() {
                 )
             }
         }
+        deckCallback = callback
+        playerManager.onActiveDeckChanged = callback
     }
 
     // Fase 3.10: no reiniciar el servicio tras una muerte por RAM.
@@ -178,7 +186,12 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         AppLog.logAction(this, "PlaybackService onDestroy")
-        playerManager?.onActiveDeckChanged = null
+        // Solo limpiar si sigue siendo NUESTRO callback: un
+        // servicio viejo muriendo no debe borrar el del nuevo
+        // (1.0.8+93, Samsung quedaba con el deck viejo).
+        if (playerManager?.onActiveDeckChanged === deckCallback) {
+            playerManager?.onActiveDeckChanged = null
+        }
         mediaSession?.release()
         mediaSession = null
         super.onDestroy()
@@ -296,7 +309,14 @@ private class PocoyiSessionCallback(
 private class ExternalControlsPlayer(
     private val context: Context,
     private val playerManager: PlayerManager,
-) : ForwardingPlayer(playerManager.player) {
+    deck: androidx.media3.exoplayer.ExoPlayer = playerManager.player,
+) : ForwardingPlayer(deck) {
+    // 1.0.8+93: TODO comando externo pasa por PlayerManager, no
+    // solo en Cast. Antes delegaba directo al deck saliente: en
+    // plena mezcla, pausa/Next desde Samsung/audífonos actuaban
+    // sobre la saliente mientras la entrante seguía sonando y la
+    // metadata quedaba en la rola equivocada. PlayerManager
+    // cancela la mezcla y actúa sobre lo audible.
 
     // 1.0.1: ningún comando externo puede tumbar la app. Si algo
     // falla al pausar/reanudar en segundo plano, queda en el
@@ -305,7 +325,7 @@ private class ExternalControlsPlayer(
     override fun play() {
         AppLog.logAction(context, "externo: play (cast=${playerManager.isCasting})")
         runCatching {
-            if (playerManager.isCasting) playerManager.playExternal() else super.play()
+            playerManager.playExternal()
         }.onFailure {
             AppLog.logAction(context, "externo: play FALLO ${it.message}")
         }
@@ -314,16 +334,14 @@ private class ExternalControlsPlayer(
     override fun pause() {
         AppLog.logAction(context, "externo: pause (cast=${playerManager.isCasting})")
         runCatching {
-            if (playerManager.isCasting) playerManager.pauseExternal() else super.pause()
+            playerManager.pauseExternal()
         }.onFailure {
             AppLog.logAction(context, "externo: pause FALLO ${it.message}")
         }
     }
 
     override fun setPlayWhenReady(playWhenReady: Boolean) {
-        if (!playerManager.isCasting) {
-            super.setPlayWhenReady(playWhenReady)
-        } else if (playWhenReady) {
+        if (playWhenReady) {
             playerManager.playExternal()
         } else {
             playerManager.pauseExternal()
@@ -331,15 +349,10 @@ private class ExternalControlsPlayer(
     }
 
     override fun seekTo(positionMs: Long) {
-        if (playerManager.isCasting) playerManager.seekTo(positionMs)
-        else super.seekTo(positionMs)
+        playerManager.seekTo(positionMs)
     }
 
     override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-        if (!playerManager.isCasting) {
-            super.seekTo(mediaItemIndex, positionMs)
-            return
-        }
         if (mediaItemIndex == playerManager.state.value.currentIndex) {
             playerManager.seekTo(positionMs)
         } else {
@@ -349,29 +362,22 @@ private class ExternalControlsPlayer(
     }
 
     override fun seekBack() {
-        if (playerManager.isCasting) playerManager.seekRelative(-10)
-        else super.seekBack()
+        playerManager.seekRelative(-10)
     }
 
     override fun seekForward() {
-        if (playerManager.isCasting) playerManager.seekRelative(10)
-        else super.seekForward()
+        playerManager.seekRelative(10)
     }
 
     override fun seekToNext() {
-        if (playerManager.isCasting) playerManager.next() else super.seekToNext()
+        playerManager.next()
     }
 
     override fun seekToNextMediaItem() {
-        if (playerManager.isCasting) playerManager.next()
-        else super.seekToNextMediaItem()
+        playerManager.next()
     }
 
     override fun seekToPrevious() {
-        if (!playerManager.isCasting) {
-            super.seekToPrevious()
-            return
-        }
         // Como el botón anterior de siempre: si ya avanzó la rola,
         // regresa a su inicio; si va empezando, a la anterior.
         if (playerManager.positionMs.value > 3_000L) playerManager.seekTo(0L)
@@ -379,8 +385,23 @@ private class ExternalControlsPlayer(
     }
 
     override fun seekToPreviousMediaItem() {
-        if (playerManager.isCasting) playerManager.previous()
-        else super.seekToPreviousMediaItem()
+        playerManager.previous()
+    }
+
+    override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {
+        // Shuffle de la app es de cola: si el panel del sistema lo
+        // pide, se alterna por PlayerManager, nunca en ExoPlayer
+        // solo (desincronizaba cola y standby).
+        if (shuffleModeEnabled != playerManager.state.value.shuffle) {
+            playerManager.toggleShuffle()
+        }
+    }
+
+    override fun getShuffleModeEnabled(): Boolean =
+        playerManager.state.value.shuffle
+
+    override fun setRepeatMode(repeatMode: Int) {
+        playerManager.setRepeatModeExternal(repeatMode)
     }
 
     override fun stop() {

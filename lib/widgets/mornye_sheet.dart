@@ -51,23 +51,18 @@ Future<T?> showMornyeSheet<T>(
   // estado); dentro del builder de la hoja ese padding ya viene
   // recortado por la ruta del modal.
   final topMargin = fullScreen ? MediaQuery.paddingOf(context).top + 20 : 0.0;
-  // 1.0.8+92 fluidez: steady-start también en TODAS las hojas
-  // (Descargar, 3 puntos que abren hoja, A continuación, Ajustes
-  // fullScreen, transiciones...). El controlador propio con
-  // SteadyStartTicks descarta el tramo tardío de los primeros
-  // frames, cuando se construye el contenido de la hoja; sin esto
-  // la curva gastaba su arranque en el frame más pesado y la hoja
-  // pegaba un brinco. La ruta no dispone un controlador ajeno
-  // (`willDisposeAnimationController = false`), así que se dispone
-  // aquí al cerrarse. Duraciones = sheetEnter/sheetExit, igual que
-  // el AnimationStyle de abajo (la curva la sigue poniendo él).
-  final controller = AnimationController(
-    vsync: SteadyStartTicks(Navigator.of(context, rootNavigator: true)),
-    duration: MornyeMotion.sheetEnter,
-    reverseDuration: MornyeMotion.sheetExit,
-  );
+  // 1.0.8+93: SIN controlador propio. La +92 pasaba un
+  // AnimationController con SteadyStartTicks y lo disponía en
+  // whenComplete del futuro de showModalBottomSheet; ese futuro
+  // completa al hacer pop, ANTES de que termine la animación de
+  // salida. Disponer el controlador ahí mataba el ticker de
+  // reversa: la ruta ya no existía (atrás/Inico respondían
+  // detrás, barrera fuera) pero su capa quedaba pintada como
+  // fantasma y la barrita no arrastraba. El controlador de la
+  // ruta lo crea y dispone Flutter en el momento correcto; la
+  // curva/duraciones siguen siendo las de Mornye vía
+  // sheetAnimationStyle.
   return showModalBottomSheet<T>(
-    transitionAnimationController: controller,
     context: context,
     // En el navegador raíz: la hoja queda ENCIMA del mini-
     // reproductor y la barra de secciones, que se quedan atrás.
@@ -145,10 +140,7 @@ Future<T?> showMornyeSheet<T>(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(0, 12, 0, 10),
-                        child: MornyeSheetHandle(),
-                      ),
+                      const MornyeSheetHandle(),
                       Flexible(fit: FlexFit.loose, child: child),
                     ],
                   ),
@@ -159,7 +151,7 @@ Future<T?> showMornyeSheet<T>(
         ),
       );
     },
-  ).whenComplete(controller.dispose);
+  );
 }
 
 /// Tirador superior de las hojas (la barrita de arrastre).
@@ -168,13 +160,30 @@ class MornyeSheetHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        width: 40,
-        height: 5,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(3),
+    // 1.0.8+93: zona de arrastre real, todo el ancho y 36 dp de
+    // alto, fija arriba y fuera del scroll. Antes solo los
+    // 40x5 dp pintados recibían hit-test; el padding de alrededor
+    // era transparente al tacto y el gesto de la hoja ni nacía
+    // si el dedo no caía exacto sobre la barrita. El color
+    // transparente con SizedBox sí entra al hit-test y el
+    // GestureDetector interno de BottomSheet sigue el dedo 1:1,
+    // cierra por umbral/velocidad y regresa con resorte si se
+    // suelta poquito.
+    return SizedBox(
+      height: 36,
+      width: double.infinity,
+      child: ColoredBox(
+        color: Colors.transparent,
+        child: Center(
+          child: Container(
+            width: 40,
+            height: 5,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.onSurface
+                  .withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
         ),
       ),
     );
