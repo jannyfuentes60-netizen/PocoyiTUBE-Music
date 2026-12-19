@@ -6,7 +6,7 @@ void main() {
   test('iPhone: motor Dart, AltStore y liquid glass nativo', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(pubspec, contains('media_kit_libs_ios_audio'));
-    expect(pubspec, contains('version: 1.0.9+107'));
+    expect(pubspec, contains('version: 1.0.9+108'));
 
     final providers = File(
       'lib/core/providers/providers.dart',

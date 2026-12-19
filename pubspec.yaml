@@ -26,7 +26,7 @@ publish_to: 'none'
 # flutter-2.0) EN EL MISMO PUSH: versionName, versionCode y notes. Si no,
 # la app vieja no se entera de la versión nueva. `minVersionCode` en ese
 # archivo es lo que vuelve obligatoria una actualización.
-version: 1.0.9+107 # Prueba: iPhone login YouTube/Discord dentro de la app, Keychain y cuenta real (update.json sigue en 1.0.8 oficial)
+version: 1.0.9+108 # Prueba: Discord iOS sin blanco (carga/error/Reintentar) + SF Pro nativa en iPhone (update.json sigue en 1.0.8 oficial)
 
 environment:
   sdk: ^3.13.7

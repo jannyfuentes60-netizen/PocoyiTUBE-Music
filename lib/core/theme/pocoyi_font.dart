@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -17,9 +18,23 @@ import 'pocoyi_font_data.dart';
 /// en nombres de artistas) caen a la fuente del sistema por el
 /// fallback del motor, sin cuadritos.
 abstract final class PocoyiFont {
-  static const String family = 'PocoyiInter';
+  /// 1.0.9+108: en iPhone, SF Pro NATIVA del sistema (pedido de
+  /// Linejaque). Flutter mapea `CupertinoSystemText`/
+  /// `CupertinoSystemDisplay` a SF Pro Text/Display de iOS sin
+  /// copiar ni bundlear ningún archivo de Apple: la fuente la pone
+  /// el sistema, con todos sus pesos reales. Android/Windows
+  /// siguen con Inter, intactos.
+  static String get family =>
+      Platform.isIOS ? 'CupertinoSystemText' : 'PocoyiInter';
 
-  static const List<String> fallback = <String>['Roboto', 'sans-serif'];
+  /// SF Pro Display para títulos grandes en iPhone; en el resto,
+  /// la misma Inter de siempre.
+  static String get displayFamily =>
+      Platform.isIOS ? 'CupertinoSystemDisplay' : 'PocoyiInter';
+
+  static List<String> get fallback => Platform.isIOS
+      ? const <String>['CupertinoSystemText']
+      : const <String>['Roboto', 'sans-serif'];
 
   static bool _loaded = false;
 
@@ -29,6 +44,9 @@ abstract final class PocoyiFont {
   /// fuente (texto que nace en Roboto y salta a Inter) y el
   /// re-layout de toda la primera pantalla.
   static Future<void> load() async {
+    // iPhone: SF Pro la pone iOS; no se decodifica Inter ni se
+    // registra nada (arranque más ligero, cero archivos Apple).
+    if (Platform.isIOS) return;
     if (_loaded) return;
     _loaded = true;
     // 1.0.9+101: decodificar ~520 KB de base64 en el hilo

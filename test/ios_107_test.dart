@@ -6,7 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocoyitube_music/core/windows/innertube_client.dart';
 
-// 1.0.9+107: iPhone login YouTube/Discord dentro de la app.
+// 1.0.9+108: iPhone login YouTube/Discord dentro de la app.
 // WKWebView nativo + Keychain, sesión en InnerTube (recomendaciones
 // y playlists de la cuenta) y sesión muerta que no envenena lo
 // anónimo. Nada de "Not available".
@@ -189,7 +189,7 @@ void main() {
   });
 
   test('versión +107 y update.json sigue oficial 1.0.8', () {
-    expect(File('pubspec.yaml').readAsStringSync(), contains('1.0.9+107'));
+    expect(File('pubspec.yaml').readAsStringSync(), contains('1.0.9+108'));
     expect(File('update.json').readAsStringSync(), contains('1.0.8'));
   });
 }

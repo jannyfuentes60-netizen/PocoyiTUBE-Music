@@ -115,7 +115,7 @@ void main() {
 
   test('versión +105, proxy y error visible; update.json oficial 1.0.8', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 1.0.9+107'));
+    expect(pubspec, contains('version: 1.0.9+108'));
     final host = File('lib/core/windows/windows_host.dart').readAsStringSync();
     expect(host, contains('class StreamRangeProxy'));
     expect(host, contains('preferAac: Platform.isIOS'));

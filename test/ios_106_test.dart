@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pocoyitube_music/core/models/media.dart';
 import 'package:pocoyitube_music/core/windows/innertube_client.dart';
 
-// 1.0.9+107: iPhone "resolve sin URL" — motivo real por cliente,
+// 1.0.9+108: iPhone "resolve sin URL" — motivo real por cliente,
 // visitorData en segunda pasada, clientes IOS/ANDROID de respaldo
 // y URL que solo falla el probe ya no se tira.
 void main() {
@@ -138,7 +138,7 @@ void main() {
 
   test('versión +106 y update.json sigue oficial 1.0.8', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 1.0.9+107'));
+    expect(pubspec, contains('version: 1.0.9+108'));
     final update = File('update.json').readAsStringSync();
     expect(update, contains('1.0.8'));
   });

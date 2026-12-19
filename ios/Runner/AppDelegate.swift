@@ -573,18 +573,49 @@ class LoginWebViewFactory: NSObject, FlutterPlatformViewFactory {
   }
 }
 
-class LoginWebView: NSObject, FlutterPlatformView, WKNavigationDelegate {
+// 1.0.9+108: el login de Discord salía en BLANCO mudo en el
+// iPhone real (captura 2026-12-18): sin delegate de errores, sin
+// WKUIDelegate (ventanas/JS de Discord y su captcha quedaban sin
+// respuesta) y con UA de Safari móvil, que Discord trata como
+// "abre la app". Ahora: contenedor con constraints (el frame de
+// Flutter puede nacer en cero), UA Safari de escritorio como el
+// login web normal, JS explícito, WKUIDelegate completo, y
+// overlay nativo de cargando / error real / Reintentar. Nunca
+// blanco mudo, ni en Discord ni en YouTube (mismo patrón).
+class LoginWebView: NSObject, FlutterPlatformView, WKNavigationDelegate,
+  WKUIDelegate
+{
   private static weak var currentDiscord: LoginWebView?
+  private let container = UIView()
   private let webView: WKWebView
   private let kind: LoginKind
   private var pollTimer: Timer?
   private var savedDiscord = false
+  private var finishedOnce = false
+  private var blankCheck: DispatchWorkItem?
+  private var loadTimeout: DispatchWorkItem?
+  private let overlay = UIView()
+  private let spinner = UIActivityIndicatorView(style: .large)
+  private let overlayLabel = UILabel()
+  private let retryButton = UIButton(type: .system)
+  private var initialURL: URL {
+    kind == .discord
+      ? URL(string: "https://discord.com/login")!
+      : URL(string:
+          "https://accounts.google.com/ServiceLogin?ltmpl=music"
+          + "&service=youtube&passive=true"
+          + "&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin"
+          + "%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A"
+          + "%252F%252Fmusic.youtube.com%252F")!
+  }
 
   init(frame: CGRect, kind: LoginKind) {
     self.kind = kind
     let config = WKWebViewConfiguration()
     config.websiteDataStore = .default()
     config.preferences.javaScriptCanOpenWindowsAutomatically = true
+    config.defaultWebpagePreferences.allowsContentJavaScript = true
+    config.mediaTypesRequiringUserActionForPlayback = []
     if kind == .discord {
       // Gancho antes de que el cliente web haga su primera llamada:
       // observa Authorization y la respuesta de /auth/login|mfa,
@@ -595,39 +626,139 @@ class LoginWebView: NSObject, FlutterPlatformView, WKNavigationDelegate {
         forMainFrameOnly: true)
       config.userContentController.addUserScript(script)
     }
-    webView = WKWebView(frame: frame, configuration: config)
+    webView = WKWebView(frame: .zero, configuration: config)
     super.init()
+    container.frame = frame
+    container.backgroundColor = .black
+    webView.translatesAutoresizingMaskIntoConstraints = false
+    container.addSubview(webView)
+    NSLayoutConstraint.activate([
+      webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+      webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+      webView.topAnchor.constraint(equalTo: container.topAnchor),
+      webView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+    ])
     webView.navigationDelegate = self
+    webView.uiDelegate = self
     webView.allowsBackForwardNavigationGestures = true
+    webView.scrollView.contentInsetAdjustmentBehavior = .never
+    buildOverlay()
     if kind == .youtube {
       // UA Firefox de escritorio, la ruta InnerTune/Metrolist que
       // en Android evita el bloqueo de "navegador no seguro".
       webView.customUserAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) "
         + "Gecko/20100101 Firefox/140.0"
-      webView.load(URLRequest(url: URL(string:
-        "https://accounts.google.com/ServiceLogin?ltmpl=music"
-        + "&service=youtube&passive=true"
-        + "&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin"
-        + "%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A"
-        + "%252F%252Fmusic.youtube.com%252F")!))
     } else {
+      // UA Safari de ESCRITORIO: con UA móvil Discord sirve la
+      // página de "abre la app" y el WKWebView quedaba en blanco;
+      // el login web normal es el de escritorio (como Android,
+      // que usa UA Chrome sin marca de WebView).
       webView.customUserAgent =
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
-        + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 "
-        + "Mobile/15E148 Safari/604.1"
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
+        + "Version/17.4 Safari/605.1.15"
       Self.currentDiscord = self
-      webView.load(URLRequest(url: URL(string: "https://discord.com/login")!))
       pollTimer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) {
         [weak self] _ in self?.pollDiscord()
       }
     }
+    loadInitial()
   }
 
-  func view() -> UIView { webView }
+  private func buildOverlay() {
+    overlay.backgroundColor = UIColor.black.withAlphaComponent(0.92)
+    overlay.translatesAutoresizingMaskIntoConstraints = false
+    container.addSubview(overlay)
+    NSLayoutConstraint.activate([
+      overlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+      overlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+      overlay.topAnchor.constraint(equalTo: container.topAnchor),
+      overlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+    ])
+    spinner.color = .white
+    spinner.translatesAutoresizingMaskIntoConstraints = false
+    overlayLabel.textColor = .white
+    overlayLabel.numberOfLines = 0
+    overlayLabel.textAlignment = .center
+    overlayLabel.font = .preferredFont(forTextStyle: .body)
+    overlayLabel.translatesAutoresizingMaskIntoConstraints = false
+    retryButton.setTitle("Reintentar", for: .normal)
+    retryButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+    retryButton.isHidden = true
+    retryButton.translatesAutoresizingMaskIntoConstraints = false
+    retryButton.addTarget(
+      self, action: #selector(retryLoad), for: .touchUpInside)
+    overlay.addSubview(spinner)
+    overlay.addSubview(overlayLabel)
+    overlay.addSubview(retryButton)
+    NSLayoutConstraint.activate([
+      spinner.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+      spinner.centerYAnchor.constraint(
+        equalTo: overlay.centerYAnchor, constant: -70),
+      overlayLabel.topAnchor.constraint(
+        equalTo: spinner.bottomAnchor, constant: 18),
+      overlayLabel.leadingAnchor.constraint(
+        equalTo: overlay.leadingAnchor, constant: 32),
+      overlayLabel.trailingAnchor.constraint(
+        equalTo: overlay.trailingAnchor, constant: -32),
+      retryButton.topAnchor.constraint(
+        equalTo: overlayLabel.bottomAnchor, constant: 20),
+      retryButton.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+    ])
+    showLoading()
+  }
+
+  private func showLoading() {
+    overlay.isHidden = false
+    spinner.startAnimating()
+    spinner.isHidden = false
+    retryButton.isHidden = true
+    overlayLabel.text =
+      kind == .discord ? "Cargando Discord…" : "Cargando YouTube…"
+  }
+
+  private func showError(_ message: String) {
+    overlay.isHidden = false
+    spinner.stopAnimating()
+    spinner.isHidden = true
+    retryButton.isHidden = false
+    overlayLabel.text = message
+  }
+
+  private func hideOverlay() {
+    overlay.isHidden = true
+    spinner.stopAnimating()
+  }
+
+  private func loadInitial() {
+    showLoading()
+    loadTimeout?.cancel()
+    let timeout = DispatchWorkItem { [weak self] in
+      guard let self, !self.finishedOnce else { return }
+      self.showError(
+        "La página de inicio de sesión tardó demasiado en cargar. "
+          + "Revisa tu conexión y toca Reintentar.")
+    }
+    loadTimeout = timeout
+    DispatchQueue.main.asyncAfter(deadline: .now() + 25, execute: timeout)
+    webView.load(
+      URLRequest(
+        url: initialURL, cachePolicy: .reloadIgnoringLocalCacheData,
+        timeoutInterval: 30))
+  }
+
+  @objc private func retryLoad() {
+    finishedOnce = false
+    loadInitial()
+  }
+
+  func view() -> UIView { container }
 
   deinit {
     pollTimer?.invalidate()
+    blankCheck?.cancel()
+    loadTimeout?.cancel()
     if Self.currentDiscord === self { Self.currentDiscord = nil }
   }
 
@@ -651,8 +782,120 @@ class LoginWebView: NSObject, FlutterPlatformView, WKNavigationDelegate {
     decisionHandler(.allow)
   }
 
+
+  // MARK: Carga visible: nunca blanco mudo
+
+  func webView(
+    _ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!
+  ) {
+    if !finishedOnce { showLoading() }
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    finishedOnce = true
+    loadTimeout?.cancel()
+    // ¿Terminó pero en blanco? Se revisa el contenido real; si no
+    // hay texto ni campos, error visible con Reintentar en vez de
+    // la pantalla blanca de la captura.
+    blankCheck?.cancel()
+    let check = DispatchWorkItem { [weak self] in
+      guard let self else { return }
+      self.webView.evaluateJavaScript(
+        "(document.body ? document.body.innerText.trim().length : 0)"
+          + " + document.querySelectorAll('input,button').length"
+      ) { raw, _ in
+        let count = (raw as? NSNumber)?.intValue ?? 0
+        if count > 0 {
+          self.hideOverlay()
+        } else {
+          self.showError(
+            "La página de inicio de sesión cargó en blanco "
+              + "(\(self.webView.url?.absoluteString ?? "sin dirección")). "
+              + "Toca Reintentar.")
+        }
+      }
+    }
+    blankCheck = check
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: check)
+  }
+
+  func webView(
+    _ webView: WKWebView, didFail navigation: WKNavigation!,
+    withError error: Error
+  ) {
+    reportLoadError(error)
+  }
+
+  func webView(
+    _ webView: WKWebView,
+    didFailProvisionalNavigation navigation: WKNavigation!,
+    withError error: Error
+  ) {
+    reportLoadError(error)
+  }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    finishedOnce = false
+    showError(
+      "El navegador interno se cerró por falta de memoria. "
+        + "Toca Reintentar.")
+  }
+
+  private func reportLoadError(_ error: Error) {
+    let ns = error as NSError
+    // -999 cancelada (redirect interno): no es error del usuario.
+    if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled {
+      return
+    }
+    loadTimeout?.cancel()
+    showError(
+      "No se pudo cargar el inicio de sesión: "
+        + "\(error.localizedDescription) Toca Reintentar.")
+  }
+
+  // MARK: WKUIDelegate (ventanas y diálogos JS dentro de la app)
+
+  func webView(
+    _ webView: WKWebView,
+    createWebViewWith configuration: WKWebViewConfiguration,
+    for navigationAction: WKNavigationAction,
+    windowFeatures: WKWindowFeatures
+  ) -> WKWebView? {
+    // Discord/Google abren ventanas (captcha, ayuda): se cargan en
+    // el mismo WKWebView, nunca Safari ni otra app. Sin esto la
+    // ventana quedaba en blanco.
+    if navigationAction.targetFrame == nil {
+      webView.load(navigationAction.request)
+    }
+    return nil
+  }
+
+  func webView(
+    _ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+    initiatedByFrame frame: WKFrameInfo,
+    completionHandler: @escaping () -> Void
+  ) {
+    completionHandler()
+  }
+
+  func webView(
+    _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+    initiatedByFrame frame: WKFrameInfo,
+    completionHandler: @escaping (Bool) -> Void
+  ) {
+    completionHandler(true)
+  }
+
+  func webView(
+    _ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+    defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+    completionHandler: @escaping (String?) -> Void
+  ) {
+    completionHandler(defaultText)
+  }
+
   private func pollDiscord() {
-    guard !savedDiscord else { return }
+    guard !savedDiscord, finishedOnce else { return }
     captureDiscordToken { [weak self] ok in
       if ok {
         self?.savedDiscord = true

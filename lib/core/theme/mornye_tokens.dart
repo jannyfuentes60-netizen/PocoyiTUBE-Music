@@ -83,18 +83,18 @@ abstract final class PocoyiTheme {
     // píldora vendoreados (`glassClarityOf`, `navigationOpacity`, …).
     // 1.0.8+81: todo un pelín más grande (pedido del usuario).
     // Escala tipográfica iOS, no un zoom que rompa layouts fijos.
-    textTheme: const TextTheme(
-      displayLarge: TextStyle(fontSize: 58, height: 1.05, letterSpacing: -1.2),
-      displayMedium: TextStyle(fontSize: 47, height: 1.08, letterSpacing: -0.9),
-      displaySmall: TextStyle(fontSize: 38, height: 1.1, letterSpacing: -0.7),
-      headlineLarge: TextStyle(fontSize: 34, height: 1.12, letterSpacing: -0.6),
-      headlineMedium: TextStyle(
+    textTheme: TextTheme(
+      displayLarge: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 58, height: 1.05, letterSpacing: -1.2),
+      displayMedium: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 47, height: 1.08, letterSpacing: -0.9),
+      displaySmall: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 38, height: 1.1, letterSpacing: -0.7),
+      headlineLarge: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 34, height: 1.12, letterSpacing: -0.6),
+      headlineMedium: TextStyle(fontFamily: PocoyiFont.displayFamily, 
         fontSize: 30,
         height: 1.15,
         letterSpacing: -0.5,
       ),
-      headlineSmall: TextStyle(fontSize: 25, height: 1.18, letterSpacing: -0.4),
-      titleLarge: TextStyle(fontSize: 23, height: 1.2, letterSpacing: -0.4),
+      headlineSmall: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 25, height: 1.18, letterSpacing: -0.4),
+      titleLarge: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 23, height: 1.2, letterSpacing: -0.4),
       titleMedium: TextStyle(fontSize: 17.5, height: 1.25, letterSpacing: -0.3),
       titleSmall: TextStyle(fontSize: 15.5, height: 1.3, letterSpacing: -0.2),
       bodyLarge: TextStyle(fontSize: 17, height: 1.35, letterSpacing: -0.25),
@@ -148,7 +148,7 @@ abstract final class PocoyiTheme {
     ),
     dialogTheme: DialogThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      titleTextStyle: const TextStyle(
+      titleTextStyle: TextStyle(fontFamily: PocoyiFont.displayFamily,
         fontSize: 20,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.4,
@@ -207,18 +207,18 @@ abstract final class PocoyiTheme {
     ),
     // 1.0.8+81: todo un pelín más grande (pedido del usuario).
     // Escala tipográfica iOS, no un zoom que rompa layouts fijos.
-    textTheme: const TextTheme(
-      displayLarge: TextStyle(fontSize: 58, height: 1.05, letterSpacing: -1.2),
-      displayMedium: TextStyle(fontSize: 47, height: 1.08, letterSpacing: -0.9),
-      displaySmall: TextStyle(fontSize: 38, height: 1.1, letterSpacing: -0.7),
-      headlineLarge: TextStyle(fontSize: 34, height: 1.12, letterSpacing: -0.6),
-      headlineMedium: TextStyle(
+    textTheme: TextTheme(
+      displayLarge: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 58, height: 1.05, letterSpacing: -1.2),
+      displayMedium: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 47, height: 1.08, letterSpacing: -0.9),
+      displaySmall: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 38, height: 1.1, letterSpacing: -0.7),
+      headlineLarge: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 34, height: 1.12, letterSpacing: -0.6),
+      headlineMedium: TextStyle(fontFamily: PocoyiFont.displayFamily, 
         fontSize: 30,
         height: 1.15,
         letterSpacing: -0.5,
       ),
-      headlineSmall: TextStyle(fontSize: 25, height: 1.18, letterSpacing: -0.4),
-      titleLarge: TextStyle(fontSize: 23, height: 1.2, letterSpacing: -0.4),
+      headlineSmall: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 25, height: 1.18, letterSpacing: -0.4),
+      titleLarge: TextStyle(fontFamily: PocoyiFont.displayFamily, fontSize: 23, height: 1.2, letterSpacing: -0.4),
       titleMedium: TextStyle(fontSize: 17.5, height: 1.25, letterSpacing: -0.3),
       titleSmall: TextStyle(fontSize: 15.5, height: 1.3, letterSpacing: -0.2),
       bodyLarge: TextStyle(fontSize: 17, height: 1.35, letterSpacing: -0.25),
@@ -268,7 +268,7 @@ abstract final class PocoyiTheme {
     ),
     dialogTheme: DialogThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      titleTextStyle: const TextStyle(
+      titleTextStyle: TextStyle(fontFamily: PocoyiFont.displayFamily,
         fontSize: 20,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.4,
