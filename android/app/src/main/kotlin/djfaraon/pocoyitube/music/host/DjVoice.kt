@@ -2,6 +2,7 @@ package djfaraon.pocoyitube.music.host
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,6 +27,8 @@ class DjVoice(context: Context) {
     private var pendingText: String? = null
     private var pendingCallback: ((Boolean) -> Unit)? = null
     private var utteranceCallback: ((Boolean) -> Unit)? = null
+    private var player: MediaPlayer? = null
+    private var playerCallback: ((Boolean) -> Unit)? = null
 
     private fun ensureEngine() {
         if (tts != null) return
@@ -127,12 +130,50 @@ class DjVoice(context: Context) {
         }
     }
 
+    /** +112: MP3 grabado del asset Flutter (voz Jorge/Guy). */
+    fun playAsset(asset: String, callback: (Boolean) -> Unit) {
+        mainHandler.post {
+            stopPlayer(false)
+            try {
+                val fd = appContext.assets.openFd("flutter_assets/$asset")
+                val mp = MediaPlayer()
+                player = mp
+                playerCallback = callback
+                mp.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                mp.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+                fd.close()
+                mp.setOnCompletionListener { stopPlayer(true) }
+                mp.setOnErrorListener { _, _, _ -> stopPlayer(false); true }
+                mp.prepare()
+                mp.start()
+            } catch (e: Exception) {
+                stopPlayer(false)
+            }
+        }
+    }
+
+    private fun stopPlayer(ok: Boolean) {
+        val mp = player
+        player = null
+        try { mp?.stop() } catch (_: Exception) {}
+        mp?.release()
+        val callback = playerCallback
+        playerCallback = null
+        callback?.invoke(ok)
+    }
+
     fun stop() {
         mainHandler.post {
             pendingText = null
             pendingCallback?.invoke(false)
             pendingCallback = null
             tts?.stop()
+            stopPlayer(false)
             finish(false)
         }
     }
