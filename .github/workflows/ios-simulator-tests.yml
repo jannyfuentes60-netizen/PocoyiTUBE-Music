@@ -1,11 +1,14 @@
 name: iOS Simulator Tests
 
 # Pruebas automáticas iOS de PocoyiTUBE Music en simulador iPhone
-# (GitHub Actions macOS, repo público = gratis). Instala/arranca la
-# app real, recorre Inicio/Radio/Biblioteca/Buscar/Ajustes/Cuenta/
-# reproductor y sube capturas PNG + video + logs como artefacto
-# revisable desde el Galaxy A07 (Actions > run > Artifacts).
+# (GitHub Actions macOS, repo público = gratis). Recorre Inicio/
+# Radio/Biblioteca/Buscar/Ajustes/Cuenta/reproductor y sube capturas
+# PNG + video + logs como artefacto revisable desde el Galaxy A07.
 # NO publica releases, NO toca update.json ni la oficial.
+# Run #1 se colgó 45m tras "Xcode build done" sin output del test:
+# ahora cada paso tiene timeout corto, drive va verboso con
+# --timeout, las capturas las hace simctl en segundo plano pase lo
+# que pase y la evidencia se sube siempre.
 # El simulador no sustituye el iPhone real con AltStore.
 
 on:
@@ -22,12 +25,12 @@ permissions:
 
 concurrency:
   group: ios-simulator-tests
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   ios-simulator:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,16 +42,17 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: pub get
-        run: flutter pub get
-
-      - name: Analyze harness
-        run: flutter analyze integration_test test_driver
+      - name: pub get y analyze
+        timeout-minutes: 5
+        run: |
+          flutter pub get
+          flutter analyze integration_test test_driver
 
       - name: Elegir y arrancar simulador iPhone
         id: sim
+        timeout-minutes: 5
         run: |
-          mkdir -p build/ios-simulator-evidence
+          mkdir -p build/ios-simulator-evidence build/ios-simulator-screenshots
           xcrun simctl list devices available | tee build/ios-simulator-evidence/simulators.txt
           UDID=$(xcrun simctl list devices available | grep -E 'iPhone' | head -1 | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/')
           echo "Simulador: $UDID"
@@ -56,27 +60,62 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          flutter devices | tee build/ios-simulator-evidence/flutter-devices.txt
+          flutter devices --device-timeout=60 | tee build/ios-simulator-evidence/flutter-devices.txt
 
       - name: Recorrido con capturas, video y logs
+        timeout-minutes: 12
         run: |
           UDID='${{ steps.sim.outputs.udid }}'
           mkdir -p build/ios-simulator-screenshots build/ios-simulator-evidence
           xcrun simctl io "$UDID" recordVideo --codec=h264 build/ios-simulator-evidence/recorrido.mp4 &
           REC=$!
+          # Capturas simctl cada 6s pase lo que pase: si el test se
+          # cuelga, igual queda evidencia de qué había en pantalla.
+          (
+            N=0
+            while true; do
+              N=$((N+1))
+              xcrun simctl io "$UDID" screenshot \
+                "build/ios-simulator-screenshots/$(printf %02d $N).png" \
+                >/dev/null 2>&1 || true
+              sleep 6
+            done
+          ) &
+          SHOTS=$!
           set +e
-          flutter drive \
+          flutter drive -v \
             --driver=test_driver/integration_test.dart \
             --target=integration_test/ios_simulator_tour_test.dart \
-            -d "$UDID" 2>&1 | tee build/ios-simulator-evidence/flutter-drive.log
+            -d "$UDID" --device-timeout=60 --timeout=300 \
+            2>&1 | tee build/ios-simulator-evidence/flutter-drive.log
           STATUS=${PIPESTATUS[0]}
           set -e
-          kill -INT $REC || true
+          kill $SHOTS 2>/dev/null || true
+          xcrun simctl io "$UDID" screenshot \
+            build/ios-simulator-screenshots/final.png >/dev/null 2>&1 || true
+          kill -INT $REC 2>/dev/null || true
           sleep 3
-          xcrun simctl spawn "$UDID" log show --last 15m --style compact \
-            > build/ios-simulator-evidence/simulator.log 2>&1 || true
+          # Si mataron el video, rescatar el parcial .sb-* como mp4.
+          if [ ! -s build/ios-simulator-evidence/recorrido.mp4 ]; then
+            PART=$(ls build/ios-simulator-evidence/recorrido.mp4.sb-* 2>/dev/null | head -1)
+            if [ -n "$PART" ]; then
+              mv "$PART" build/ios-simulator-evidence/recorrido-parcial.mp4
+            fi
+          fi
+          grep -E 'TOUR:|All tests|Some tests|failed' \
+            build/ios-simulator-evidence/flutter-drive.log || true
           ls -lh build/ios-simulator-screenshots build/ios-simulator-evidence || true
           exit $STATUS
+
+      - name: Log del simulador
+        if: always()
+        timeout-minutes: 3
+        run: |
+          UDID='${{ steps.sim.outputs.udid }}'
+          mkdir -p build/ios-simulator-evidence
+          xcrun simctl spawn "$UDID" log show --last 20m --style compact \
+            > build/ios-simulator-evidence/simulator.log 2>&1 || true
+          tail -50 build/ios-simulator-evidence/simulator.log || true
 
       - name: Subir evidencia (capturas, video, logs)
         if: always()
