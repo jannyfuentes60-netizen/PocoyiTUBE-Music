@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pocoyitube_music/core/models/media.dart';
 import 'package:pocoyitube_music/features/dj/dj_ai.dart';
 import 'package:pocoyitube_music/features/dj/dj_voices.dart';
+import 'package:pocoyitube_music/features/dj/dj_session.dart';
 import 'package:pocoyitube_music/app.dart';
 import 'package:go_router/go_router.dart';
 
@@ -97,10 +98,10 @@ void main() {
       expect(voice, contains('Locale("es", "MX")'));
     });
 
-    test('pubspec prueba 1.0.11+113 y update.json intacto oficial', () {
+    test('pubspec prueba 1.0.11+114 y update.json intacto oficial', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 1.0.11+113'),
+        contains('version: 1.0.11+114'),
       );
       final update = File('update.json').readAsStringSync();
       // La prueba NO se anuncia: update.json sigue en la oficial.
@@ -143,13 +144,16 @@ void main() {
       expect(File('pubspec.yaml').readAsStringSync(), contains('assets/dj/'));
     });
 
-    test('bola verde por amplitud y sin pastillas en pantalla DJ', () {
-      final screen = File('lib/features/dj/dj_ai_screen.dart')
+    test('bola verde por amplitud en el reproductor normal', () {
+      final session = File('lib/features/dj/dj_session.dart')
           .readAsStringSync();
-      expect(screen, contains('0xFF00E676'));
-      expect(screen, contains('amplitudeAt'));
-      expect(screen, contains('playDjVoice'));
-      expect(screen, isNot(contains('MornyeBottomBar')));
+      expect(session, contains('0xFF00E676'));
+      expect(session, contains('amplitudeAt'));
+      expect(session, contains('playDjVoice'));
+      final player = File('lib/features/player/player_screen.dart')
+          .readAsStringSync();
+      expect(player, contains('DjOrb'));
+      expect(player, contains("title: 'DJ Pocoyin IA'"));
     });
 
     test('sin unknown ni duplicados en Sigue', () {
@@ -172,19 +176,29 @@ void main() {
     });
   });
 
-  group('DJ Pocoyin IA +113 ruta /dj', () {
-    test('router real registra /dj fuera del shell', () {
+  group('DJ Pocoyin IA +114 reproductor normal como canción', () {
+    test('sin pantalla DJ separada ni ruta /dj; entrada abre /player', () {
       final routes = PocoyiTubeApp.router.configuration.routes;
       final paths = routes.whereType<GoRoute>().map((r) => r.path).toList();
-      expect(paths, contains('/dj'));
+      expect(paths, isNot(contains('/dj')));
       expect(paths, contains('/player'));
-      // Fuera del StatefulShellRoute: ruta raíz, sin pastillas.
-      expect(routes.whereType<StatefulShellRoute>().length, 1);
-      final match = PocoyiTubeApp.router.configuration.findMatch(
-        Uri.parse('/dj'),
-      );
-      expect(match.isError, isFalse);
-      expect((match.matches.last.route as GoRoute).path, '/dj');
+      expect(File('lib/features/dj/dj_ai_screen.dart').existsSync(), isFalse);
+      final session = File('lib/features/dj/dj_session.dart')
+          .readAsStringSync();
+      expect(session, contains("context.push('/player')"));
+      expect(session, isNot(contains("push('/dj')")));
+    });
+
+    test('fila DJ en la cola antes de canciones 4, 7, 10', () {
+      // Van 1: siguientes son 2..11, voz antes de 4, 7, 10.
+      expect(djRowPositions(1, 10), [2, 5, 8]);
+      // Van 3: la siguiente (4) ya lleva DJ delante.
+      expect(djRowPositions(3, 6), [0, 3]);
+      expect(djRowPositions(1, 2), isEmpty);
+      final upNext = File('lib/features/player/up_next_sheet.dart')
+          .readAsStringSync();
+      expect(upNext, contains('_djRow'));
+      expect(upNext, contains('DJ Pocoyin IA'));
     });
   });
 }
