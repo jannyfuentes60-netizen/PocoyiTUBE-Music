@@ -187,6 +187,7 @@ class GlassCircleButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final glassEnabled = ref.watch(glassActuallyEnabledProvider);
     return MornyeGlass.navigation(
+      nativeOnIos: true,
       radius: size / 2,
       blurEnabled: glassEnabled,
       samplesBackdrop: samplesBackdrop,
@@ -269,6 +270,7 @@ class CollectionTopBar extends ConsumerWidget {
                   CupertinoIcons.ellipsis,
                 ],
                 child: MornyeGlass.navigation(
+                  nativeOnIos: true,
                   radius: 24,
                   blurEnabled: glassEnabled,
                   child: Row(

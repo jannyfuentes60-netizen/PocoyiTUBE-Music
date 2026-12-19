@@ -526,6 +526,18 @@ class UpdateController extends Notifier<UpdateState> {
     required int dismissedVersion,
     required bool manual,
   }) async {
+    if (Platform.isIOS) {
+      // iPhone AltStore: se actualiza reinstalando la IPA nueva con
+      // AltStore; nada de APK ni instalador Windows aquí.
+      state = state.copyWith(
+        status: manual ? UpdateStatus.upToDate : UpdateStatus.idle,
+        info: info,
+        installedVersionName: installedVersionName,
+        installedVersionCode: installed,
+        isForced: false,
+      );
+      return;
+    }
     if (!Platform.isAndroid) {
       final latest = info.effectiveWindowsVersionCode;
       state = state.copyWith(

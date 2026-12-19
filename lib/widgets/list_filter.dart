@@ -128,6 +128,7 @@ class _ListFilterFieldState extends ConsumerState<ListFilterField> {
         children: <Widget>[
           Expanded(
             child: MornyeGlass.navigation(
+              nativeOnIos: true,
               radius: 22,
               blurEnabled: ref.watch(glassActuallyEnabledProvider),
               child: CupertinoTextField(

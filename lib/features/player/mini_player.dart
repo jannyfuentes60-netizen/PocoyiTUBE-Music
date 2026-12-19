@@ -234,6 +234,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
     return MornyeGlassPress(
       radius: 34,
       child: MornyeGlass.navigation(
+        nativeOnIos: true,
         blurEnabled: ref.watch(glassActuallyEnabledProvider),
         tintOpacity: MornyeTheme.chromeOpacity(context),
         child: Material(color: Colors.transparent, child: content),

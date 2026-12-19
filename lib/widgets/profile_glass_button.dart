@@ -169,6 +169,7 @@ class _TopProfileMorphShuttle extends ConsumerWidget {
             width: baseWidth,
             height: 48,
             child: MornyeGlass.navigation(
+              nativeOnIos: true,
               radius: 24,
               blurEnabled: glassEnabled,
               child: Stack(
@@ -284,6 +285,7 @@ class ProfileGlassFace extends ConsumerWidget {
           button: true,
           label: context.s.settings,
           child: MornyeGlass.navigation(
+            nativeOnIos: true,
             radius: 24,
             blurEnabled: glassEnabled,
             child: SizedBox.square(

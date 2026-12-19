@@ -12,6 +12,7 @@ import 'package:pocoyitube_music/widgets/mornye_glass_press.dart';
 import 'package:pocoyitube_music/widgets/mornye_selection_pill.dart';
 import 'package:pocoyitube_music/widgets/mornye_liquid_backdrop.dart';
 import 'package:pocoyitube_music/widgets/mornye_squircle_border.dart';
+import 'package:pocoyitube_music/widgets/native_ios_glass.dart';
 
 class MornyeSegmentedControl extends ConsumerWidget {
   const MornyeSegmentedControl({
@@ -220,6 +221,7 @@ class MornyeGlass extends ConsumerWidget {
     this.highlightIntensity = 1,
     this.glassProgress = 1,
     this.darkVeil = 0.35,
+    this.nativeOnIos = false,
   });
 
   // Quantized and shared across surfaces. Avoid composed color filters and
@@ -281,6 +283,10 @@ class MornyeGlass extends ConsumerWidget {
   /// 0.35 por defecto (chrome); los menús flotantes pasan 0.12 para
   /// que se vea más el vidrio y menos una placa opaca (1.0.6+61).
   final double darkVeil;
+
+  /// iPhone: usar el Liquid Glass nativo de Apple (UIGlassEffect,
+  /// iOS 26+) en esta superficie clave en vez del vidrio Mornye.
+  final bool nativeOnIos;
 
   /// Plain-page surfaces keep their tint without filtering a uniform backdrop.
   final bool samplesBackdrop;
@@ -458,6 +464,23 @@ class MornyeGlass extends ConsumerWidget {
                 child: surface,
               )
             : surface);
+    // iPhone + superficie clave: Liquid Glass nativo de Apple
+    // (UIGlassEffect en iOS 26+, material del sistema antes). El
+    // contenido Flutter va encima; la vista nativa no toca gestos.
+    if (nativeOnIos && useNativeIosGlass && translucent && reveal > 0.5) {
+      return DecoratedBox(
+        decoration: BoxDecoration(borderRadius: shape, boxShadow: shadows),
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            Positioned.fill(
+              child: NativeIosGlass(radius: radius, dark: dark),
+            ),
+            content,
+          ],
+        ),
+      );
+    }
     return DecoratedBox(
       decoration: squircle
           ? ShapeDecoration(

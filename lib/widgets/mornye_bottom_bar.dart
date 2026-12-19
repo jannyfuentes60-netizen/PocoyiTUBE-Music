@@ -471,6 +471,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     Widget sideSurface(Key key) => RepaintBoundary(
       key: key,
       child: MornyeGlass.navigation(
+        nativeOnIos: true,
         blurEnabled: blurEnabled,
         tintOpacity: MornyeTheme.navigationOpacity(context),
         radius: 27,
@@ -899,6 +900,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                         baseAmount,
                       ),
                       child: MornyeGlass.navigation(
+                        nativeOnIos: true,
                         blurEnabled: blurEnabled,
                         tintOpacity: MornyeTheme.navigationOpacity(context),
                         radius: lerpDouble(33, 27, baseAmount)!,

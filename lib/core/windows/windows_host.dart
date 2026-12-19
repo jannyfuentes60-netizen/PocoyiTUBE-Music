@@ -1509,8 +1509,9 @@ class _DownloadRecord {
   /// AUDIO o VIDEO.
   final String mode;
 
-  /// MP3, M4A, OPUS, FLAC, WAV o MP4.
-  final String format;
+  /// MP3, M4A, OPUS, FLAC, WAV o MP4. Mutable: en iPhone la
+  /// descarga directa guarda el formato real que dio YouTube.
+  String format;
   final String audioBitrate;
   final int? videoHeight;
   final int flacBitDepth;
@@ -1582,7 +1583,27 @@ class WindowsHost extends HostChannel {
            clipboardWriter ??
            ((text) => Clipboard.setData(ClipboardData(text: text))),
        _launchArgs = launchArgs ?? Platform.executableArguments,
-       _idGenerator = idGenerator; // ignore: prefer_initializing_formals
+       // ignore: prefer_initializing_formals
+       _idGenerator = idGenerator {
+    // iPhone: controles de pantalla bloqueada / AirPods llegan por
+    // este canal desde AppDelegate (MPRemoteCommandCenter).
+    if (Platform.isIOS) {
+      _iosRemoteChannel.setMethodCallHandler((call) async {
+        switch (call.method) {
+          case 'togglePlay':
+            await togglePlay();
+          case 'next':
+            await next();
+          case 'previous':
+            await previous();
+          case 'seekTo':
+            final ms = (call.arguments as num?)?.toInt();
+            if (ms != null) await seekTo(ms);
+        }
+        return null;
+      });
+    }
+  }
 
   final WindowsInnertubeClient? _innertube;
   final WindowsPlayerEngine? _engineOverride;
@@ -1594,6 +1615,11 @@ class WindowsHost extends HostChannel {
   final List<String> _launchArgs;
   final String Function()? _idGenerator;
   final math.Random _random = math.Random();
+  static const MethodChannel _iosRemoteChannel = MethodChannel(
+    'djfaraon.pocoyitube.music/ios-remote',
+  );
+  String? _iosNowPlayingKey;
+  int _iosNowPlayingAtMs = 0;
 
   @override
   bool get isConnected => true;
@@ -1823,6 +1849,12 @@ class WindowsHost extends HostChannel {
 
   @override
   Future<EngineState> ensureEngineReady() {
+    // iPhone: no hay subprocesos ni yt-dlp/ffmpeg; el motor es
+    // InnerTube Dart + media_kit, listo desde el arranque.
+    if (Platform.isIOS) {
+      _engineState = EngineState.ready;
+      return Future<EngineState>.value(EngineState.ready);
+    }
     if (_engineState == EngineState.ready) {
       return Future<EngineState>.value(EngineState.ready);
     }
@@ -2271,7 +2303,8 @@ class WindowsHost extends HostChannel {
     required bool allowYtDlpFallback,
   }) async {
     final stopwatch = Stopwatch()..start();
-    if (!allowYtDlpFallback) {
+    // iPhone: sin yt-dlp, solo InnerTube (VISIONOS/ANDROID_VR).
+    if (!allowYtDlpFallback || Platform.isIOS) {
       final outcome = await _innerTubeOutcome(media, isVideo: isVideo);
       if (outcome.stream != null) {
         _cacheStream(media, outcome.stream!);
@@ -2741,6 +2774,29 @@ class WindowsHost extends HostChannel {
     );
     _playerState = next;
     if (!_playerController.isClosed) _playerController.add(next);
+    _pushIosNowPlaying(next);
+  }
+
+  /// Pantalla bloqueada iPhone: título/artista/tiempos al sistema,
+  /// con freno (solo cambios o cada 5 s) para no spamear el canal.
+  void _pushIosNowPlaying(PlayerState state) {
+    if (!Platform.isIOS || state.title == null) return;
+    final key = '${state.title}|${state.channel}|${state.isPlaying}';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (key == _iosNowPlayingKey && now - _iosNowPlayingAtMs < 5000) return;
+    _iosNowPlayingKey = key;
+    _iosNowPlayingAtMs = now;
+    unawaited(
+      _iosRemoteChannel
+          .invokeMethod<void>('nowPlaying', <String, dynamic>{
+            'title': state.title,
+            'artist': state.channel,
+            'durationMs': state.durationMs,
+            'positionMs': state.positionMs,
+            'isPlaying': state.isPlaying,
+          })
+          .catchError((Object _) {}),
+    );
   }
 
   void _startTicker() {
@@ -3473,6 +3529,10 @@ class WindowsHost extends HostChannel {
 
     Directory? staging;
     try {
+      if (Platform.isIOS) {
+        await _runDownloadIosDirect(record, media);
+        return;
+      }
       final engineState = await ensureEngineReady();
       if (engineState != EngineState.ready) {
         throw StateError(
@@ -3601,6 +3661,127 @@ class WindowsHost extends HostChannel {
           await staging.delete(recursive: true);
         } catch (_) {}
       }
+      _saveState();
+      _emitDownloads();
+    }
+  }
+
+  /// Descarga directa iPhone: resuelve el stream por InnerTube y
+  /// baja los bytes en rangos cerrados de 1 MB (googlevideo rechaza
+  /// rango abierto con 403, lección PocoyiTUBE general). Sin ffmpeg
+  /// no hay conversión: se guarda el formato real (m4a/opus/mp4) y
+  /// la etiqueta lo dice honesto.
+  Future<void> _runDownloadIosDirect(
+    _DownloadRecord record,
+    MediaItem media,
+  ) async {
+    final id = record.id;
+    try {
+      final resolved = await _resolveStream(
+        media,
+        isVideo: record.isVideo,
+        allowYtDlpFallback: false,
+      );
+      if (resolved == null) {
+        throw StateError('No se pudo resolver la canción para descargar');
+      }
+      final uri = Uri.parse(resolved.url);
+      final itag = uri.queryParameters['itag'];
+      final ext = switch (itag) {
+        '140' || '139' || '141' => 'm4a',
+        '251' || '250' || '249' => 'opus',
+        '18' || '22' => 'mp4',
+        _ => record.isVideo ? 'mp4' : 'm4a',
+      };
+      record.format = ext.toUpperCase();
+      final targetDir = await _downloadTargetDir(isVideo: record.isVideo);
+      final baseName =
+          sanitizeWindowsFileBaseName(record.title) ?? 'PocoyiTUBE Music';
+      var destination = File(_join(targetDir.path, '$baseName.$ext'));
+      var counter = 2;
+      while (await destination.exists()) {
+        destination = File(_join(targetDir.path, '$baseName ($counter).$ext'));
+        counter++;
+      }
+      final sink = destination.openWrite();
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 30);
+      try {
+        var start = 0;
+        int? total;
+        var lastEmitMs = 0;
+        while (true) {
+          if (_cancelledDownloads.contains(id)) {
+            throw const _DownloadCancelled();
+          }
+          final end = start + 1024 * 1024 - 1;
+          final request = await client
+              .getUrl(uri)
+              .timeout(const Duration(seconds: 30));
+          resolved.httpHeaders?.forEach(request.headers.set);
+          request.headers.set('Range', 'bytes=$start-$end');
+          final response = await request.close().timeout(
+            const Duration(seconds: 60),
+          );
+          if (response.statusCode != 206 && response.statusCode != 200) {
+            await response.drain<void>();
+            throw StateError('La descarga falló (HTTP ${response.statusCode})');
+          }
+          final range = response.headers.value('content-range');
+          final totalMatch = range == null
+              ? null
+              : RegExp(r'/(\d+)$').firstMatch(range);
+          if (totalMatch != null) {
+            total = int.tryParse(totalMatch.group(1)!);
+          }
+          var got = 0;
+          await for (final chunk in response) {
+            sink.add(chunk);
+            got += chunk.length;
+          }
+          start += got;
+          if (total != null && total > 0) {
+            record.progress = (start * 100 ~/ total).clamp(0, 99);
+            final now = DateTime.now().millisecondsSinceEpoch;
+            if (now - lastEmitMs > 320) {
+              lastEmitMs = now;
+              _emitDownloads();
+            }
+          }
+          if (got == 0 || (total != null && start >= total)) break;
+          if (response.statusCode == 200) break;
+        }
+      } finally {
+        client.close(force: true);
+        await sink.close();
+      }
+      if (_cancelledDownloads.contains(id)) {
+        try {
+          await destination.delete();
+        } catch (_) {}
+        throw const _DownloadCancelled();
+      }
+      record.status = 'COMPLETED';
+      record.progress = 100;
+      record.filePath = destination.path;
+      record.errorMessage = null;
+      await logLine('descarga iPhone: completada $id (${record.title})');
+    } on _DownloadCancelled {
+      record.status = 'CANCELLED';
+      record.errorMessage = null;
+    } catch (error) {
+      if (_cancelledDownloads.contains(id)) {
+        record.status = 'CANCELLED';
+        record.errorMessage = null;
+      } else {
+        record.status = 'FAILED';
+        record.errorMessage = error is StateError
+            ? error.message
+            : error.toString();
+        await logLine('descarga iPhone: FALLO $id (${record.title}): $error');
+      }
+    } finally {
+      _cancelledDownloads.remove(id);
       _saveState();
       _emitDownloads();
     }

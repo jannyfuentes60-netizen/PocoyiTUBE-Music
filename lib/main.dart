@@ -122,10 +122,7 @@ Future<void> main() async {
   );
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(
-      Future<void>.delayed(
-        const Duration(milliseconds: 700),
-        PocoyiFont.load,
-      ),
+      Future<void>.delayed(const Duration(milliseconds: 700), PocoyiFont.load),
     );
   });
 }
@@ -191,6 +188,8 @@ class RuntimeTier {
 /// del primer frame (1.0.6+61). Si no se puede leer, estándar (el
 /// default seguro de Mornye).
 RuntimeTier _resolveTierSync() {
+  // iPhone: gama alta (vidrio completo); /proc no existe en iOS.
+  if (Platform.isIOS) return RuntimeTier.high;
   try {
     final meminfo = File('/proc/meminfo').readAsStringSync();
     final match = RegExp(r'MemTotal:\s+(\d+)\s+kB').firstMatch(meminfo);

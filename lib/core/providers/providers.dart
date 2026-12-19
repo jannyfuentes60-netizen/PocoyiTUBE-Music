@@ -19,7 +19,10 @@ import '../windows/windows_host.dart';
 /// MethodChannel. Windows: motor Dart completo (InnerTube + media_kit
 /// + yt-dlp.exe), mismo contrato, sin canal nativo.
 final hostChannelProvider = Provider<HostChannel>(
-  (ref) => Platform.isWindows
+  // Windows e iPhone comparten el motor Dart (InnerTube + media_kit);
+  // en iOS el host apaga yt-dlp/ffmpeg (no hay subprocesos) y descarga
+  // directo. Android sigue con su host Kotlin.
+  (ref) => (Platform.isWindows || Platform.isIOS)
       ? WindowsHost(innertube: WindowsInnertubeAdapter())
       : HostChannel(),
 );

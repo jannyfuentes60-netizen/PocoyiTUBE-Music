@@ -39,10 +39,10 @@ void main() {
     expect(repo, contains('withTimeout(18_000L)'));
   });
 
-  test('versión 1.0.9+103 y update.json sigue oficial 1.0.8', () {
+  test('versión 1.0.9+104 y update.json sigue oficial 1.0.8', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 1.0.9+103'),
+      contains('version: 1.0.9+104'),
     );
     final update = File('update.json').readAsStringSync();
     expect(update, contains('1.0.8'));
