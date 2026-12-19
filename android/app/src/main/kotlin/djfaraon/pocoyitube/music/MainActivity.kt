@@ -47,6 +47,7 @@ import djfaraon.pocoyitube.music.host.parseHomeLayout
 import djfaraon.pocoyitube.music.host.parseRecentlyPlayed
 import djfaraon.pocoyitube.music.host.playerStateToMap
 import djfaraon.pocoyitube.music.host.PlayerHost
+import djfaraon.pocoyitube.music.host.DjVoice
 import djfaraon.pocoyitube.music.host.DiscordLoginView
 import djfaraon.pocoyitube.music.host.DjVoice
 import djfaraon.pocoyitube.music.host.DiscordLoginViewFactory
@@ -530,6 +531,11 @@ class MainActivity : FlutterFragmentActivity() {
                     val text = call.argument<String>("text").orEmpty()
                     val voice = djVoice ?: DjVoice(this).also { djVoice = it }
                     voice.speak(text) { ok -> result.success(ok) }
+                }
+                "playDjVoice" -> {
+                    val asset = call.argument<String>("asset").orEmpty()
+                    val voice = djVoice ?: DjVoice(this).also { djVoice = it }
+                    voice.playAsset(asset) { ok -> result.success(ok) }
                 }
                 "stopDjVoice" -> {
                     djVoice?.stop()
