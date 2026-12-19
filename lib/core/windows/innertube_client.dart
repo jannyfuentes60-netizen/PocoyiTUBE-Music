@@ -1807,8 +1807,13 @@ const _androidVrClient = _PlayerClient(
 /// Android. Sin login: todo va como WEB_REMIX anónimo (hl/gl del
 /// Kotlin: es/MX; se pueden cambiar al construir).
 class InnerTubeClient {
-  InnerTubeClient({Dio? dio, this.hl = 'es', this.gl = 'MX'})
-    : _dio =
+  InnerTubeClient({
+    Dio? dio,
+    this.hl = 'es',
+    this.gl = 'MX',
+    this.authHeadersProvider,
+    this.onAuthRejected,
+  }) : _dio =
           dio ??
           Dio(
             BaseOptions(
@@ -1824,6 +1829,15 @@ class InnerTubeClient {
   final Dio _dio;
   final String hl;
   final String gl;
+
+  /// Sesión de YouTube (iPhone): headers Cookie + SAPISIDHASH que
+  /// el host nativo arma desde Keychain. Null = anónimo. Nunca se
+  /// guardan ni se imprimen en Dart; solo viajan en la petición.
+  final Future<Map<String, String>?> Function()? authHeadersProvider;
+
+  /// YouTube rechazó la sesión (400/401/403): el host la borra y
+  /// todo sigue anónimo, sin envenenar recomendaciones ni resolve.
+  final Future<void> Function()? onAuthRejected;
 
   // Última respuesta buena del inicio en la sesión (el host la sirve
   // si un browse posterior viene vacío).
@@ -1904,27 +1918,192 @@ class InnerTubeClient {
   /// servidor no contesta 200 o el cuerpo no es un objeto JSON (el
   /// Kotlin devuelve null en browse/next y error en search; cada
   /// método decide).
-  Future<JsonMap?> _postMusic(
+  Future<({int status, JsonMap? root})> _postMusicRaw(
     String endpoint,
     JsonMap body, {
     CancelToken? cancelToken,
+    bool authenticated = true,
   }) async {
     try {
+      final auth = authenticated
+          ? await authHeadersProvider?.call()
+          : null;
       final response = await _dio.post<dynamic>(
         'https://music.youtube.com/youtubei/v1/$endpoint?key=$_youtubeiKey',
         data: body,
         options: Options(
-          headers: _webRemixHeaders,
+          headers: <String, String>{..._webRemixHeaders, ...?auth},
           contentType: Headers.jsonContentType,
           responseType: ResponseType.json,
         ),
         cancelToken: cancelToken,
       );
-      if (response.statusCode != 200) return null;
-      return _decodeJsonMap(response.data);
+      return (
+        status: response.statusCode ?? 0,
+        root: response.statusCode == 200
+            ? _decodeJsonMap(response.data)
+            : null,
+      );
     } on DioException {
-      return null;
+      return (status: 0, root: null);
     }
+  }
+
+  /// Con sesión si la hay (recomendaciones/mixes/playlists de la
+  /// cuenta); si YouTube la rechaza, se avisa al host para borrarla
+  /// y se reintenta ANÓNIMO en la misma llamada: una sesión muerta
+  /// jamás tumba Inicio/buscar/radio.
+  Future<JsonMap?> _postMusic(
+    String endpoint,
+    JsonMap body, {
+    CancelToken? cancelToken,
+  }) async {
+    final first = await _postMusicRaw(
+      endpoint,
+      body,
+      cancelToken: cancelToken,
+    );
+    if (first.root != null) return first.root;
+    if (first.status == 400 || first.status == 401 || first.status == 403) {
+      await onAuthRejected?.call();
+      final anon = await _postMusicRaw(
+        endpoint,
+        body,
+        cancelToken: cancelToken,
+        authenticated: false,
+      );
+      return anon.root;
+    }
+    return null;
+  }
+
+  /// POST que EXIGE cuenta (playlists): sin sesión o con rechazo
+  /// lanza motivo real, nunca finge éxito anónimo.
+  Future<JsonMap> _postMusicAuth(String endpoint, JsonMap body) async {
+    final auth = await authHeadersProvider?.call();
+    if (auth == null || auth.isEmpty) {
+      throw const InnerTubeException(
+        'Conecta tu cuenta de YouTube en Ajustes > Cuenta y integraciones',
+      );
+    }
+    final result = await _postMusicRaw(endpoint, body);
+    if (result.status == 400 || result.status == 401 || result.status == 403) {
+      await onAuthRejected?.call();
+      throw const InnerTubeException(
+        'Tu sesión de YouTube venció. Vuelve a conectar tu cuenta.',
+      );
+    }
+    final root = result.root;
+    if (root == null) {
+      throw InnerTubeException(
+        'YouTube no respondió (${result.status}) en $endpoint',
+      );
+    }
+    return root;
+  }
+
+  // ---- Playlists de la cuenta (como Android) ----
+
+  Future<List<MediaItem>> getAccountPlaylists() async {
+    final out = <MediaItem>[];
+    final seen = <String>{};
+    for (final browseId in const <String>[
+      'FEmusic_liked_playlists',
+      'FEmusic_library_landing',
+    ]) {
+      final body = _webRemixContext()..['browseId'] = browseId;
+      final root = await _postMusicAuth('browse', body);
+      _collectAccountPlaylists(root, out, seen);
+      if (out.isNotEmpty && browseId == 'FEmusic_liked_playlists') break;
+    }
+    return out;
+  }
+
+  static void _collectAccountPlaylists(
+    Object? node,
+    List<MediaItem> out,
+    Set<String> seen,
+  ) {
+    if (node is Map) {
+      final wrapper = Map<String, dynamic>.from(node);
+      if (wrapper.containsKey('musicTwoRowItemRenderer') ||
+          wrapper.containsKey('musicResponsiveListItemRenderer')) {
+        final item = InnerTubeParser.parseYtmusicItem(wrapper);
+        final browseId = item?.browseId;
+        if (item != null &&
+            item.kind == 'playlist' &&
+            browseId != null &&
+            seen.add(browseId)) {
+          out.add(item);
+        }
+      }
+      for (final value in wrapper.values) {
+        _collectAccountPlaylists(value, out, seen);
+      }
+    } else if (node is List) {
+      for (final value in node) {
+        _collectAccountPlaylists(value, out, seen);
+      }
+    }
+  }
+
+  Future<MediaItem> createAccountPlaylist(
+    String title, {
+    List<String> videoIds = const <String>[],
+  }) async {
+    final body = _webRemixContext()
+      ..['title'] = title
+      ..['privacyStatus'] = 'PRIVATE';
+    if (videoIds.isNotEmpty) body['videoIds'] = videoIds;
+    final root = await _postMusicAuth('playlist/create', body);
+    final playlistId = _findPlaylistId(root);
+    if (playlistId == null) {
+      throw const InnerTubeException(
+        'YouTube no devolvió el id de la playlist',
+      );
+    }
+    return MediaItem(
+      id: playlistId,
+      title: title,
+      channel: 'YouTube',
+      thumbnailUrl: '',
+      browseId: 'VL$playlistId',
+      kind: 'playlist',
+    );
+  }
+
+  Future<void> addToAccountPlaylist(
+    String playlistId,
+    List<String> videoIds,
+  ) async {
+    final cleanId = playlistId.replaceFirst(RegExp(r'^VL'), '');
+    final body = _webRemixContext()
+      ..['playlistId'] = cleanId
+      ..['actions'] = <Map<String, String>>[
+        for (final videoId in videoIds)
+          <String, String>{
+            'action': 'ACTION_ADD_VIDEO',
+            'addedVideoId': videoId,
+          },
+      ];
+    await _postMusicAuth('browse/edit_playlist', body);
+  }
+
+  static String? _findPlaylistId(Object? node) {
+    if (node is Map) {
+      final direct = node['playlistId'];
+      if (direct is String && direct.isNotEmpty) return direct;
+      for (final value in node.values) {
+        final found = _findPlaylistId(value);
+        if (found != null) return found;
+      }
+    } else if (node is List) {
+      for (final value in node) {
+        final found = _findPlaylistId(value);
+        if (found != null) return found;
+      }
+    }
+    return null;
   }
 
   static JsonMap? _decodeJsonMap(Object? data) {

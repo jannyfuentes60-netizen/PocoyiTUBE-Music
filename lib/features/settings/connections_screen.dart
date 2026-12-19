@@ -61,6 +61,11 @@ class AccountIntegrationsScreen extends ConsumerWidget {
                                 Text(
                                   account.connected
                                       ? (account.handle ?? s.youtubeConnected)
+                                      : account.error == 'expired'
+                                      ? 'Sesión vencida. Vuelve a conectar.'
+                                      : account.error != null &&
+                                            account.error != 'waiting'
+                                      ? account.error!
                                       : s.youtubeNotConnected,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -447,6 +452,33 @@ class _YouTubeLoginPage extends ConsumerStatefulWidget {
 
 class _YouTubeLoginPageState extends ConsumerState<_YouTubeLoginPage> {
   bool _checking = false;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    // Como Discord: en cuanto Google deja sesión completa en el
+    // navegador interno, se captura, se valida y se cierra solo.
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) async {
+      if (_checking || !mounted) return;
+      _checking = true;
+      final account = await ref
+          .read(hostChannelProvider)
+          .captureYouTubeSession();
+      _checking = false;
+      if (account.connected && mounted) {
+        _poll?.cancel();
+        ref.read(youTubeAccountProvider.notifier).setAccount(account);
+        Navigator.of(context).pop(true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
 
   Future<void> _done() async {
     if (_checking) return;
@@ -455,11 +487,20 @@ class _YouTubeLoginPageState extends ConsumerState<_YouTubeLoginPage> {
     if (!mounted) return;
     setState(() => _checking = false);
     if (account.connected) {
+      _poll?.cancel();
       ref.read(youTubeAccountProvider.notifier).setAccount(account);
       Navigator.of(context).pop(true);
     } else {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(context.s.youtubeLoginFailed)));
+      final reason = switch (account.error) {
+        'expired' =>
+          'Google no reconoció la sesión. Termina de iniciar sesión '
+              'y toca Listo otra vez.',
+        'waiting' || null => context.s.youtubeLoginFailed,
+        final other => 'No quedó la sesión: $other',
+      };
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(reason)));
     }
   }
 
@@ -516,7 +557,20 @@ class _YouTubeLoginPageState extends ConsumerState<_YouTubeLoginPage> {
                   ? const AndroidView(
                       viewType: 'djfaraon.pocoyitube.music/youtube-login',
                     )
-                  : Center(child: Text(s.unavailable)),
+                  : Platform.isIOS
+                  ? const UiKitView(
+                      viewType: 'djfaraon.pocoyitube.music/youtube-login',
+                    )
+                  : const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'En esta computadora todavía no hay inicio de '
+                          'sesión de YouTube; la música suena sin cuenta.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
             ),
             // 1.0.8+94: las pastillas flotan sobre el fondo, no
             // sobre los botones del login.
@@ -639,7 +693,20 @@ class _DiscordLoginPageState extends ConsumerState<_DiscordLoginPage> {
                   ? const AndroidView(
                       viewType: 'djfaraon.pocoyitube.music/discord-login',
                     )
-                  : Center(child: Text(s.unavailable)),
+                  : Platform.isIOS
+                  ? const UiKitView(
+                      viewType: 'djfaraon.pocoyitube.music/discord-login',
+                    )
+                  : const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'En esta computadora todavía no hay inicio de '
+                          'sesión de Discord.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
             ),
             const BottomClearanceSpace(),
           ],

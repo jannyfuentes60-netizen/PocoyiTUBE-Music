@@ -60,7 +60,7 @@ void main() {
     test('versión 1.0.9+105 y update.json sigue oficial 1.0.8', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 1.0.9+106'),
+        contains('version: 1.0.9+107'),
       );
       final update = File('update.json').readAsStringSync();
       expect(update, contains('"versionCode": 97'));

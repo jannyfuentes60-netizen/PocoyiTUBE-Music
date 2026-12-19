@@ -112,9 +112,35 @@ abstract interface class WindowsInnertubeClient {
 /// [streamClientHeaders]: los del cliente que la creó.
 class WindowsInnertubeAdapter implements WindowsInnertubeClient {
   WindowsInnertubeAdapter([InnerTubeClient? client])
-    : _client = client ?? InnerTubeClient();
+    : _client =
+          client ??
+          InnerTubeClient(
+            // iPhone: sesión YouTube desde Keychain (host Swift).
+            // En Windows no hay login todavía: anónimo, como antes.
+            authHeadersProvider: Platform.isIOS
+                ? IosSessionChannel.youtubeAuthHeaders
+                : null,
+            onAuthRejected: Platform.isIOS
+                ? () async {
+                    await IosSessionChannel.disconnectYouTube();
+                  }
+                : null,
+          );
 
   final InnerTubeClient _client;
+
+  Future<List<MediaItem>> getAccountPlaylists() =>
+      _client.getAccountPlaylists();
+
+  Future<MediaItem> createAccountPlaylist(
+    String title, {
+    List<String> videoIds = const <String>[],
+  }) => _client.createAccountPlaylist(title, videoIds: videoIds);
+
+  Future<void> addToAccountPlaylist(
+    String playlistId,
+    List<String> videoIds,
+  ) => _client.addToAccountPlaylist(playlistId, videoIds);
 
   @override
   Future<List<HomeSection>> getHomeSections() => _client.getHomeSections();
@@ -1562,6 +1588,106 @@ class _DownloadRecord {
 // El host
 // ---------------------------------------------------------------------------
 
+/// Sesiones iOS (YouTube/Discord) del host Swift: WKWebView dentro
+/// de la app + Keychain. Dart nunca persiste cookies/token; solo
+/// pide headers/token al momento de usarlos.
+abstract final class IosSessionChannel {
+  static const MethodChannel _channel = MethodChannel(
+    'djfaraon.pocoyitube.music/ios-session',
+  );
+
+  static Future<Map<String, dynamic>?> _map(
+    String method, [
+    Map<String, dynamic>? args,
+  ]) async {
+    try {
+      final result = await _channel.invokeMethod<Object?>(method, args);
+      if (result is Map) {
+        return result.map((k, v) => MapEntry(k.toString(), v));
+      }
+      return null;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  static Future<YouTubeAccount> _account(
+    String method, [
+    Map<String, dynamic>? args,
+  ]) async {
+    final map = await _map(method, args);
+    if (map == null) {
+      return const YouTubeAccount(
+        error: 'El inicio de sesión de iPhone no respondió. '
+            'Cierra y vuelve a abrir la app.',
+      );
+    }
+    return YouTubeAccount.fromJson(map);
+  }
+
+  static Future<YouTubeAccount> youtubeAccount() =>
+      _account('youtubeAccount');
+
+  static Future<YouTubeAccount> captureYouTube() =>
+      _account('youtubeCapture');
+
+  static Future<YouTubeAccount> saveYouTubeCookie(String cookie) =>
+      _account('youtubeSaveCookie', <String, dynamic>{'cookie': cookie});
+
+  static Future<YouTubeAccount> disconnectYouTube() =>
+      _account('youtubeDisconnect');
+
+  static Future<Map<String, String>?> youtubeAuthHeaders() async {
+    final map = await _map('youtubeAuthHeaders');
+    if (map == null || map.isEmpty) return null;
+    return map.map((k, v) => MapEntry(k, v.toString()));
+  }
+
+  static Future<bool> discordCapture() async {
+    try {
+      return await _channel.invokeMethod<bool>('discordCapture') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  static Future<void> discordSave(String tokenJson) async {
+    try {
+      await _channel.invokeMethod<void>('discordSave', <String, dynamic>{
+        'token': tokenJson,
+      });
+    } on MissingPluginException {
+      // Sin host iOS no hay dónde guardar: el estado lo dirá.
+    } on PlatformException {
+      // Igual: nunca tumbar la app por guardar sesión.
+    }
+  }
+
+  static Future<String?> discordLoad() async {
+    try {
+      return await _channel.invokeMethod<String>('discordLoad');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  static Future<void> discordClear() async {
+    try {
+      await _channel.invokeMethod<void>('discordClear');
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+  }
+}
+
 /// Host completo de Windows. Sobreescribe TODO el contrato de
 /// [HostChannel] sin tocar el MethodChannel (el constructor de la
 /// base solo registra un handler que nadie llama en Windows).
@@ -1628,6 +1754,122 @@ class WindowsHost extends HostChannel {
 
   @override
   bool get isConnected => true;
+
+  // ---- Cuenta YouTube + Discord (iPhone: WKWebView + Keychain) ----
+
+  @override
+  Future<YouTubeAccount> getYouTubeAccount() async {
+    if (!Platform.isIOS) {
+      return const YouTubeAccount(
+        error: 'En esta computadora todavía no hay inicio de sesión '
+            'de YouTube; la música suena sin cuenta.',
+      );
+    }
+    return IosSessionChannel.youtubeAccount();
+  }
+
+  @override
+  Future<YouTubeAccount> captureYouTubeSession() async {
+    if (!Platform.isIOS) return getYouTubeAccount();
+    return IosSessionChannel.captureYouTube();
+  }
+
+  @override
+  Future<YouTubeAccount> saveYouTubeCookie(String cookie) async {
+    if (!Platform.isIOS) return getYouTubeAccount();
+    return IosSessionChannel.saveYouTubeCookie(cookie);
+  }
+
+  @override
+  Future<YouTubeAccount> disconnectYouTube() async {
+    if (!Platform.isIOS) return const YouTubeAccount();
+    return IosSessionChannel.disconnectYouTube();
+  }
+
+  @override
+  Future<bool> discordCaptureSession() async {
+    if (!Platform.isIOS) return false;
+    return IosSessionChannel.discordCapture();
+  }
+
+  @override
+  Future<void> discordSaveToken(String tokenJson) async {
+    if (!Platform.isIOS) return;
+    await IosSessionChannel.discordSave(tokenJson);
+  }
+
+  @override
+  Future<String?> discordLoadToken() async {
+    if (!Platform.isIOS) return null;
+    return IosSessionChannel.discordLoad();
+  }
+
+  @override
+  Future<void> discordClearToken() async {
+    if (!Platform.isIOS) return;
+    await IosSessionChannel.discordClear();
+  }
+
+  @override
+  Future<List<MediaItem>?> getAccountPlaylists() async {
+    lastError = null;
+    final client = _innertube;
+    if (client is! WindowsInnertubeAdapter) {
+      lastError = 'Conecta tu cuenta de YouTube en Ajustes > '
+          'Cuenta y integraciones';
+      return null;
+    }
+    try {
+      return await client.getAccountPlaylists();
+    } catch (error) {
+      lastError = '$error';
+      await logLine('playlists cuenta FALLO: $error');
+      return null;
+    }
+  }
+
+  @override
+  Future<MediaItem?> createAccountPlaylist(
+    String title, {
+    List<String> videoIds = const <String>[],
+  }) async {
+    lastError = null;
+    final client = _innertube;
+    if (client is! WindowsInnertubeAdapter) {
+      lastError = 'Conecta tu cuenta de YouTube en Ajustes > '
+          'Cuenta y integraciones';
+      return null;
+    }
+    try {
+      return await client.createAccountPlaylist(title, videoIds: videoIds);
+    } catch (error) {
+      lastError = '$error';
+      await logLine('playlists cuenta crear FALLO: $error');
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> addToAccountPlaylist(
+    String playlistId,
+    List<String> videoIds,
+  ) async {
+    lastError = null;
+    final client = _innertube;
+    if (client is! WindowsInnertubeAdapter) {
+      lastError = 'Conecta tu cuenta de YouTube en Ajustes > '
+          'Cuenta y integraciones';
+      return false;
+    }
+    try {
+      await client.addToAccountPlaylist(playlistId, videoIds);
+      return true;
+    } catch (error) {
+      lastError = '$error';
+      await logLine('playlists cuenta agregar FALLO: $error');
+      return false;
+    }
+  }
 
   // ---- Carpetas y estado persistente ----
 
