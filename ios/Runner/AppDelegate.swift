@@ -1046,6 +1046,8 @@ final class DjVoice: NSObject, AVSpeechSynthesizerDelegate {
   private let synthesizer = AVSpeechSynthesizer()
   private var channel: FlutterMethodChannel?
   private var pending: FlutterResult?
+  private var audioPlayer: AVAudioPlayer?
+  private var playerPending: FlutterResult?
 
   func register(messenger: FlutterBinaryMessenger) {
     synthesizer.delegate = self
@@ -1058,6 +1060,9 @@ final class DjVoice: NSObject, AVSpeechSynthesizerDelegate {
       case "speakDj":
         let text = (call.arguments as? [String: Any])?["text"] as? String ?? ""
         self.speak(text, result: result)
+      case "playDjVoice":
+        let asset = (call.arguments as? [String: Any])?["asset"] as? String ?? ""
+        self.playAsset(asset, result: result)
       case "stopDjVoice":
         self.stop()
         result(nil)
@@ -1098,7 +1103,39 @@ final class DjVoice: NSObject, AVSpeechSynthesizerDelegate {
     synthesizer.speak(utterance)
   }
 
+  /// +112: MP3 grabado del asset Flutter (voz Jorge/Guy).
+  private func playAsset(_ asset: String, result: @escaping FlutterResult) {
+    stop()
+    let path = "flutter_assets/\(asset)"
+    guard let url = Bundle.main.url(forResource: path, withExtension: nil)
+      ?? Bundle.main.url(
+        forResource: (path as NSString).deletingPathExtension,
+        withExtension: (path as NSString).pathExtension)
+    else { result(false); return }
+    try? AVAudioSession.sharedInstance().setCategory(
+      .playback, mode: .spokenAudio, options: [.mixWithOthers])
+    try? AVAudioSession.sharedInstance().setActive(true)
+    do {
+      let player = try AVAudioPlayer(contentsOf: url)
+      player.delegate = self
+      audioPlayer = player
+      playerPending = result
+      if !player.play() { finishPlayer(false) }
+    } catch {
+      result(false)
+    }
+  }
+
+  private func finishPlayer(_ ok: Bool) {
+    audioPlayer?.stop()
+    audioPlayer = nil
+    let result = playerPending
+    playerPending = nil
+    result?(ok)
+  }
+
   private func stop() {
+    finishPlayer(false)
     if synthesizer.isSpeaking {
       synthesizer.stopSpeaking(at: .immediate)
     }
@@ -1123,5 +1160,20 @@ final class DjVoice: NSObject, AVSpeechSynthesizerDelegate {
     didCancel utterance: AVSpeechUtterance
   ) {
     finish(false)
+  }
+}
+
+
+extension DjVoice: AVAudioPlayerDelegate {
+  func audioPlayerDidFinishPlaying(
+    _ player: AVAudioPlayer, successfully flag: Bool
+  ) {
+    finishPlayer(flag)
+  }
+
+  func audioPlayerDecodeErrorDidOccur(
+    _ player: AVAudioPlayer, error: Error?
+  ) {
+    finishPlayer(false)
   }
 }
