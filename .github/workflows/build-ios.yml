@@ -1,0 +1,122 @@
+name: Build iOS (AltStore)
+
+# PocoyiTUBE Music para iPhone, carril de PRUEBA por AltStore.
+# IPA SIN FIRMAR compilada en macOS de GitHub Actions (repo público,
+# gratis): AltStore la firma en el iPhone de cada quien con su
+# Apple ID gratuito (caduca a los 7 días, máx. 3 apps sideload).
+# Sin cuenta pagada Apple, sin App Store ni TestFlight.
+# Publica solo en el pre-release `ios-prueba`; no toca el oficial
+# Android, ni update.json, ni borra releases anteriores.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ flutter-2.0 ]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-ios.yml'
+      - 'pubspec.yaml'
+      - 'lib/core/windows/**'
+      - 'lib/core/providers/providers.dart'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ios-altstore
+  cancel-in-progress: false
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.47.9
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: 'stable'
+          cache: true
+
+      - name: Leer versión de pubspec.yaml
+        id: version
+        run: |
+          VERSION=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([0-9]+(\.[0-9]+)+).*/\1/')
+          BUILD=$(grep -E '^version:' pubspec.yaml | sed -E 's/.*\+([0-9]+).*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "Versión iOS: $VERSION+$BUILD"
+
+      # Icono de agua: se genera desde el mismo ic_launcher de
+      # Android (512px en el repo) a todos los tamaños iOS con sips.
+      - name: Generar iconos iOS desde el icono de agua
+        run: |
+          SRC=android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          DST=ios/Runner/Assets.xcassets/AppIcon.appiconset
+          sips -g pixelWidth -g pixelHeight "$SRC"
+          gen() { sips -z "$2" "$2" "$SRC" --out "$DST/$1" >/dev/null; }
+          gen Icon-App-20x20@1x.png 20
+          gen Icon-App-20x20@2x.png 40
+          gen Icon-App-20x20@3x.png 60
+          gen Icon-App-29x29@1x.png 29
+          gen Icon-App-29x29@2x.png 58
+          gen Icon-App-29x29@3x.png 87
+          gen Icon-App-40x40@1x.png 40
+          gen Icon-App-40x40@2x.png 80
+          gen Icon-App-40x40@3x.png 120
+          gen Icon-App-60x60@2x.png 120
+          gen Icon-App-60x60@3x.png 180
+          gen Icon-App-76x76@1x.png 76
+          gen Icon-App-76x76@2x.png 152
+          gen Icon-App-83.5x83.5@2x.png 167
+          gen Icon-App-1024x1024@1x.png 1024
+          ls -lh "$DST"
+
+      - name: pub get
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Build iOS release sin firmar
+        run: flutter build ios --release --no-codesign
+
+      - name: Empaquetar IPA para AltStore
+        id: ipa
+        run: |
+          VERSION='${{ steps.version.outputs.version }}'
+          APP=build/ios/iphoneos/Runner.app
+          test -d "$APP" || { echo "No existe $APP"; ls build/ios/iphoneos/; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          mkdir -p dist Payload
+          cp -R "$APP" Payload/
+          IPA="pocoyitube-ios-v${VERSION}-altstore.ipa"
+          zip -qry "dist/$IPA" Payload
+          cp "dist/$IPA" dist/pocoyitube-ios-altstore.ipa
+          cd dist && shasum -a 256 *.ipa | tee SHA256SUMS-ios.txt
+          ls -lh
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocoyiTUBE-iOS-AltStore
+          path: dist/
+          retention-days: 30
+
+      - name: Publish iOS test prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION='${{ steps.version.outputs.version }}'
+          TITLE="PocoyiTUBE Music $VERSION para iPhone (AltStore, prueba)"
+          NOTES="IPA sin firmar para AltStore: AltStore la firma con tu Apple ID gratuito (caduca a los 7 días, se refresca en AltStore; máximo 3 apps sideload). Descarga pocoyitube-ios-altstore.ipa, abre AltStore en el iPhone, Mis apps, +, elige la IPA. Sin cuenta pagada, no es App Store ni TestFlight."
+          if gh release view ios-prueba >/dev/null 2>&1; then
+            gh release upload ios-prueba dist/*.ipa dist/SHA256SUMS-ios.txt --clobber
+            gh release edit ios-prueba --title "$TITLE" --notes "$NOTES" --prerelease=true
+          else
+            gh release create ios-prueba dist/*.ipa dist/SHA256SUMS-ios.txt \
+              --prerelease --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES"
+          fi
