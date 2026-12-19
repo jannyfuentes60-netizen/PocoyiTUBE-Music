@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-// 1.0.9+108: Discord iOS en blanco mudo (captura del amigo) y
+// 1.0.9+109: Discord iOS en blanco mudo (captura del amigo) y
 // SF Pro nativa en iPhone.
 void main() {
   test('login iOS: cargando, error real y Reintentar, nunca blanco', () {
@@ -53,7 +53,7 @@ void main() {
   });
 
   test('versión +108 y update.json sigue oficial 1.0.8', () {
-    expect(File('pubspec.yaml').readAsStringSync(), contains('1.0.9+108'));
+    expect(File('pubspec.yaml').readAsStringSync(), contains('1.0.9+109'));
     final update = File('update.json').readAsStringSync();
     expect(update, contains('"version": "1.0.8"'));
     expect(update, contains('"versionCode": 97'));
