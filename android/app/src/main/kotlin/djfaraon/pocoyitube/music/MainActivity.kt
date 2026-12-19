@@ -47,7 +47,9 @@ import djfaraon.pocoyitube.music.host.parseHomeLayout
 import djfaraon.pocoyitube.music.host.parseRecentlyPlayed
 import djfaraon.pocoyitube.music.host.playerStateToMap
 import djfaraon.pocoyitube.music.host.PlayerHost
+import djfaraon.pocoyitube.music.host.DjVoice
 import djfaraon.pocoyitube.music.host.DiscordLoginView
+import djfaraon.pocoyitube.music.host.DjVoice
 import djfaraon.pocoyitube.music.host.DiscordLoginViewFactory
 import djfaraon.pocoyitube.music.host.YouTubeLoginView
 import djfaraon.pocoyitube.music.host.YouTubeLoginViewFactory
@@ -256,6 +258,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     // Lógica de reproducción (fase 3): un solo PlayerHost por actividad.
     private var playerHost: PlayerHost? = null
+
+    // Voz DJ Pocoyin IA (1.0.11+111): TTS local, perezoso.
+    private var djVoice: DjVoice? = null
 
     // Canal host (para empujar el enlace compartido a Dart en vivo) y
     // enlace compartido pendiente (arranque en frío desde YouTube).
@@ -520,6 +525,17 @@ class MainActivity : FlutterFragmentActivity() {
                     DiscordLoginView.clearWebSession()
                     result.success(null)
                 }
+                // DJ Pocoyin IA (1.0.11+111): voz TTS local en
+                // español; responde al terminar la frase.
+                "speakDj" -> {
+                    val text = call.argument<String>("text").orEmpty()
+                    val voice = djVoice ?: DjVoice(this).also { djVoice = it }
+                    voice.speak(text) { ok -> result.success(ok) }
+                }
+                "stopDjVoice" -> {
+                    djVoice?.stop()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -641,6 +657,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        djVoice?.shutdown()
         hostScope.cancel()
         super.onDestroy()
     }
