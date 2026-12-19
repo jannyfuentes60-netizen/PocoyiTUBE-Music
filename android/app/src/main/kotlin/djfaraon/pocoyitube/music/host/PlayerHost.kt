@@ -352,13 +352,16 @@ class PlayerHost(
                         // competir con su arranque.
                         if (elapsed >= 3_000L) break
                     } else {
-                        val player = playerManager.player
-                        val aheadMs = runCatching {
-                            player.bufferedPosition - player.currentPosition
-                        }.getOrDefault(0L)
-                        if (player.playbackState == Player.STATE_READY &&
-                            player.isPlaying && aheadMs >= 10_000L
-                        ) {
+                        val readyWithBuffer = withContext(Dispatchers.Main) {
+                            val player = playerManager.player
+                            val aheadMs = runCatching {
+                                player.bufferedPosition -
+                                    player.currentPosition
+                            }.getOrDefault(0L)
+                            player.playbackState == Player.STATE_READY &&
+                                player.isPlaying && aheadMs >= 10_000L
+                        }
+                        if (readyWithBuffer) {
                             break
                         }
                         if (elapsed > 60_000L) break
