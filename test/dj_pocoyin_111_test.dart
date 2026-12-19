@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocoyitube_music/core/models/media.dart';
 import 'package:pocoyitube_music/features/dj/dj_ai.dart';
+import 'package:pocoyitube_music/features/dj/dj_voices.dart';
+import 'package:pocoyitube_music/app.dart';
+import 'package:go_router/go_router.dart';
 
 MediaItem song(String id, String title, String artist) => MediaItem(
   id: id,
@@ -94,15 +97,94 @@ void main() {
       expect(voice, contains('Locale("es", "MX")'));
     });
 
-    test('pubspec prueba 1.0.11+111 y update.json intacto oficial', () {
+    test('pubspec prueba 1.0.11+113 y update.json intacto oficial', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 1.0.11+111'),
+        contains('version: 1.0.11+113'),
       );
       final update = File('update.json').readAsStringSync();
       // La prueba NO se anuncia: update.json sigue en la oficial.
       expect(update, isNot(contains('1.0.11')));
       expect(update, isNot(contains('"versionCode": 111')));
+    });
+  });
+
+  group('DJ Pocoyin IA +112 voces grabadas', () {
+    test('hola solo primera, luego rota 2..10 sin repetir hola', () {
+      expect(djVoiceClip(0, 'es').key, 'es_01');
+      expect(djVoiceClip(1, 'es').key, 'es_02');
+      expect(djVoiceClip(9, 'es').key, 'es_10');
+      expect(djVoiceClip(10, 'es').key, 'es_02');
+      expect(djVoiceClip(0, 'en').key, 'en_01');
+      expect(djVoiceClip(3, 'en').text, contains('history'));
+    });
+
+    test('voz cada 3 canciones, sin fin', () {
+      expect([1, 2, 3, 4, 5, 6, 7, 10, 100].map(djVoiceDue).toList(), [
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+      ]);
+    });
+
+    test('20 MP3 y envolventes en assets', () {
+      for (var i = 1; i <= 10; i++) {
+        final n = i.toString().padLeft(2, '0');
+        expect(File('assets/dj/es_$n.mp3').lengthSync(), greaterThan(10000));
+        expect(File('assets/dj/en_$n.mp3').lengthSync(), greaterThan(10000));
+      }
+      expect(File('assets/dj/envelopes.json').existsSync(), isTrue);
+      expect(File('pubspec.yaml').readAsStringSync(), contains('assets/dj/'));
+    });
+
+    test('bola verde por amplitud y sin pastillas en pantalla DJ', () {
+      final screen = File('lib/features/dj/dj_ai_screen.dart')
+          .readAsStringSync();
+      expect(screen, contains('0xFF00E676'));
+      expect(screen, contains('amplitudeAt'));
+      expect(screen, contains('playDjVoice'));
+      expect(screen, isNot(contains('MornyeBottomBar')));
+    });
+
+    test('sin unknown ni duplicados en Sigue', () {
+      expect(djCleanArtist('<unknown>'), '');
+      final queue = buildDjQueue([
+        DjCandidate(
+          song('a', 'Mueve La Pompa', '<unknown>'),
+          source: 'historial',
+          weight: 5,
+        ),
+        DjCandidate(
+          song('b', '🍑 Mueve La Pompa (Remix)', 'Dani Flow'),
+          source: 'mix',
+          weight: 3,
+        ),
+        DjCandidate(song('c', 'Otra', 'X'), source: 'mix', weight: 2),
+      ], day: DateTime(2026, 12, 19));
+      final titles = queue.tracks.map((t) => djTitleKey(t.title)).toList();
+      expect(titles.toSet().length, titles.length);
+    });
+  });
+
+  group('DJ Pocoyin IA +113 ruta /dj', () {
+    test('router real registra /dj fuera del shell', () {
+      final routes = PocoyiTubeApp.router.configuration.routes;
+      final paths = routes.whereType<GoRoute>().map((r) => r.path).toList();
+      expect(paths, contains('/dj'));
+      expect(paths, contains('/player'));
+      // Fuera del StatefulShellRoute: ruta raíz, sin pastillas.
+      expect(routes.whereType<StatefulShellRoute>().length, 1);
+      final match = PocoyiTubeApp.router.configuration.findMatch(
+        Uri.parse('/dj'),
+      );
+      expect(match.isError, isFalse);
+      expect((match.matches.last.route as GoRoute).path, '/dj');
     });
   });
 }
