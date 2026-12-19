@@ -523,6 +523,13 @@ class HostChannel {
   Future<bool> speakDj(String text) async =>
       await _call<bool>('speakDj', <String, dynamic>{'text': text}) ?? false;
 
+  /// DJ Pocoyin IA (+112): reproduce el MP3 grabado del asset.
+  /// True si sonó completo; false si el host no pudo (Dart cae
+  /// al TTS con el mismo texto).
+  Future<bool> playDjVoice(String asset) async =>
+      await _call<bool>('playDjVoice', <String, dynamic>{'asset': asset}) ??
+      false;
+
   Future<void> stopDjVoice() => _call<void>('stopDjVoice');
 
   Future<void> togglePlay() => _call<void>('togglePlay');
