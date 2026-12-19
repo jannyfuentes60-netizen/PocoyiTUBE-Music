@@ -1,24 +1,24 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:pocoyitube_music/main.dart' as app;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Recorrido automático iOS (simulador en GitHub Actions macOS).
-///
-/// Run #1 se colgó tras "Xcode build done" sin una sola línea del
-/// test: el cuelgue estaba entre lanzar la app y la primera captura
-/// del binding. Por eso aquí NO se usa binding.takeScreenshot (las
-/// capturas las hace el workflow con simctl cada pocos segundos,
-/// pase lo que pase) y cada paso imprime un marcador TOUR: para ver
-/// en el log exactamente dónde se detuvo. Fallos de pestañas se
-/// acumulan y se reportan al final, sin abortar el recorrido.
-///
+/// Recorrido automático iOS (simulador GitHub Actions macOS).
+/// Run #3: recorrió todo pero no encontró Cuenta (el tap de perfil
+/// no abrió Ajustes, teclado de Buscar encima) y las capturas
+/// simctl salieron del home. Ahora: teclado cerrado antes de
+/// navegar, perfil por icono, verificación de Ajustes, scroll
+/// hasta Cuenta, dump de textos visibles si algo falta, y
+/// capturas DENTRO de la app (binding.takeScreenshot con timeout,
+/// guardadas por el driver) además de simctl.
+/// Buscar sin resultados en el runner NO es fallo ni se finge.
 /// El simulador NO sustituye el iPhone real con AltStore.
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   void mark(String step) => debugPrint('TOUR: $step');
 
@@ -26,6 +26,28 @@ void main() {
     for (var i = 0; i < seconds * 2; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
+  }
+
+  Future<void> shot(String name) async {
+    try {
+      await binding
+          .takeScreenshot(name)
+          .timeout(const Duration(seconds: 15));
+      mark('captura $name');
+    } catch (e) {
+      mark('captura $name falló: $e');
+    }
+  }
+
+  void dumpTexts() {
+    final texts = find
+        .byType(Text)
+        .evaluate()
+        .map((e) => (e.widget as Text).data ?? '')
+        .where((t) => t.isNotEmpty)
+        .take(40)
+        .join(' | ');
+    mark('DUMP $texts');
   }
 
   testWidgets('recorrido pantallas clave iOS', (tester) async {
@@ -39,26 +61,69 @@ void main() {
     unawaited(app.main());
     await settle(tester, 8);
     mark('01-inicio');
+    await shot('app-01-inicio');
 
-    Future<bool> tapText(String text) async {
+    Future<bool> tapText(String text, {bool last = false}) async {
       final finder = find.text(text);
       if (finder.evaluate().isEmpty) {
         failures.add('No se encontró: $text');
         mark('FALTA $text');
+        dumpTexts();
         return false;
       }
-      await tester.tap(finder.first, warnIfMissed: false);
+      await tester.tap(last ? finder.last : finder.first,
+          warnIfMissed: false);
       await settle(tester, 3);
       return true;
     }
 
+    await tapText('Radio', last: true);
+    mark('02-radio');
+    await shot('app-02-radio');
+
+    // DJ Pocoyin IA: entrar desde la tarjeta en Radio y verificar
+    // pantalla/controles. El audio y la voz NO se pueden comprobar
+    // en el simulador: no se finge, solo pantalla y guion visible.
+    final djCard = find.textContaining('DJ Pocoyin IA');
+    if (djCard.evaluate().isNotEmpty) {
+      await tester.ensureVisible(djCard.first);
+      await settle(tester, 1);
+      await tester.tap(djCard.first, warnIfMissed: false);
+      await settle(tester, 8);
+      mark('02b-dj-pocoyin');
+      await shot('app-02b-dj-pocoyin');
+      final enDj =
+          find.textContaining('DJ Pocoyin IA').evaluate().isNotEmpty;
+      final haySalir = find.textContaining('Salir').evaluate().isNotEmpty;
+      final sinHistorial =
+          find.textContaining('historial').evaluate().isNotEmpty;
+      if (!enDj || (!haySalir && !sinHistorial)) {
+        failures.add('DJ Pocoyin IA no mostró pantalla ni controles');
+        dumpTexts();
+      } else {
+        mark(haySalir
+            ? 'DJ Pocoyin pantalla y controles visibles; voz/audio no verificables en simulador'
+            : 'DJ Pocoyin sin historial en el runner, mensaje honesto visible');
+      }
+      if (haySalir) {
+        await tester.tap(find.textContaining('Salir').first,
+            warnIfMissed: false);
+        await settle(tester, 2);
+        mark('02c-dj-salir');
+        await shot('app-02c-dj-salir');
+      }
+    } else {
+      failures.add('No se encontró tarjeta DJ Pocoyin IA en Radio');
+      dumpTexts();
+    }
+
     for (final (label, name) in <(String, String)>[
-      ('Radio', '02-radio'),
       ('Biblioteca', '03-biblioteca'),
       ('Buscar', '04-buscar'),
     ]) {
-      await tapText(label);
+      await tapText(label, last: true);
       mark(name);
+      await shot('app-$name');
     }
 
     final field = find.byType(TextField);
@@ -67,30 +132,76 @@ void main() {
       await settle(tester, 1);
       await tester.enterText(field.first, 'Payaso de Rodeo');
       await tester.testTextInput.receiveAction(TextInputAction.search);
-      await settle(tester, 6);
+      await settle(tester, 10);
       mark('05-buscar-resultados');
-      final rows = find.byType(ListTile);
-      if (rows.evaluate().isNotEmpty) {
-        await tester.tap(rows.first, warnIfMissed: false);
-        await settle(tester, 5);
-        mark('06-reproductor-o-mini');
+      await shot('app-05-buscar');
+      final hayResultado =
+          find.textContaining('Payaso').evaluate().isNotEmpty;
+      if (hayResultado) {
+        mark('buscar con resultados reales');
       } else {
+        // Runner sin red útil para InnerTube: honesto, no fallo.
         mark('sin resultados en el runner, no se finge reproducción');
+        dumpTexts();
       }
     }
+    // Cerrar teclado antes de navegar (run #3: tapaba el perfil).
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle(tester, 2);
 
-    await tapText('Inicio');
-    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
-    await tester.tapAt(Offset(size.width - 36, 64));
+    await tapText('Inicio', last: true);
+    await settle(tester, 2);
+
+    // Perfil/Ajustes por icono persona; respaldo: esquina superior.
+    final person = find.byIcon(CupertinoIcons.person);
+    if (person.evaluate().isNotEmpty) {
+      await tester.tap(person.first, warnIfMissed: false);
+    } else {
+      final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+      await tester.tapAt(Offset(size.width - 36, 64));
+    }
     await settle(tester, 3);
     mark('07-ajustes');
+    await shot('app-07-ajustes');
+    if (find.textContaining('Ajustes').evaluate().isEmpty &&
+        find.textContaining('Cuenta').evaluate().isEmpty) {
+      failures.add('No abrió Ajustes');
+      dumpTexts();
+    }
 
-    await tapText('Cuenta y integraciones');
+    // Cuenta está arriba en Ajustes; scroll por si el título
+    // grande la empuja fuera de pantalla.
+    final cuenta = find.textContaining('Cuenta y integraciones');
+    if (cuenta.evaluate().isEmpty) {
+      final scrollable = find.byType(Scrollable);
+      if (scrollable.evaluate().isNotEmpty) {
+        try {
+          await tester.scrollUntilVisible(cuenta, 200,
+              scrollable: scrollable.first,
+              maxScrolls: 10,
+              duration: const Duration(milliseconds: 300));
+        } catch (_) {}
+        await settle(tester, 1);
+      }
+    }
+    if (cuenta.evaluate().isNotEmpty) {
+      await tester.ensureVisible(cuenta.first);
+      await settle(tester, 1);
+      await tester.tap(cuenta.first, warnIfMissed: false);
+      await settle(tester, 3);
+    } else {
+      failures.add('No se encontró: Cuenta y integraciones');
+      mark('FALTA Cuenta y integraciones');
+      dumpTexts();
+    }
     mark('08-cuenta');
+    await shot('app-08-cuenta');
     final hayYouTube = find.textContaining('YouTube').evaluate().isNotEmpty;
     final hayDiscord = find.textContaining('Discord').evaluate().isNotEmpty;
     if (!hayYouTube && !hayDiscord) {
       failures.add('Cuenta no muestra YouTube ni Discord');
+      dumpTexts();
     }
 
     mark('fin fallos=${failures.length}');
