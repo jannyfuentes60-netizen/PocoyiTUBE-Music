@@ -517,6 +517,14 @@ class HostChannel {
   /// Pide más rolas de radio ya (al bajar en A continuación).
   Future<void> loadMoreRadio() => _call<void>('loadMoreRadio');
 
+  /// DJ Pocoyin IA (1.0.11+111): voz local del teléfono (TTS español).
+  /// True si la presentación sonó; false si el equipo no tiene voz
+  /// disponible (la música sigue igual, sin taparla).
+  Future<bool> speakDj(String text) async =>
+      await _call<bool>('speakDj', <String, dynamic>{'text': text}) ?? false;
+
+  Future<void> stopDjVoice() => _call<void>('stopDjVoice');
+
   Future<void> togglePlay() => _call<void>('togglePlay');
   Future<void> seekTo(int ms) =>
       _call<void>('seekTo', <String, dynamic>{'ms': ms});
