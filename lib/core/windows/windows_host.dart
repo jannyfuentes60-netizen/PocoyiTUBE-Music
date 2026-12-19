@@ -3101,9 +3101,18 @@ class WindowsHost extends HostChannel {
     try {
       final resolved = await _resolveStream(item, isVideo: isVideo);
       if (resolved != null && resolved.url.isNotEmpty) return resolved;
-      throw StateError('No se pudo reproducir ${item.title}: resolve sin URL');
+      throw StateError(
+        'No se pudo reproducir ${item.title}: ningún cliente dio URL',
+      );
     } catch (error) {
       await logLine('carga: ${item.title} resolve FALLO ($error)');
+      // Motivo real por cliente (1.0.9+106), no "resolve sin URL".
+      if (error is InnerTubeException &&
+          !error.message.startsWith('No reproducible')) {
+        throw StateError(
+          'No se pudo reproducir ${item.title}: ${error.message}',
+        );
+      }
       rethrow;
     }
   }
@@ -4838,9 +4847,20 @@ class StreamRangeProxy {
   static const int _chunkBytes = 1024 * 1024;
 
   HttpServer? _server;
-  final Map<String, ({String url, Map<String, String> headers, int length, String contentType})>
+  final Map<
+    String,
+    ({String url, Map<String, String> headers, int length, String contentType})
+  >
   _entries =
-      <String, ({String url, Map<String, String> headers, int length, String contentType})>{};
+      <
+        String,
+        ({
+          String url,
+          Map<String, String> headers,
+          int length,
+          String contentType,
+        })
+      >{};
   int _counter = 0;
 
   /// Registra una URL de googlevideo y devuelve la URL local para

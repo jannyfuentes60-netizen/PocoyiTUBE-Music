@@ -1510,12 +1510,18 @@ abstract final class InnerTubeParser {
     final status = _asString(playability?['status']);
     if (status != 'OK') {
       final reason = _asString(playability?['reason']);
-      return isPermanentNotPlayable(reason)
-          ? PlayerNotPlayable(reason.isEmpty ? status : reason)
-          : const PlayerNoUrl();
+      if (isPermanentNotPlayable(reason)) {
+        return PlayerNotPlayable(reason.isEmpty ? status : reason);
+      }
+      return PlayerNoUrl(
+        '${status.isEmpty ? 'sin estado' : status}'
+        '${reason.isEmpty ? '' : ': $reason'}',
+      );
     }
     final streamingData = _asMap(root['streamingData']);
-    if (streamingData == null) return const PlayerNoUrl();
+    if (streamingData == null) {
+      return const PlayerNoUrl('OK sin streamingData');
+    }
     final formats = <JsonMap>[
       for (final key in <String>['adaptiveFormats', 'formats'])
         for (final raw in _asList(streamingData[key]) ?? const <dynamic>[])
@@ -1556,7 +1562,18 @@ abstract final class InnerTubeParser {
         });
       }
       final url = _nonBlank(chosen?['url']);
-      return url == null ? const PlayerNoUrl() : PlayerUrl(url);
+      if (url != null) return PlayerUrl(url);
+      final cipherCount = formats
+          .where(
+            (f) =>
+                _nonBlank(f['signatureCipher']) != null ||
+                _nonBlank(f['cipher']) != null,
+          )
+          .length;
+      return PlayerNoUrl(
+        'OK, ${formats.length} formatos, '
+        '${audio.length} de audio con URL, $cipherCount con cipher',
+      );
     }
     // Video: progresivo ≤720 con audio (mimeType con mp4a) y URL.
     // Ojo: el Kotlin compara `width in 1..720`, se espeja tal cual.
@@ -1578,7 +1595,9 @@ abstract final class InnerTubeParser {
     final manifest =
         _nonBlank(streamingData['dashManifestUrl']) ??
         _nonBlank(streamingData['hlsManifestUrl']);
-    return manifest == null ? const PlayerNoUrl() : PlayerUrl(manifest);
+    return manifest == null
+        ? PlayerNoUrl('OK sin video progresivo (${formats.length} formatos)')
+        : PlayerUrl(manifest);
   }
 
   /// Solo los motivos que prueban que la rola no se puede
@@ -1683,7 +1702,12 @@ final class PlayerNotPlayable extends PlayerOutcome {
 }
 
 final class PlayerNoUrl extends PlayerOutcome {
-  const PlayerNoUrl();
+  const PlayerNoUrl([this.detail = 'sin URL']);
+
+  /// Motivo real de este cliente (1.0.9+106): estado/reason de
+  /// playabilityStatus, HTTP, formatos sin URL/cipher o probe.
+  /// Antes todo era un "resolve sin URL" mudo en iPhone.
+  final String detail;
 }
 
 /// Un cliente player de la rotación de resolve (contexto + headers
@@ -1734,6 +1758,34 @@ const _visionOsClient = _PlayerClient(
   userAgent: visionOsUserAgent,
   xClientName: null,
   xClientVersion: null,
+);
+
+const _iosClient = _PlayerClient(
+  tag: 'iOS',
+  clientName: 'IOS',
+  clientVersion: '21.26.4',
+  deviceMake: 'Apple',
+  deviceModel: 'iPhone16,2',
+  osName: 'iOS',
+  osVersion: '18.3.2.22D82',
+  androidSdkVersion: null,
+  userAgent: _iosUserAgent,
+  xClientName: '5',
+  xClientVersion: '21.26.4',
+);
+
+const _androidClient = _PlayerClient(
+  tag: 'Android',
+  clientName: 'ANDROID',
+  clientVersion: '21.26.364',
+  deviceMake: 'Google',
+  deviceModel: 'Pixel 9 Pro',
+  osName: 'Android',
+  osVersion: '15',
+  androidSdkVersion: 35,
+  userAgent: _androidUserAgent,
+  xClientName: '3',
+  xClientVersion: '21.26.364',
 );
 
 const _androidVrClient = _PlayerClient(
@@ -1790,6 +1842,45 @@ class InnerTubeClient {
       <String, Future<String?>>{};
 
   static const int _streamCacheTtlMs = 10 * 60 * 1000;
+
+  // visitorData (1.0.9+106, como CineMax): sin él, en IP residencial
+  // VISIONOS/ANDROID_VR pueden caer en LOGIN_REQUIRED anti-bot.
+  // Android se salva con InnerTubeX/yt-dlp; iPhone no tenía plan B.
+  String _visitorData = '';
+  Future<String>? _visitorDataInFlight;
+
+  Future<String> _fetchVisitorData() {
+    if (_visitorData.isNotEmpty) return Future<String>.value(_visitorData);
+    final inFlight = _visitorDataInFlight;
+    if (inFlight != null) return inFlight;
+    final future = () async {
+      try {
+        final response = await _dio.get<dynamic>(
+          'https://www.youtube.com/',
+          options: Options(
+            headers: const <String, String>{'User-Agent': _webUserAgent},
+            responseType: ResponseType.plain,
+            sendTimeout: const Duration(seconds: 5),
+            receiveTimeout: const Duration(seconds: 5),
+            validateStatus: (_) => true,
+          ),
+        );
+        final html = response.data?.toString() ?? '';
+        final match = RegExp(r'"visitorData":"([^"]+)"').firstMatch(html);
+        _visitorData = match?.group(1) ?? '';
+      } catch (_) {
+        _visitorData = '';
+      }
+      return _visitorData;
+    }();
+    _visitorDataInFlight = future;
+    future.whenComplete(() {
+      if (identical(_visitorDataInFlight, future)) {
+        _visitorDataInFlight = null;
+      }
+    }).ignore();
+    return future;
+  }
 
   JsonMap _webRemixContext() => <String, dynamic>{
     'context': <String, dynamic>{
@@ -1983,15 +2074,8 @@ class InnerTubeClient {
     if (tracks.isEmpty) {
       tracks = InnerTubeParser.collectYtmusicSongs(root);
     }
-    final item = InnerTubeParser.collectionItemFromHeader(
-      seed,
-      browseId,
-      null,
-    );
-    return InnerTubeParser.fillCollectionTracks(
-      tracks.take(50).toList(),
-      item,
-    );
+    final item = InnerTubeParser.collectionItemFromHeader(seed, browseId, null);
+    return InnerTubeParser.fillCollectionTracks(tracks.take(50).toList(), item);
   }
 
   /// Sugerencias en vivo (music/get_search_suggestions), espejo
@@ -2431,15 +2515,40 @@ class InnerTubeClient {
     final videoId = RegExp(r'^[\w-]{11}$').hasMatch(media.id)
         ? media.id
         : _extractVideoId(media.webpageUrl);
-    if (videoId == null) return null;
+    if (videoId == null) {
+      throw const InnerTubeException('sin videoId de YouTube');
+    }
     try {
-      final url = await _resolveViaPlayerClients(
-        videoId,
-        isVideo: isVideo,
-        bitrateTier: bitrateTier,
-        probe: probe,
-        preferAac: preferAac,
-      ).timeout(const Duration(seconds: 25), onTimeout: () => null);
+      String? url;
+      try {
+        url =
+            await _resolveViaPlayerClients(
+              videoId,
+              isVideo: isVideo,
+              bitrateTier: bitrateTier,
+              probe: probe,
+              preferAac: preferAac,
+            ).timeout(
+              const Duration(seconds: 25),
+              onTimeout: () => throw const InnerTubeException(
+                'resolve tardó demasiado (25 s)',
+              ),
+            );
+      } on InnerTubeException catch (firstError) {
+        if (firstError.message.startsWith('No reproducible')) rethrow;
+        // Plan B (1.0.9+106): otro videoId de la misma canción
+        // buscando título + artista. Si también falla, se lanza el
+        // motivo real del primer intento, no un genérico.
+        url = await _resolveViaSearchFallback(
+          media,
+          excludeVideoId: videoId,
+          isVideo: isVideo,
+          bitrateTier: bitrateTier,
+          probe: probe,
+          preferAac: preferAac,
+        );
+        if (url == null) rethrow;
+      }
       if (url != null) {
         if (_streamCache.length > 32) _streamCache.clear();
         _streamCache[cacheKey] = (
@@ -2461,70 +2570,116 @@ class InnerTubeClient {
     }
   }
 
-  /// Los dos clientes en paralelo; la primera URL que pase el probe
-  /// gana y cancela al perdedor. Un no-reproducible permanente
-  /// corta de inmediato, como en el Kotlin.
+  Future<String?> _resolveViaSearchFallback(
+    MediaItem media, {
+    required String excludeVideoId,
+    required bool isVideo,
+    required int bitrateTier,
+    required bool probe,
+    required bool preferAac,
+  }) async {
+    final query = '${media.title} ${media.channel}'.trim();
+    if (query.isEmpty) return null;
+    try {
+      final results = await searchYtmusicCategorized(query, limit: 10);
+      final candidates = <String>[];
+      for (final item in <MediaItem>[...results.songs, ...results.videos]) {
+        if (item.id == excludeVideoId || candidates.contains(item.id)) {
+          continue;
+        }
+        if (!RegExp(r'^[\w-]{11}$').hasMatch(item.id)) continue;
+        candidates.add(item.id);
+        if (candidates.length >= 3) break;
+      }
+      for (final candidate in candidates) {
+        try {
+          final url = await _resolveViaPlayerClients(
+            candidate,
+            isVideo: isVideo,
+            bitrateTier: bitrateTier,
+            probe: probe,
+            preferAac: preferAac,
+          ).timeout(const Duration(seconds: 20));
+          if (url != null) return url;
+        } catch (_) {
+          // Siguiente candidato.
+        }
+      }
+    } catch (_) {
+      // La búsqueda también falló: manda el error original.
+    }
+    return null;
+  }
+
+  /// Resolve por clientes player (1.0.9+106). Primera pasada
+  /// VISIONOS ∥ ANDROID_VR como siempre; si ninguno da URL usable,
+  /// segunda pasada con visitorData (anti-bot, como CineMax) y
+  /// clientes IOS/ANDROID de respaldo. Una URL que solo falla el
+  /// probe ya NO se tira: se entrega como último recurso (el proxy
+  /// de rangos cerrados la pide distinto que el probe y el error
+  /// del motor, si lo hay, ya es visible). Si todo falla lanza con
+  /// el motivo real por cliente.
   Future<String?> _resolveViaPlayerClients(
     String videoId, {
     required bool isVideo,
     required int bitrateTier,
     required bool probe,
     required bool preferAac,
-  }) {
-    final completer = Completer<String?>();
-    final cancelTokens = <CancelToken>[CancelToken(), CancelToken()];
-    var remaining = 2;
-    var settled = false;
+  }) async {
+    final details = <String>[];
+    String? probeFailedUrl;
 
-    void settle(String? url) {
-      if (settled) return;
-      settled = true;
-      for (final token in cancelTokens) {
-        if (!token.isCancelled) token.cancel('resolve ganado');
-      }
-      completer.complete(url);
-    }
-
-    void failRemaining() {
-      remaining--;
-      if (remaining <= 0) settle(null);
-    }
-
-    const clients = <_PlayerClient>[_visionOsClient, _androidVrClient];
-    for (var i = 0; i < clients.length; i++) {
-      final index = i;
-      _resolveViaPlayerClient(
-        videoId,
-        isVideo: isVideo,
-        client: clients[index],
-        bitrateTier: bitrateTier,
-        preferAac: preferAac,
-        cancelToken: cancelTokens[index],
-      ).then((outcome) async {
-        if (settled) return;
+    Future<String?> pass(
+      List<_PlayerClient> clients, {
+      required String visitorData,
+    }) async {
+      final outcomes = await Future.wait<PlayerOutcome>(
+        clients.map(
+          (client) => _resolveViaPlayerClient(
+            videoId,
+            isVideo: isVideo,
+            client: client,
+            bitrateTier: bitrateTier,
+            preferAac: preferAac,
+            visitorData: visitorData,
+          ),
+        ),
+      );
+      for (var i = 0; i < clients.length; i++) {
+        final outcome = outcomes[i];
         switch (outcome) {
           case PlayerUrl(:final url):
-            if (!probe || await _probeStreamUrl(url, isVideo: isVideo)) {
-              settle(url);
-            } else {
-              failRemaining();
-            }
+            if (!probe) return url;
+            final result = await _probeStreamUrl(url, isVideo: isVideo);
+            if (result.ok) return url;
+            probeFailedUrl ??= url;
+            details.add('${clients[i].clientName}: URL pero ${result.detail}');
           case PlayerNotPlayable(:final reason):
-            if (!settled) {
-              settled = true;
-              for (final token in cancelTokens) {
-                if (!token.isCancelled) token.cancel('no reproducible');
-              }
-              completer.completeError(
-                InnerTubeException('No reproducible: $reason'),
-              );
-            }
-          case PlayerNoUrl():
-            failRemaining();
+            throw InnerTubeException('No reproducible: $reason');
+          case PlayerNoUrl(:final detail):
+            details.add('${clients[i].clientName}: $detail');
         }
-      }).ignore();
+      }
+      return null;
     }
-    return completer.future;
+
+    final first = await pass(const <_PlayerClient>[
+      _visionOsClient,
+      _androidVrClient,
+    ], visitorData: _visitorData);
+    if (first != null) return first;
+    if (probeFailedUrl != null) return probeFailedUrl;
+
+    final visitorData = await _fetchVisitorData();
+    final second = await pass(const <_PlayerClient>[
+      _visionOsClient,
+      _androidVrClient,
+      _iosClient,
+      _androidClient,
+    ], visitorData: visitorData);
+    if (second != null) return second;
+    if (probeFailedUrl != null) return probeFailedUrl;
+    throw InnerTubeException(details.join(' · '));
   }
 
   Future<PlayerOutcome> _resolveViaPlayerClient(
@@ -2533,7 +2688,7 @@ class InnerTubeClient {
     required _PlayerClient client,
     required int bitrateTier,
     required bool preferAac,
-    required CancelToken cancelToken,
+    required String visitorData,
   }) async {
     final body = <String, dynamic>{
       'context': <String, dynamic>{
@@ -2548,15 +2703,21 @@ class InnerTubeClient {
             'androidSdkVersion': client.androidSdkVersion,
           'hl': hl,
           'gl': gl,
+          if (visitorData.isNotEmpty) 'visitorData': visitorData,
         },
       },
       'videoId': videoId,
       'contentCheckOk': true,
       'racyCheckOk': true,
+      'playbackContext': <String, dynamic>{
+        'contentPlaybackContext': <String, dynamic>{
+          'html5Preference': 'HTML5_PREF_WANTS',
+        },
+      },
     };
     try {
       final response = await _dio.post<dynamic>(
-        'https://www.youtube.com/youtubei/v1/player?key=$_youtubeiKey',
+        'https://www.youtube.com/youtubei/v1/player?key=$_youtubeiKey&prettyPrint=false',
         data: body,
         options: Options(
           headers: <String, String>{
@@ -2566,25 +2727,27 @@ class InnerTubeClient {
               'X-YouTube-Client-Name': client.xClientName!,
             if (client.xClientVersion != null)
               'X-YouTube-Client-Version': client.xClientVersion!,
+            if (visitorData.isNotEmpty) 'X-Goog-Visitor-Id': visitorData,
           },
           contentType: Headers.jsonContentType,
           responseType: ResponseType.json,
           sendTimeout: const Duration(seconds: 10),
           receiveTimeout: const Duration(seconds: 10),
         ),
-        cancelToken: cancelToken,
       );
-      if (response.statusCode != 200) return const PlayerNoUrl();
+      if (response.statusCode != 200) {
+        return PlayerNoUrl('HTTP ${response.statusCode}');
+      }
       final root = _decodeJsonMap(response.data);
-      if (root == null) return const PlayerNoUrl();
+      if (root == null) return const PlayerNoUrl('respuesta no-JSON');
       return InnerTubeParser.parsePlayerResponse(
         root,
         isVideo: isVideo,
         bitrateTier: bitrateTier,
         preferAac: preferAac,
       );
-    } on DioException {
-      return const PlayerNoUrl();
+    } on DioException catch (e) {
+      return PlayerNoUrl('red: ${e.type.name} ${e.message ?? ''}'.trim());
     }
   }
 
@@ -2592,7 +2755,10 @@ class InnerTubeClient {
   /// hasta 1 MB (pasado el primer MB si el archivo es largo, que es
   /// donde algunas URLs cortan), headers del cliente creador, y se
   /// exigen 2xx + Content-Type de media + 4 KB reales leídos.
-  Future<bool> _probeStreamUrl(String url, {required bool isVideo}) async {
+  Future<({bool ok, String detail})> _probeStreamUrl(
+    String url, {
+    required bool isVideo,
+  }) async {
     const boundaryBytes = 1024 * 1024;
     const rangeBytes = 1024 * 1024;
     const readBytes = 4 * 1024;
@@ -2646,9 +2812,15 @@ class InnerTubeClient {
           if (readTotal >= needBytes) break;
         }
       }
-      return code >= 200 && code < 300 && okType && readTotal >= needBytes;
-    } catch (_) {
-      return false;
+      final ok = code >= 200 && code < 300 && okType && readTotal >= needBytes;
+      return (
+        ok: ok,
+        detail:
+            'probe HTTP $code, tipo ${contentType.isEmpty ? '?' : contentType}, '
+            '$readTotal bytes',
+      );
+    } catch (e) {
+      return (ok: false, detail: 'probe falló: $e');
     }
   }
 }

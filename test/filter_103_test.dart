@@ -162,7 +162,7 @@ void main() {
 
   test('versión +105 y update.json sigue en 1.0.8 oficial', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 1.0.9+105'));
+    expect(pubspec, contains('version: 1.0.9+106'));
     final update = jsonDecode(
       File('update.json').readAsStringSync(),
     ) as Map<String, dynamic>;
