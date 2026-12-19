@@ -156,7 +156,12 @@ class WindowsInnertubeAdapter implements WindowsInnertubeClient {
     MediaItem media, {
     bool isVideo = false,
   }) async {
-    final url = await _client.resolveStreamUrl(media, isVideo: isVideo);
+    final url = await _client.resolveStreamUrl(
+      media,
+      isVideo: isVideo,
+      // iPhone: AAC/m4a primero (Opus/WebM sospechoso en iOS).
+      preferAac: Platform.isIOS,
+    );
     if (url == null || url.isEmpty) return null;
     return WindowsResolvedStream(
       url: url,
@@ -2695,6 +2700,26 @@ class WindowsHost extends HostChannel {
   bool _radioLoading = false;
   String? _radioError;
 
+  StreamRangeProxy? _streamProxy;
+
+  /// URL reproducible para libmpv: si es googlevideo con tamaño
+  /// conocido (`clen`), pasa por el proxy local de rangos cerrados;
+  /// si no, la directa tal cual.
+  Future<String> _proxyStreamUrl(
+    String url,
+    Map<String, String>? headers,
+  ) async {
+    final proxy = _streamProxy ??= StreamRangeProxy(
+      onLog: (message) => unawaited(logLine(message)),
+    );
+    try {
+      return await proxy.register(url, headers) ?? url;
+    } catch (error) {
+      await logLine('proxy de rangos FALLO ($error), URL directa');
+      return url;
+    }
+  }
+
   WindowsPlayerEngine _resolveEngine() {
     final existing = _engine;
     if (existing != null) return existing;
@@ -2994,7 +3019,27 @@ class WindowsHost extends HostChannel {
         if (resolved == null) {
           throw StateError('No se pudo cargar la canción: ${item.title}');
         }
-        await engine.open(resolved.url, httpHeaders: resolved.httpHeaders);
+        // 1.0.9+105: googlevideo rechaza con 403 el Range abierto
+        // (bytes=0-) o sin Range que pide libmpv; solo acepta
+        // rangos CERRADOS (medido en Android/CineMax: 1 MB cerrado
+        // da 206). Por eso el probe pasaba y la canción no sonaba
+        // en iPhone: la URL era buena, el pedido de mpv no. La URL
+        // se sirve por un proxy local que traduce cualquier Range
+        // de mpv a rangos cerrados de 1 MB hacia googlevideo.
+        final playableUrl = await _proxyStreamUrl(
+          resolved.url,
+          resolved.httpHeaders,
+        );
+        await logLine(
+          'player: abriendo ${item.title} '
+          '${playableUrl == resolved.url ? 'directo' : 'vía proxy local de rangos'}',
+        );
+        await engine.open(
+          playableUrl,
+          httpHeaders: playableUrl == resolved.url
+              ? resolved.httpHeaders
+              : null,
+        );
       }
       if (generation != _playGeneration) return;
       await engine.setVolume(_volume);
@@ -3177,8 +3222,19 @@ class WindowsHost extends HostChannel {
     final item = _currentItem;
     if (item == null) return;
     await logLine('player error (${item.title}): $error');
-    if (item.isLocal || item.id.startsWith('local:')) return;
-    if (_engineErrorRetries >= 1) return;
+    if (item.isLocal || item.id.startsWith('local:')) {
+      _playbackError = 'No se pudo reproducir ${item.title}: $error';
+      _isLoadingStream = false;
+      _emitPlayer();
+      return;
+    }
+    if (_engineErrorRetries >= 1) {
+      // Error real visible (antes silencio: mini-reproductor mudo).
+      _playbackError = 'No se pudo reproducir ${item.title}: $error';
+      _isLoadingStream = false;
+      _emitPlayer();
+      return;
+    }
     _engineErrorRetries++;
     // URL muerta a media canción: re-resolver una vez y seguir donde
     // iba (la caché se invalida antes, como en Android).
@@ -3397,6 +3453,7 @@ class WindowsHost extends HostChannel {
     for (final sub in _engineSubs) {
       await sub.cancel();
     }
+    await _streamProxy?.close();
     await _engine?.dispose();
     await _playerController.close();
     await _downloadsController.close();
@@ -4757,6 +4814,161 @@ class _IoHttpClient implements WindowsHttpClient {
       );
     } finally {
       client.close(force: true);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Proxy local de rangos cerrados (1.0.9+105, iPhone/Windows)
+// ---------------------------------------------------------------------------
+
+/// googlevideo solo acepta rangos CERRADOS (`bytes=a-b`, máx. ~1 MB
+/// por pedido); el Range abierto (`bytes=0-`) o sin Range que pide
+/// libmpv recibe 403 y la canción queda muda aunque el resolve y el
+/// probe (rango cerrado) hayan pasado. Este proxy escucha en
+/// 127.0.0.1 y traduce cualquier pedido de mpv a rangos cerrados de
+/// 1 MB hacia googlevideo, con los headers del cliente que creó la
+/// URL. Seek incluido: mpv pide el rango que quiere y aquí se
+/// rebanan los pedidos cerrados que hagan falta.
+class StreamRangeProxy {
+  StreamRangeProxy({this.onLog});
+
+  final void Function(String message)? onLog;
+
+  static const int _chunkBytes = 1024 * 1024;
+
+  HttpServer? _server;
+  final Map<String, ({String url, Map<String, String> headers, int length, String contentType})>
+  _entries =
+      <String, ({String url, Map<String, String> headers, int length, String contentType})>{};
+  int _counter = 0;
+
+  /// Registra una URL de googlevideo y devuelve la URL local para
+  /// mpv. Null si la URL no trae tamaño conocido (`clen`): ahí no
+  /// hay proxy posible y se usa la directa.
+  Future<String?> register(String url, Map<String, String>? headers) async {
+    final uri = Uri.tryParse(url);
+    final length = int.tryParse(uri?.queryParameters['clen'] ?? '');
+    if (uri == null || length == null || length <= 0) return null;
+    final mime = uri.queryParameters['mime'] ?? 'audio/mp4';
+    final server = _server ??= await HttpServer.bind(
+      InternetAddress.loopbackIPv4,
+      0,
+    );
+    if (_entries.isEmpty) {
+      server.listen(
+        (request) => unawaited(_handle(request)),
+        onError: (Object error) => onLog?.call('proxy de rangos: $error'),
+      );
+    }
+    // Solo las últimas pistas: la actual y la siguiente precargada.
+    while (_entries.length >= 4) {
+      _entries.remove(_entries.keys.first);
+    }
+    final token = '${++_counter}';
+    _entries[token] = (
+      url: url,
+      headers: headers ?? const <String, String>{},
+      length: length,
+      contentType: mime,
+    );
+    return 'http://127.0.0.1:${server.port}/$token';
+  }
+
+  Future<void> close() async {
+    _entries.clear();
+    await _server?.close(force: true);
+    _server = null;
+  }
+
+  Future<void> _handle(HttpRequest request) async {
+    final token = request.uri.pathSegments.isEmpty
+        ? ''
+        : request.uri.pathSegments.first;
+    final entry = _entries[token];
+    if (entry == null) {
+      request.response.statusCode = HttpStatus.notFound;
+      await request.response.close();
+      return;
+    }
+    final length = entry.length;
+    var start = 0;
+    var end = length - 1;
+    var partial = false;
+    final range = request.headers.value(HttpHeaders.rangeHeader);
+    final match = range == null
+        ? null
+        : RegExp(r'bytes=(\d*)-(\d*)').firstMatch(range);
+    if (match != null) {
+      final first = match.group(1) ?? '';
+      final last = match.group(2) ?? '';
+      if (first.isEmpty && last.isNotEmpty) {
+        final suffix = int.parse(last);
+        start = suffix >= length ? 0 : length - suffix;
+      } else if (first.isNotEmpty) {
+        start = int.parse(first);
+        if (last.isNotEmpty) end = int.parse(last);
+      }
+      partial = true;
+    }
+    if (start >= length) {
+      request.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+      request.response.headers.set(
+        HttpHeaders.contentRangeHeader,
+        'bytes */$length',
+      );
+      await request.response.close();
+      return;
+    }
+    if (end >= length) end = length - 1;
+    final response = request.response;
+    response.statusCode = partial ? HttpStatus.partialContent : HttpStatus.ok;
+    response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+    response.headers.set(HttpHeaders.contentTypeHeader, entry.contentType);
+    response.headers.contentLength = end - start + 1;
+    if (partial) {
+      response.headers.set(
+        HttpHeaders.contentRangeHeader,
+        'bytes $start-$end/$length',
+      );
+    }
+    if (request.method == 'HEAD') {
+      await response.close();
+      return;
+    }
+    final client = HttpClient();
+    try {
+      var offset = start;
+      while (offset <= end) {
+        final chunkEnd = offset + _chunkBytes - 1 > end
+            ? end
+            : offset + _chunkBytes - 1;
+        final upstream = await client.getUrl(Uri.parse(entry.url));
+        entry.headers.forEach(upstream.headers.set);
+        // Rango CERRADO de máximo 1 MB: lo único que googlevideo
+        // acepta sin 403.
+        upstream.headers.set('Range', 'bytes=$offset-$chunkEnd');
+        final upstreamResponse = await upstream.close();
+        if (upstreamResponse.statusCode != HttpStatus.partialContent &&
+            upstreamResponse.statusCode != HttpStatus.ok) {
+          onLog?.call(
+            'proxy de rangos: googlevideo respondió '
+            '${upstreamResponse.statusCode} en bytes=$offset-$chunkEnd',
+          );
+          await upstreamResponse.drain<void>();
+          break;
+        }
+        await response.addStream(upstreamResponse);
+        offset = chunkEnd + 1;
+      }
+    } catch (error) {
+      // mpv cerró el pedido (seek/salto de canción): normal.
+      onLog?.call('proxy de rangos: pedido cerrado ($error)');
+    } finally {
+      client.close(force: true);
+      try {
+        await response.close();
+      } catch (_) {}
     }
   }
 }

@@ -16,7 +16,7 @@ MediaItem song(String title, String channel, {List<ArtistRef>? artists}) =>
     );
 
 void main() {
-  group('1.0.9+104 filtrar en todas las listas', () {
+  group('1.0.9+105 filtrar en todas las listas', () {
     test('acentos y mayúsculas no importan', () {
       expect(foldFilterText('  Canción Ñandú  '), 'cancion nandu');
       expect(
@@ -90,7 +90,7 @@ void main() {
     });
   });
 
-  group('1.0.9+104 letra pegada al tiempo como BitChord', () {
+  group('1.0.9+105 letra pegada al tiempo como BitChord', () {
     final player = File('lib/features/player/player_screen.dart')
         .readAsStringSync();
 
@@ -120,7 +120,7 @@ void main() {
     });
   });
 
-  group('1.0.9+104 A continuación sin destello de letra', () {
+  group('1.0.9+105 A continuación sin destello de letra', () {
     test('portada a cola directo: la letra nunca aparece', () {
       for (final p in <double>[0, 0.5, 1, 1.5, 2]) {
         final opacities = playerPanelOpacities(p, transitFrom: 0, transitTo: 2);
@@ -160,9 +160,9 @@ void main() {
     });
   });
 
-  test('versión +104 y update.json sigue en 1.0.8 oficial', () {
+  test('versión +105 y update.json sigue en 1.0.8 oficial', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 1.0.9+104'));
+    expect(pubspec, contains('version: 1.0.9+105'));
     final update = jsonDecode(
       File('update.json').readAsStringSync(),
     ) as Map<String, dynamic>;

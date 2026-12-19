@@ -1504,6 +1504,7 @@ abstract final class InnerTubeParser {
     JsonMap root, {
     required bool isVideo,
     int bitrateTier = 0,
+    bool preferAac = false,
   }) {
     final playability = _asMap(root['playabilityStatus']);
     final status = _asString(playability?['status']);
@@ -1532,9 +1533,13 @@ abstract final class InnerTubeParser {
       // 249 o mayor bitrate; tier 1 (red lenta) 140 → 139 → 249;
       // tier 2 (muy lenta) 139 → 249. En tiers bajos el respaldo es
       // el MENOR bitrate.
-      final preferred = switch (bitrateTier) {
-        1 => const <int>[140, 139, 249],
-        2 => const <int>[139, 249],
+      // iPhone (1.0.9+105): AAC/m4a 140 primero. Opus/WebM es el
+      // sospechoso de no sonar en WebView/libmpv iOS (misma lección
+      // que CineMax); AAC lo decodifica todo el ecosistema Apple.
+      final preferred = switch ((bitrateTier, preferAac)) {
+        (1, _) => const <int>[140, 139, 249],
+        (2, _) => const <int>[139, 249],
+        (_, true) => const <int>[140, 139, 251, 250, 249],
         _ => const <int>[251, 250, 140, 139, 249],
       };
       JsonMap? chosen;
@@ -2370,12 +2375,13 @@ class InnerTubeClient {
     bool isVideo = false,
     int bitrateTier = 0,
     bool probe = true,
+    bool preferAac = false,
   }) {
     if (media.id.startsWith('local:') || _isLocalPath(media.webpageUrl)) {
       throw const InnerTubeException('Local file, not a stream');
     }
     final baseKey = '${media.id}:${isVideo ? 'v' : 'a'}';
-    final cacheKey = '$baseKey:t$bitrateTier';
+    final cacheKey = '$baseKey:t$bitrateTier${preferAac ? ':aac' : ''}';
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final verdict = _unplayable[baseKey];
     if (verdict != null && nowMs - verdict.atMs < _streamCacheTtlMs) {
@@ -2392,6 +2398,7 @@ class InnerTubeClient {
       isVideo: isVideo,
       bitrateTier: bitrateTier,
       probe: probe,
+      preferAac: preferAac,
       baseKey: baseKey,
       cacheKey: cacheKey,
     );
@@ -2417,6 +2424,7 @@ class InnerTubeClient {
     required bool isVideo,
     required int bitrateTier,
     required bool probe,
+    required bool preferAac,
     required String baseKey,
     required String cacheKey,
   }) async {
@@ -2430,6 +2438,7 @@ class InnerTubeClient {
         isVideo: isVideo,
         bitrateTier: bitrateTier,
         probe: probe,
+        preferAac: preferAac,
       ).timeout(const Duration(seconds: 25), onTimeout: () => null);
       if (url != null) {
         if (_streamCache.length > 32) _streamCache.clear();
@@ -2460,6 +2469,7 @@ class InnerTubeClient {
     required bool isVideo,
     required int bitrateTier,
     required bool probe,
+    required bool preferAac,
   }) {
     final completer = Completer<String?>();
     final cancelTokens = <CancelToken>[CancelToken(), CancelToken()];
@@ -2488,6 +2498,7 @@ class InnerTubeClient {
         isVideo: isVideo,
         client: clients[index],
         bitrateTier: bitrateTier,
+        preferAac: preferAac,
         cancelToken: cancelTokens[index],
       ).then((outcome) async {
         if (settled) return;
@@ -2521,6 +2532,7 @@ class InnerTubeClient {
     required bool isVideo,
     required _PlayerClient client,
     required int bitrateTier,
+    required bool preferAac,
     required CancelToken cancelToken,
   }) async {
     final body = <String, dynamic>{
@@ -2569,6 +2581,7 @@ class InnerTubeClient {
         root,
         isVideo: isVideo,
         bitrateTier: bitrateTier,
+        preferAac: preferAac,
       );
     } on DioException {
       return const PlayerNoUrl();
