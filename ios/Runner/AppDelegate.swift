@@ -38,6 +38,12 @@ import WebKit
       withId: "djfaraon.pocoyitube.music/discord-login")
     IOSSessionStore.shared.register(
       messenger: engineBridge.applicationRegistrar.messenger())
+    // DJ Pocoyin IA en iPhone: voz nativa AVSpeechSynthesizer en
+    // español por el mismo canal host que Android (speakDj /
+    // stopDjVoice). El ducking lo hace Dart bajando el volumen
+    // del motor antes de hablar y restaurándolo al terminar.
+    DjVoice.shared.register(
+      messenger: engineBridge.applicationRegistrar.messenger())
     // Controles remotos (pantalla bloqueada, AirPods) <-> motor Dart.
     let channel = FlutterMethodChannel(
       name: "djfaraon.pocoyitube.music/ios-remote",
@@ -1024,4 +1030,98 @@ class LoginWebView: NSObject, FlutterPlatformView, WKNavigationDelegate,
       } catch (e) { return null; }
     })()
     """
+}
+
+
+// MARK: - Voz DJ Pocoyin IA (iOS)
+
+/// Voz local del DJ Pocoyin IA: AVSpeechSynthesizer del sistema
+/// en español (es-MX, luego es-US, luego es), sin API ni red.
+/// speakDj responde true solo cuando la presentación terminó de
+/// sonar (Dart restaura el volumen entonces); false si no hay
+/// voz española o se canceló. La música no se pausa: sesión
+/// .playback con .mixWithOthers para convivir con el motor Dart.
+final class DjVoice: NSObject, AVSpeechSynthesizerDelegate {
+  static let shared = DjVoice()
+  private let synthesizer = AVSpeechSynthesizer()
+  private var channel: FlutterMethodChannel?
+  private var pending: FlutterResult?
+
+  func register(messenger: FlutterBinaryMessenger) {
+    synthesizer.delegate = self
+    let channel = FlutterMethodChannel(
+      name: "djfaraon.pocoyitube.music/host", binaryMessenger: messenger)
+    self.channel = channel
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { result(false); return }
+      switch call.method {
+      case "speakDj":
+        let text = (call.arguments as? [String: Any])?["text"] as? String ?? ""
+        self.speak(text, result: result)
+      case "stopDjVoice":
+        self.stop()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func spanishVoice() -> AVSpeechSynthesisVoice? {
+    for language in ["es-MX", "es-US", "es-ES", "es"] {
+      if let voice = AVSpeechSynthesisVoice(language: language) {
+        return voice
+      }
+    }
+    return AVSpeechSynthesisVoice.speechVoices().first {
+      $0.language.hasPrefix("es")
+    }
+  }
+
+  /// Responde false de inmediato si no se puede hablar; si la
+  /// presentación arranca, responde true al terminar de sonar.
+  private func speak(_ text: String, result: @escaping FlutterResult) {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, let voice = spanishVoice() else {
+      result(false); return
+    }
+    stop()
+    pending = result
+    try? AVAudioSession.sharedInstance().setCategory(
+      .playback, mode: .spokenAudio, options: [.mixWithOthers])
+    try? AVAudioSession.sharedInstance().setActive(true)
+    let utterance = AVSpeechUtterance(string: trimmed)
+    utterance.voice = voice
+    utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+    utterance.pitchMultiplier = 1.0
+    utterance.volume = 1.0
+    synthesizer.speak(utterance)
+  }
+
+  private func stop() {
+    if synthesizer.isSpeaking {
+      synthesizer.stopSpeaking(at: .immediate)
+    }
+    finish(false)
+  }
+
+  private func finish(_ spoken: Bool) {
+    let result = pending
+    pending = nil
+    result?(spoken)
+  }
+
+  func speechSynthesizer(
+    _ synthesizer: AVSpeechSynthesizer,
+    didFinish utterance: AVSpeechUtterance
+  ) {
+    finish(true)
+  }
+
+  func speechSynthesizer(
+    _ synthesizer: AVSpeechSynthesizer,
+    didCancel utterance: AVSpeechUtterance
+  ) {
+    finish(false)
+  }
 }
