@@ -20,6 +20,7 @@ import 'features/album/album_page.dart';
 import 'features/artist/artist_page.dart';
 import 'features/library/library_pages.dart';
 import 'features/library/library_song_page.dart';
+import 'features/dj/dj_ai_screen.dart';
 import 'features/downloads/download_sheet.dart';
 import 'features/desktop/desktop_shell.dart';
 import 'features/downloads/downloads_screen.dart';
@@ -142,6 +143,11 @@ class PocoyiScrollBehavior extends MaterialScrollBehavior {
 class PocoyiTubeApp extends ConsumerWidget {
   const PocoyiTubeApp({super.key});
 
+  /// Router real de la app, expuesto para probar que rutas raíz
+  /// como /dj sí están registradas (+113: Page Not Found en A07
+  /// porque el paquete +112 no incluyó este archivo).
+  static GoRouter get router => _router;
+
   static final GoRouter _router = GoRouter(
     // 1.0.9+99: reabrir donde quedó (Buscar/Biblioteca/Radio…).
     initialLocation: switch (SessionStore.current?.tabIndex ?? 0) {
@@ -223,6 +229,30 @@ class PocoyiTubeApp extends ConsumerWidget {
         // movimiento del resto de la app.
         pageBuilder: (context, state) =>
             _libraryPage(context, state, const EditHomeScreen()),
+      ),
+      // 1.0.11+112: DJ Pocoyin IA es reproductor completo, fuera
+      // del shell como /player: sin pastilla de secciones ni
+      // mini-reproductor encima (captura de Linejaque).
+      GoRoute(
+        path: '/dj',
+        pageBuilder: (context, state) => SteadyTransitionPage<void>(
+          fullscreenDialog: true,
+          opaque: false,
+          barrierColor: Colors.transparent,
+          maintainState: true,
+          transitionDuration: MornyeMotion.sheetEnter,
+          reverseTransitionDuration: MornyeMotion.playerClose,
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return MornyeSlideTransition(
+              animation: animation,
+              begin: const Offset(0, 1),
+              curve: MornyeMotion.slowCurve,
+              reverseCurve: Curves.easeInCubic,
+              child: child,
+            );
+          },
+          child: const DjAiScreen(),
+        ),
       ),
       GoRoute(
         path: '/player',
