@@ -11,6 +11,7 @@ import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/mornye_glass_press.dart';
 import '../../widgets/song_row.dart';
+import '../dj/dj_session.dart';
 import 'mixing_cover.dart';
 
 /// La pastilla del mini reproductor (Mornye `mini_player.dart`).
@@ -86,6 +87,9 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
       playerStateProvider.select((state) => state.explicit),
     );
 
+    // +114: mientras Pocoyin habla, el mini reproductor normal lo
+    // muestra como la pista actual (bola verde, no portada).
+    final dj = ref.watch(djSessionProvider);
     final host = ref.read(hostChannelProvider);
     final theme = Theme.of(context);
     final compactAmount = widget.compactAmount;
@@ -137,13 +141,17 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
             RepaintBoundary(
               child: Hero(
                 tag: 'now-playing-artwork',
-                child: MixingCoverImage(
-                  url: thumbnailUrl,
-                  videoId: videoId,
-                  width: MornyeBarSizes.miniCover,
-                  height: MornyeBarSizes.miniCover,
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                child: dj.speaking
+                    ? Center(
+                        child: DjOrb(amplitude: dj.amplitude, baseSize: 24),
+                      )
+                    : MixingCoverImage(
+                        url: thumbnailUrl,
+                        videoId: videoId,
+                        width: MornyeBarSizes.miniCover,
+                        height: MornyeBarSizes.miniCover,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
               ),
             ),
             gap(),
@@ -153,14 +161,14 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   ExplicitTitle(
-                    title: title ?? '',
+                    title: dj.speaking ? 'DJ Pocoyin IA' : (title ?? ''),
                     explicit: explicit,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   Text(
-                    channel ?? '',
+                    dj.speaking ? dj.script : (channel ?? ''),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(

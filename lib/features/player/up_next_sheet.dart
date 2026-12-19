@@ -10,6 +10,7 @@ import '../../core/settings/app_settings.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/song_row.dart';
+import '../dj/dj_session.dart';
 
 /// "Seguir escuchando" — PORT FIEL de Mornye fase 3.4
 /// (`mornye_player_queue.dart`).
@@ -130,6 +131,15 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     // `queue.sublist(start)`): la rola que suena no se lista.
     final start = (player.currentIndex + 1).clamp(0, player.queue.length);
     final upcoming = _upcoming(player.queue, start);
+    // +114: DJ Pocoyin IA aparece como pista en la fila (antes de
+    // las canciones 4, 7, 10...), pero no es canción: no se toca
+    // para reproducir, solo anuncia con la bola verde.
+    final dj = ref.watch(djSessionProvider);
+    final djPositions = dj.active
+        ? djRowPositions(dj.playedCount, upcoming.length).toSet()
+        : const <int>{};
+    final rowCount =
+        upcoming.length + djPositions.length + (dj.speaking ? 1 : 0);
     final autoplayOn = true; // El autoplay lo maneja el host siempre.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -324,9 +334,22 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
               controller: _scroll,
               addAutomaticKeepAlives: false,
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-              itemCount: upcoming.length + (player.radioLoading ? 1 : 0),
+              itemCount: rowCount + (player.radioLoading ? 1 : 0),
               itemExtent: 60,
-              itemBuilder: (context, index) {
+              itemBuilder: (context, rawIndex) {
+                var index = rawIndex;
+                // Fila DJ actual (hablando) arriba de todo.
+                if (dj.speaking && rawIndex == 0) {
+                  return _djRow(theme, dj, current: true);
+                }
+                if (dj.speaking) index--;
+                // Filas DJ antes de su canción.
+                var songIndex = index;
+                for (final pos in djPositions) {
+                  if (pos == songIndex) return _djRow(theme, dj);
+                  if (pos < songIndex) songIndex--;
+                }
+                index = songIndex;
                 if (index >= upcoming.length) {
                   return Center(
                     child: Row(
@@ -393,6 +416,37 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
       ],
     );
   }
+}
+
+Widget _djRow(ThemeData theme, DjSessionState dj, {bool current = false}) {
+  return ListTile(
+    key: ValueKey('upnext-dj-pocoyin-$current-${dj.playedCount}'),
+    contentPadding: const EdgeInsetsDirectional.only(start: 12),
+    minTileHeight: 60,
+    minVerticalPadding: 6,
+    leading: SizedBox(
+      width: 44,
+      height: 44,
+      child: Center(
+        child: DjOrb(amplitude: current ? dj.amplitude : 0.25, baseSize: 26),
+      ),
+    ),
+    title: Text(
+      'DJ Pocoyin IA',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodyLarge?.copyWith(color: Colors.white),
+    ),
+    subtitle: Text(
+      current ? dj.script : 'Presentación con voz',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: Colors.white.withValues(alpha: 0.7),
+      ),
+    ),
+    onTap: null,
+  );
 }
 
 /// Botón de modo de la cola (Mornye `modeButton`): cápsula con fondo

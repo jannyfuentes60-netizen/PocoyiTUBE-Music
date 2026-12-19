@@ -19,6 +19,7 @@ import '../../widgets/mornye_sheet.dart';
 import '../../widgets/artists_line.dart';
 import '../../widgets/song_actions.dart';
 import '../downloads/download_sheet.dart';
+import '../dj/dj_session.dart';
 import 'animated_artwork.dart';
 import 'mixing_cover.dart';
 import 'audio_info_sheet.dart';
@@ -393,7 +394,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         ),
       ),
     );
-    final player = ref.read(playerStateProvider);
+    final realPlayer = ref.read(playerStateProvider);
+    // +114 DJ Pocoyin IA en el reproductor NORMAL: mientras habla
+    // es la pista actual (título DJ Pocoyin IA, guion como artista)
+    // y la bola verde pulsa en el lugar de la portada; al terminar
+    // sigue la canción normal en este mismo reproductor.
+    final dj = ref.watch(djSessionProvider);
+    final player = dj.speaking
+        ? realPlayer.copyWith(title: 'DJ Pocoyin IA', channel: dj.script)
+        : realPlayer;
     final screenSize = MediaQuery.sizeOf(context);
     final isLandscape = screenSize.width > screenSize.height;
 
@@ -405,10 +414,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     final lyricsAsync = ref.watch(
       lyricsProvider((
-        videoId: player.videoId,
-        title: player.title ?? '',
-        artist: player.channel ?? '',
-        durationMs: player.durationMs,
+        videoId: realPlayer.videoId,
+        title: realPlayer.title ?? '',
+        artist: realPlayer.channel ?? '',
+        durationMs: realPlayer.durationMs,
       )),
     );
     final lyrics = lyricsAsync.value;
@@ -497,6 +506,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     ),
                   ),
                 ),
+                if (dj.speaking)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 180),
+                          child: DjOrb(amplitude: dj.amplitude),
+                        ),
+                      ),
+                    ),
+                  ),
                 SafeArea(
                   child: Column(
                     children: <Widget>[
