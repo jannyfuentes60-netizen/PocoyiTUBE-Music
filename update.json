@@ -1,17 +1,17 @@
 {
-    "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.8/pocoyitube.apk",
+    "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.9/pocoyitube.apk",
     "apkUrls": {
-        "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.8/pocoyitube-arm64-v8a.apk",
-        "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.8/pocoyitube-armeabi-v7a.apk",
-        "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.8/pocoyitube.apk",
-        "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.8/pocoyitube-x86_64.apk"
+        "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.9/pocoyitube-arm64-v8a.apk",
+        "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.9/pocoyitube-armeabi-v7a.apk",
+        "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.9/pocoyitube.apk",
+        "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.9/pocoyitube-x86_64.apk"
     },
     "channel": "official",
     "minVersionCode": 1,
-    "notes": "PocoyiTUBE Music 1.0.8: ecualizador nuevo Manual con 7 bandas, presets, preamplificador y balance, o Dinámico con pad de tono Amplio/Enfocado; solo suena el modo seleccionado y el otro se guarda sin sumarse. Mejora DSP por rola al instante y lossless buscando solo en segundo plano, sin retrasar al picar, cambiar o mezclar con AutoMix. Diseño y fluidez renovados: Ajustes como BitChord, liquid glass de Mornye, títulos grandes que colapsan continuo, Ver todo a todo el espacio, solo el botón de 3 puntos en canciones y listas, y arreglos de tacto, scroll, menús, división reproductor/secciones y Buscar con teclado.",
-    "version": "1.0.8",
-    "versionCode": 97,
-    "versionName": "1.0.8",
+    "notes": "PocoyiTUBE Music 1.0.9 oficial: radio infinita desde cualquier canción, artista, álbum o lista, y nueva sección Radio con los mixes de YouTube Music según los gustos de tu cuenta, abriendo como lista completa. Filtrar en todas las listas, álbumes, EPs, singles y mixes. Reproducir siguiente: la canción que elijas suena después de la actual, también en radio. Letra pegada al tiempo de reproducción, completa sin puntos suspensivos y con seguimiento ahí mismo. Arranque más rápido, mixes que abren sin tardar y restauración de sección, canción y posición al reabrir. Y ahora también en iPhone por AltStore, con Liquid Glass nativo.",
+    "version": "1.0.9",
+    "versionCode": 109,
+    "versionName": "1.0.9",
     "windowsUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/windows-prueba/pocoyitube-windows-setup.exe",
     "windowsVersionCode": 34,
     "windowsVersionName": "1.0.2"
