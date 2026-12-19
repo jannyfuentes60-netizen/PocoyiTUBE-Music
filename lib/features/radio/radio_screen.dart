@@ -9,6 +9,7 @@ import '../../widgets/bottom_clearance.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import '../../widgets/profile_glass_button.dart';
+import '../dj/dj_ai_screen.dart';
 import 'radio_mix_page.dart';
 
 /// Radio (1.0.9+99), como BitChord: los mixes que YouTube Music
@@ -148,6 +149,7 @@ class _RadioScreenState extends ConsumerState<RadioScreen> {
                 ),
               ),
             ),
+            const SliverToBoxAdapter(child: DjAiEntryCard()),
             ...mixes.when(
               loading: () => <Widget>[
                 const SliverFillRemaining(
