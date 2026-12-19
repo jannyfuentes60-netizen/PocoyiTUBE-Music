@@ -1,0 +1,90 @@
+name: iOS Simulator Tests
+
+# Pruebas automáticas iOS de PocoyiTUBE Music en simulador iPhone
+# (GitHub Actions macOS, repo público = gratis). Instala/arranca la
+# app real, recorre Inicio/Radio/Biblioteca/Buscar/Ajustes/Cuenta/
+# reproductor y sube capturas PNG + video + logs como artefacto
+# revisable desde el Galaxy A07 (Actions > run > Artifacts).
+# NO publica releases, NO toca update.json ni la oficial.
+# El simulador no sustituye el iPhone real con AltStore.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ flutter-2.0 ]
+    paths:
+      - 'integration_test/**'
+      - 'test_driver/**'
+      - '.github/workflows/ios-simulator-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-tests
+  cancel-in-progress: false
+
+jobs:
+  ios-simulator:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.47.9
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: 'stable'
+          cache: true
+
+      - name: pub get
+        run: flutter pub get
+
+      - name: Analyze harness
+        run: flutter analyze integration_test test_driver
+
+      - name: Elegir y arrancar simulador iPhone
+        id: sim
+        run: |
+          mkdir -p build/ios-simulator-evidence
+          xcrun simctl list devices available | tee build/ios-simulator-evidence/simulators.txt
+          UDID=$(xcrun simctl list devices available | grep -E 'iPhone' | head -1 | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/')
+          echo "Simulador: $UDID"
+          test -n "$UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          flutter devices | tee build/ios-simulator-evidence/flutter-devices.txt
+
+      - name: Recorrido con capturas, video y logs
+        run: |
+          UDID='${{ steps.sim.outputs.udid }}'
+          mkdir -p build/ios-simulator-screenshots build/ios-simulator-evidence
+          xcrun simctl io "$UDID" recordVideo --codec=h264 build/ios-simulator-evidence/recorrido.mp4 &
+          REC=$!
+          set +e
+          flutter drive \
+            --driver=test_driver/integration_test.dart \
+            --target=integration_test/ios_simulator_tour_test.dart \
+            -d "$UDID" 2>&1 | tee build/ios-simulator-evidence/flutter-drive.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          kill -INT $REC || true
+          sleep 3
+          xcrun simctl spawn "$UDID" log show --last 15m --style compact \
+            > build/ios-simulator-evidence/simulator.log 2>&1 || true
+          ls -lh build/ios-simulator-screenshots build/ios-simulator-evidence || true
+          exit $STATUS
+
+      - name: Subir evidencia (capturas, video, logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocoyiTUBE-iOS-Simulator-Evidence
+          path: |
+            build/ios-simulator-screenshots/
+            build/ios-simulator-evidence/
+          retention-days: 14
+          if-no-files-found: warn
