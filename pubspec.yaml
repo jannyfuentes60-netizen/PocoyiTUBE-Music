@@ -26,7 +26,7 @@ publish_to: 'none'
 # flutter-2.0) EN EL MISMO PUSH: versionName, versionCode y notes. Si no,
 # la app vieja no se entera de la versión nueva. `minVersionCode` en ese
 # archivo es lo que vuelve obligatoria una actualización.
-version: 1.0.11+112 # PRUEBA: DJ Pocoyin IA reproductor completo sin pastillas, sin <unknown> ni duplicados; voces grabadas Jorge/Guy, update.json sigue en la 1.0.10 oficial
+version: 1.0.11+113 # PRUEBA: corrige ruta /dj DJ Pocoyin IA fuera del shell; update.json sigue en la 1.0.10 oficial
 
 environment:
   sdk: ^3.13.7
