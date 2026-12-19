@@ -1,6 +1,6 @@
 import '../../core/models/media.dart';
 
-/// DJ Pocoyin IA (1.0.11+111, prueba): fila personalizada SIN API pagada
+/// DJ Pocoyin IA (1.0.11+112, prueba): fila personalizada SIN API pagada
 /// ni modelo externo. La "inteligencia" es local y honesta:
 /// puntúa canciones por historial reciente, favoritos, descargas,
 /// listas propias y los mixes que YouTube Music ya hace según los
@@ -26,10 +26,52 @@ class DjQueue {
   bool get isEmpty => tracks.isEmpty;
 }
 
+/// Nombre de artista usable en pantalla/guion, o '' si el dato es
+/// un placeholder. +112 (captura de Linejaque): YouTube a veces
+/// manda literalmente unknown entre ángulos y salía en el guion.
+String djCleanArtist(String? raw) {
+  final name = (raw ?? '').trim();
+  final lower = name.toLowerCase();
+  if (name.isEmpty ||
+      lower == '<unknown>' ||
+      lower == 'unknown' ||
+      lower == 'desconocido' ||
+      lower == 'null' ||
+      lower == 'artista desconocido') {
+    return '';
+  }
+  return name;
+}
+
 String _artistOf(MediaItem item) {
-  final artists = item.displayArtists;
-  if (artists.isNotEmpty) return artists.first.name.trim();
-  return item.channel.trim();
+  for (final artist in item.displayArtists) {
+    final clean = djCleanArtist(artist.name);
+    if (clean.isNotEmpty) return clean;
+  }
+  return djCleanArtist(item.channel);
+}
+
+/// Clave de canción para no repetir la misma rola con otro id
+/// (captura +111: "Mueve La Pompa" y "Metrose..." salían dos
+/// veces en Sigue). Solo letras/números, sin emoji ni signos.
+String djTitleKey(String title) => title
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9áéíóúñü ]'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+/// Siguientes sin duplicados (ni por id ni por título).
+List<MediaItem> djUpcoming(DjQueue queue, int currentIndex, {int limit = 5}) {
+  final seen = <String>{};
+  final result = <MediaItem>[];
+  for (final track in queue.tracks.skip(
+    currentIndex < 0 ? 1 : currentIndex + 1,
+  )) {
+    if (!seen.add(djTitleKey(track.title))) continue;
+    result.add(track);
+    if (result.length >= limit) break;
+  }
+  return result;
 }
 
 int _hash(String value) {
@@ -91,22 +133,22 @@ DjQueue buildDjQueue(
     });
 
   final queue = <MediaItem>[];
+  final queuedTitles = <String>{};
   final perArtist = <String, int>{};
   final pool = List<MediaItem>.of(ranked);
   while (queue.length < limit && pool.isNotEmpty) {
     final lastArtist = queue.isEmpty ? '' : _artistOf(queue.last).toLowerCase();
-    var index = pool.indexWhere((item) {
-      final artist = _artistOf(item).toLowerCase();
-      return artist != lastArtist && (perArtist[artist] ?? 0) < 3;
-    });
-    if (index < 0) {
-      index = pool.indexWhere(
-        (item) => (perArtist[_artistOf(item).toLowerCase()] ?? 0) < 3,
-      );
-    }
+    bool usable(MediaItem item) =>
+        !queuedTitles.contains(djTitleKey(item.title)) &&
+        (perArtist[_artistOf(item).toLowerCase()] ?? 0) < 3;
+    var index = pool.indexWhere(
+      (item) => usable(item) && _artistOf(item).toLowerCase() != lastArtist,
+    );
+    if (index < 0) index = pool.indexWhere(usable);
     if (index < 0) break;
     final next = pool.removeAt(index);
     queue.add(next);
+    queuedTitles.add(djTitleKey(next.title));
     final artist = _artistOf(next).toLowerCase();
     perArtist[artist] = (perArtist[artist] ?? 0) + 1;
   }
@@ -129,8 +171,17 @@ DjQueue buildDjQueue(
 }
 
 String _artistsText(MediaItem item) {
-  final names = item.displayArtists.map((a) => a.name).toList();
-  if (names.isEmpty) return item.channel;
+  final seen = <String>{};
+  final names = <String>[
+    for (final a in item.displayArtists)
+      if (djCleanArtist(a.name).isNotEmpty &&
+          seen.add(djCleanArtist(a.name).toLowerCase()))
+        djCleanArtist(a.name),
+  ];
+  if (names.isEmpty) {
+    final channel = djCleanArtist(item.channel);
+    return channel;
+  }
   if (names.length == 1) return names.first;
   return '${names.sublist(0, names.length - 1).join(', ')} y ${names.last}';
 }
@@ -151,9 +202,11 @@ String djIntroScript(DjQueue queue) {
   final tastes = queue.topArtists.isEmpty
       ? ''
       : ' Hoy suena mucho de ${queue.topArtists.join(', ')}.';
+  final artist = _artistsText(first);
   return 'Hola, soy DJ Pocoyin IA, tu DJ de PocoyiTUBE Music. '
       'Armé esta sesión con tu historial y tus gustos.$tastes '
-      'Empezamos con ${first.title}, de ${_artistsText(first)}, '
+      'Empezamos con ${first.title}'
+      '${artist.isEmpty ? '' : ', de $artist'}, '
       '${_reasonText(queue.reasons[first.id])}.';
 }
 
@@ -168,6 +221,8 @@ String djBlockScript(DjQueue queue, int index) {
     'Siguiente bloque, entra',
   ];
   final opener = openers[(index ~/ 4) % openers.length];
-  return '$opener ${item.title}, de ${_artistsText(item)}, '
+  final artist = _artistsText(item);
+  return '$opener ${item.title}'
+      '${artist.isEmpty ? '' : ', de $artist'}, '
       '${_reasonText(queue.reasons[item.id])}.';
 }
