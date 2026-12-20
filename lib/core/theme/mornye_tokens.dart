@@ -364,67 +364,6 @@ abstract final class PocoyiTheme {
   );
 }
 
-extension PocoyiExpressiveTheme on PocoyiTheme {
-  static ThemeData expressive(ColorScheme scheme) {
-    final base = scheme.brightness == Brightness.dark
-        ? PocoyiTheme.dark
-        : PocoyiTheme.light;
-    return base.copyWith(
-      colorScheme: scheme,
-      scaffoldBackgroundColor: scheme.surface,
-      splashColor: scheme.primary.withValues(alpha: 0.12),
-      highlightColor: scheme.primary.withValues(alpha: 0.08),
-      cardTheme: CardThemeData(
-        color: scheme.surfaceContainer,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      ),
-      chipTheme: ChipThemeData(
-        backgroundColor: scheme.secondaryContainer,
-        selectedColor: scheme.primaryContainer,
-        shape: const StadiumBorder(),
-        side: BorderSide.none,
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: scheme.surfaceContainer,
-        indicatorColor: scheme.secondaryContainer,
-        elevation: 0,
-      ),
-      sliderTheme: SliderThemeData(
-        activeTrackColor: scheme.primary,
-        inactiveTrackColor: scheme.surfaceContainerHighest,
-        thumbColor: scheme.primary,
-        trackHeight: 6,
-      ),
-      switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? scheme.onPrimary
-              : scheme.outline,
-        ),
-        trackColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? scheme.primary
-              : scheme.surfaceContainerHighest,
-        ),
-      ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: scheme.primary,
-        linearTrackColor: scheme.surfaceContainerHighest,
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
-          minimumSize: const Size(64, 56),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Radios Mornye (§6.4).
 abstract final class MornyeRadii {
