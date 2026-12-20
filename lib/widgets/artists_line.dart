@@ -34,15 +34,21 @@ class _ArtistsLineState extends State<ArtistsLine>
 
   String get _joined => widget.artists.map((a) => a.name).join(', ');
 
-  double _measure(String text, TextScaler scaler) {
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: widget.style),
-      textDirection: TextDirection.ltr,
-      textScaler: scaler,
-      maxLines: 1,
-    )..layout();
-    return painter.width;
-  }
+  TextPainter _painter(String text, TextScaler scaler) => TextPainter(
+    text: TextSpan(text: text, style: widget.style),
+    textDirection: TextDirection.ltr,
+    textScaler: scaler,
+    maxLines: 1,
+  )..layout();
+
+  double _measure(String text, TextScaler scaler) =>
+      _painter(text, scaler).width;
+
+  /// Alto real de una línea con este estilo (run iOS #6): la
+  /// marquesina necesita altura finita propia, porque el padre
+  /// puede dar h=Infinity (columna del reproductor) y el
+  /// OverflowBox heredaba ese infinito: Size(238, Infinity).
+  double _lineHeight(TextScaler scaler) => _painter('Ag', scaler).height;
 
   void _syncController() {
     final overflow = _contentWidth > _viewportWidth + 1;
@@ -98,35 +104,46 @@ class _ArtistsLineState extends State<ArtistsLine>
         });
         if (!overflow) return _row();
         final distance = _contentWidth + _gap;
-        return ClipRect(
-          child: AnimatedBuilder(
-            animation: _controller ?? const AlwaysStoppedAnimation(0),
-            builder: (context, _) {
-              final value = _controller?.value ?? 0;
-              // 18% del ciclo en pausa al inicio; luego recorrido
-              // continuo y vuelta limpia al principio.
-              final progress = value < 0.18 ? 0.0 : (value - 0.18) / 0.82;
-              final offset = -progress * distance;
-              return Transform.translate(
-                offset: Offset(offset, 0),
-                // OverflowBox: la marquesina mide más que el
-                // viewport a propósito; sin esto RenderFlex
-                // reporta overflow (run iOS #5, 856px).
-                child: OverflowBox(
-                  alignment: Alignment.centerLeft,
-                  minWidth: 0,
-                  maxWidth: double.infinity,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      _row(),
-                      const SizedBox(width: _gap),
-                      _row(),
-                    ],
+        final lineHeight = _lineHeight(scaler);
+        // Altura finita explícita (run iOS #6): sin esto, con el
+        // padre dando h=Infinity, el OverflowBox quedaba
+        // Size(238, Infinity) y tronaba el layout.
+        return SizedBox(
+          height: lineHeight,
+          child: ClipRect(
+            child: AnimatedBuilder(
+              animation: _controller ?? const AlwaysStoppedAnimation(0),
+              builder: (context, _) {
+                final value = _controller?.value ?? 0;
+                // 18% del ciclo en pausa al inicio; luego recorrido
+                // continuo y vuelta limpia al principio.
+                final progress = value < 0.18 ? 0.0 : (value - 0.18) / 0.82;
+                final offset = -progress * distance;
+                return Transform.translate(
+                  offset: Offset(offset, 0),
+                  // OverflowBox: la marquesina mide más que el
+                  // viewport a propósito; sin esto RenderFlex
+                  // reporta overflow (run iOS #5, 856px).
+                  child: OverflowBox(
+                    alignment: Alignment.centerLeft,
+                    minWidth: 0,
+                    maxWidth: double.infinity,
+                    // Ancho libre, alto acotado a la línea: ni
+                    // overflow de 856px (#5) ni alto infinito (#6).
+                    minHeight: 0,
+                    maxHeight: lineHeight,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        _row(),
+                        const SizedBox(width: _gap),
+                        _row(),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         );
       },
