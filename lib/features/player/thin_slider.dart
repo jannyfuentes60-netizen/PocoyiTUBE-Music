@@ -42,23 +42,27 @@ class MornyeSeekSlider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: 44,
-      child: SliderTheme(
-        data: SliderTheme.of(context).copyWith(
-          trackHeight: 6,
-          trackShape: const RoundedRectSliderTrackShape(),
-          activeTrackColor: colorScheme.onSurface,
-          inactiveTrackColor: colorScheme.onSurface.withValues(alpha: 0.18),
-          thumbShape: SliderComponentShape.noThumb,
-          overlayShape: SliderComponentShape.noOverlay,
-        ),
-        child: Slider(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          value: value.clamp(0.0, 1.0),
-          onChanged: onChanged,
-          onChangeStart: onChangeStart,
-          onChangeEnd: onChangeEnd,
+    // +116: la posición actualiza el slider en vivo; su capa no
+    // ensucia la del reproductor (portada/vidrio).
+    return RepaintBoundary(
+      child: SizedBox(
+        height: 44,
+        child: SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 6,
+            trackShape: const RoundedRectSliderTrackShape(),
+            activeTrackColor: colorScheme.onSurface,
+            inactiveTrackColor: colorScheme.onSurface.withValues(alpha: 0.18),
+            thumbShape: SliderComponentShape.noThumb,
+            overlayShape: SliderComponentShape.noOverlay,
+          ),
+          child: Slider(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            value: value.clamp(0.0, 1.0),
+            onChanged: onChanged,
+            onChangeStart: onChangeStart,
+            onChangeEnd: onChangeEnd,
+          ),
         ),
       ),
     );
@@ -80,40 +84,42 @@ class MornyeVolumeSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: MornyePlayer.volumeHeight,
-      child: Row(
-        children: <Widget>[
-          Icon(
-            CupertinoIcons.speaker_fill,
-            size: 16,
-            color: Colors.white.withValues(alpha: 0.54),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: MornyePlayer.volumeTrackHeight,
-                trackShape: const RoundedRectSliderTrackShape(),
-                activeTrackColor: Colors.white.withValues(alpha: 0.70),
-                inactiveTrackColor: Colors.white.withValues(alpha: 0.12),
-                thumbShape: SliderComponentShape.noThumb,
-                overlayShape: SliderComponentShape.noOverlay,
-              ),
-              child: Slider(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                value: value.clamp(0.0, 1.0),
-                onChanged: onChanged,
+    return RepaintBoundary(
+      child: SizedBox(
+        height: MornyePlayer.volumeHeight,
+        child: Row(
+          children: <Widget>[
+            Icon(
+              CupertinoIcons.speaker_fill,
+              size: 16,
+              color: Colors.white.withValues(alpha: 0.54),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: MornyePlayer.volumeTrackHeight,
+                  trackShape: const RoundedRectSliderTrackShape(),
+                  activeTrackColor: Colors.white.withValues(alpha: 0.70),
+                  inactiveTrackColor: Colors.white.withValues(alpha: 0.12),
+                  thumbShape: SliderComponentShape.noThumb,
+                  overlayShape: SliderComponentShape.noOverlay,
+                ),
+                child: Slider(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  value: value.clamp(0.0, 1.0),
+                  onChanged: onChanged,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Icon(
-            CupertinoIcons.speaker_3_fill,
-            size: 16,
-            color: Colors.white.withValues(alpha: 0.54),
-          ),
-        ],
+            const SizedBox(width: 10),
+            Icon(
+              CupertinoIcons.speaker_3_fill,
+              size: 16,
+              color: Colors.white.withValues(alpha: 0.54),
+            ),
+          ],
+        ),
       ),
     );
   }

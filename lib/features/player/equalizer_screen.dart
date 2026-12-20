@@ -839,133 +839,139 @@ class _BandSlider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: value),
-      duration: animate ? const Duration(milliseconds: 240) : Duration.zero,
-      curve: Curves.easeOutCubic,
-      builder: (context, shown, child) {
-        return Column(
-          children: <Widget>[
-            SizedBox(
-              height: 24,
-              child: Text(
-                _EqualizerScreenState._formatDb(shown),
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final height = constraints.maxHeight;
-                  final thumbY = (1 - (shown + 12) / 24) * height;
-                  void update(Offset local) {
-                    final raw =
-                        (1 - (local.dy / height).clamp(0.0, 1.0)) * 24 - 12;
-                    final snapped = _EqualizerScreenState._snapDb(raw);
-                    if ((snapped - value).abs() >= 0.5 || snapped == 0) {
-                      if (snapped == 0 && value != 0) {
-                        HapticFeedback.selectionClick();
-                      }
-                      onChanged(snapped);
-                    }
-                  }
-
-                  return Semantics(
-                    slider: true,
-                    label: '$label Hz',
-                    value: '${_EqualizerScreenState._formatDb(value)} dB',
-                    increasedValue:
-                        '${_EqualizerScreenState._formatDb(math.min(12, value + 0.5))} dB',
-                    decreasedValue:
-                        '${_EqualizerScreenState._formatDb(math.max(-12, value - 0.5))} dB',
-                    onIncrease: () => onChanged(math.min(12, value + 0.5)),
-                    onDecrease: () => onChanged(math.max(-12, value - 0.5)),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (details) => update(details.localPosition),
-                      onTapUp: (_) => onChangeEnd(),
-                      onVerticalDragStart: (details) =>
-                          update(details.localPosition),
-                      onVerticalDragUpdate: (details) =>
-                          update(details.localPosition),
-                      onVerticalDragEnd: (_) => onChangeEnd(),
-                      onVerticalDragCancel: onChangeEnd,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: <Widget>[
-                          Container(
-                            width: 6,
-                            height: height,
-                            decoration: BoxDecoration(
-                              color: scheme.onSurface.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                          Positioned(
-                            top: height / 2 - 0.5,
-                            width: 18,
-                            height: 1,
-                            child: ColoredBox(
-                              color: scheme.onSurface.withValues(alpha: 0.28),
-                            ),
-                          ),
-                          Positioned(
-                            top: math.min(
-                              height / 2,
-                              thumbY.clamp(0.0, height),
-                            ),
-                            width: 6,
-                            height: (thumbY - height / 2).abs(),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: scheme.primary,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            top: thumbY.clamp(0.0, height) - 15,
-                            child: Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: scheme.onSurface,
-                                shape: BoxShape.circle,
-                                boxShadow: <BoxShadow>[
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.28),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            SizedBox(
-              height: 26,
-              child: Center(
+    // +116: cada banda en su capa; animar un preset (10 bandas a
+    // la vez) no repinta la tarjeta completa del ecualizador.
+    return RepaintBoundary(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: value),
+        duration: animate ? const Duration(milliseconds: 240) : Duration.zero,
+        curve: Curves.easeOutCubic,
+        builder: (context, shown, child) {
+          return Column(
+            children: <Widget>[
+              SizedBox(
+                height: 24,
                 child: Text(
-                  label,
+                  _EqualizerScreenState._formatDb(shown),
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
-            ),
-          ],
-        );
-      },
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final height = constraints.maxHeight;
+                    final thumbY = (1 - (shown + 12) / 24) * height;
+                    void update(Offset local) {
+                      final raw =
+                          (1 - (local.dy / height).clamp(0.0, 1.0)) * 24 - 12;
+                      final snapped = _EqualizerScreenState._snapDb(raw);
+                      if ((snapped - value).abs() >= 0.5 || snapped == 0) {
+                        if (snapped == 0 && value != 0) {
+                          HapticFeedback.selectionClick();
+                        }
+                        onChanged(snapped);
+                      }
+                    }
+
+                    return Semantics(
+                      slider: true,
+                      label: '$label Hz',
+                      value: '${_EqualizerScreenState._formatDb(value)} dB',
+                      increasedValue:
+                          '${_EqualizerScreenState._formatDb(math.min(12, value + 0.5))} dB',
+                      decreasedValue:
+                          '${_EqualizerScreenState._formatDb(math.max(-12, value - 0.5))} dB',
+                      onIncrease: () => onChanged(math.min(12, value + 0.5)),
+                      onDecrease: () => onChanged(math.max(-12, value - 0.5)),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (details) => update(details.localPosition),
+                        onTapUp: (_) => onChangeEnd(),
+                        onVerticalDragStart: (details) =>
+                            update(details.localPosition),
+                        onVerticalDragUpdate: (details) =>
+                            update(details.localPosition),
+                        onVerticalDragEnd: (_) => onChangeEnd(),
+                        onVerticalDragCancel: onChangeEnd,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: <Widget>[
+                            Container(
+                              width: 6,
+                              height: height,
+                              decoration: BoxDecoration(
+                                color: scheme.onSurface.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                            Positioned(
+                              top: height / 2 - 0.5,
+                              width: 18,
+                              height: 1,
+                              child: ColoredBox(
+                                color: scheme.onSurface.withValues(alpha: 0.28),
+                              ),
+                            ),
+                            Positioned(
+                              top: math.min(
+                                height / 2,
+                                thumbY.clamp(0.0, height),
+                              ),
+                              width: 6,
+                              height: (thumbY - height / 2).abs(),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              top: thumbY.clamp(0.0, height) - 15,
+                              child: Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: scheme.onSurface,
+                                  shape: BoxShape.circle,
+                                  boxShadow: <BoxShadow>[
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.28,
+                                      ),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              SizedBox(
+                height: 26,
+                child: Center(
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
