@@ -167,7 +167,7 @@ class MornyeContextMenu extends StatelessWidget {
     if (!showGlass) {
       return Material(color: Colors.transparent, child: content);
     }
-    return MornyeGlassPanel.overlay(radius: 28, child: content);
+    return MornyeGlassPanel.overlay(radius: 28, refracts: false, highlightBorder: true, child: content);
   }
 }
 
@@ -286,12 +286,8 @@ class _MenuRow extends StatelessWidget {
         : action.selected
         ? theme.colorScheme.primary
         : theme.colorScheme.onSurface;
-    return MornyeGlassPress(
-      radius: 12,
-      cancelOnDrag: true,
-      paintLight: false,
-      enabled: action.onPressed != null,
-      child: Material(
+    // +115: fila sin deformación por fila; highlight simple.
+    return Material(
         color: Colors.transparent,
         child: InkWell(
           // 1.0.8+94: sin InkRipple/highlight compitiendo con el
@@ -385,7 +381,6 @@ class _MenuRow extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }
@@ -635,43 +630,40 @@ class _PouringMenuState extends State<_PouringMenu> {
               height: currentHeight,
               child: IgnorePointer(
                 child: RepaintBoundary(
+                  // +115: superficie grande = blur agrupado Mornye,
+                  // no lente premium por píxel redimensionándose.
+                  // En Moto G 5G 2023 la lente iba a ~2 fps aunque
+                  // el resto volaba; tinte/velo/borde/sombra iguales.
                   child: MornyeGlassPanel.overlay(
                     radius: radius,
+                    refracts: false,
+                    highlightBorder: true,
                     child: const SizedBox.expand(),
                   ),
                 ),
               ),
             ),
+            // +115: contenido fijo en sitio final, solo cambia el
+            // clip; sin OverflowBox/Transform por frame.
             Positioned(
-              left: currentLeft,
-              top: currentTop,
-              width: currentWidth,
-              height: currentHeight,
+              left: widget.left,
+              top: widget.top,
+              width: widget.width,
+              height: restingHeight,
               child: IgnorePointer(
-                // Como Mornye: las filas aceptan toques desde el
-                // 38% de la apertura; al cerrar, ya no.
                 ignoring: closing || animation.value < 0.38,
-                child: ClipRRect(
-                  // 1.0.9+100: recorte duro; el anti-alias del clip
-                  // se re-rasterizaba en cada frame del scroll.
+                child: ClipPath(
                   clipBehavior: Clip.hardEdge,
-                  borderRadius: BorderRadius.circular(radius),
-                  child: OverflowBox(
-                    alignment: Alignment.topLeft,
-                    minWidth: widget.width,
-                    maxWidth: widget.width,
-                    minHeight: 0,
-                    maxHeight: widget.maxHeight,
-                    // El contenido queda quieto en su sitio final
-                    // en pantalla; el recorte lo va revelando.
-                    child: Transform.translate(
-                      offset: Offset(
-                        widget.left - currentLeft,
-                        widget.top - currentTop,
-                      ),
-                      child: content,
+                  clipper: _PourClipper(
+                    rect: Rect.fromLTWH(
+                      currentLeft - widget.left,
+                      currentTop - widget.top,
+                      currentWidth,
+                      currentHeight,
                     ),
+                    radius: radius,
                   ),
+                  child: content,
                 ),
               ),
             ),
@@ -680,4 +672,16 @@ class _PouringMenuState extends State<_PouringMenu> {
       },
     );
   }
+}
+
+class _PourClipper extends CustomClipper<Path> {
+  const _PourClipper({required this.rect, required this.radius});
+  final Rect rect;
+  final double radius;
+  @override
+  Path getClip(Size size) => Path()
+    ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
+  @override
+  bool shouldReclip(_PourClipper old) =>
+      rect != old.rect || radius != old.radius;
 }
