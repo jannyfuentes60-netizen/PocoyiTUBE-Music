@@ -30,9 +30,7 @@ void main() {
 
   Future<void> shot(String name) async {
     try {
-      await binding
-          .takeScreenshot(name)
-          .timeout(const Duration(seconds: 15));
+      await binding.takeScreenshot(name).timeout(const Duration(seconds: 15));
       mark('captura $name');
     } catch (e) {
       mark('captura $name falló: $e');
@@ -64,15 +62,14 @@ void main() {
     await shot('app-01-inicio');
 
     Future<bool> tapText(String text, {bool last = false}) async {
-      final finder = find.text(text);
+      final finder = find.text(text).hitTestable();
       if (finder.evaluate().isEmpty) {
         failures.add('No se encontró: $text');
         mark('FALTA $text');
         dumpTexts();
         return false;
       }
-      await tester.tap(last ? finder.last : finder.first,
-          warnIfMissed: false);
+      await tester.tap(last ? finder.last : finder.first, warnIfMissed: false);
       await settle(tester, 3);
       return true;
     }
@@ -92,22 +89,36 @@ void main() {
       await settle(tester, 8);
       mark('02b-dj-pocoyin');
       await shot('app-02b-dj-pocoyin');
-      final enDj =
-          find.textContaining('DJ Pocoyin IA').evaluate().isNotEmpty;
-      final haySalir = find.textContaining('Salir').evaluate().isNotEmpty;
-      final sinHistorial =
-          find.textContaining('historial').evaluate().isNotEmpty;
+      final enDj = find.textContaining('DJ Pocoyin IA').evaluate().isNotEmpty;
+      final haySalir =
+          find.textContaining('Salir').evaluate().isNotEmpty ||
+          find.byIcon(Icons.close).hitTestable().evaluate().isNotEmpty;
+      final sinHistorial = find
+          .textContaining('historial')
+          .evaluate()
+          .isNotEmpty;
       if (!enDj || (!haySalir && !sinHistorial)) {
         failures.add('DJ Pocoyin IA no mostró pantalla ni controles');
         dumpTexts();
       } else {
-        mark(haySalir
-            ? 'DJ Pocoyin pantalla y controles visibles; voz/audio no verificables en simulador'
-            : 'DJ Pocoyin sin historial en el runner, mensaje honesto visible');
+        mark(
+          haySalir
+              ? 'DJ Pocoyin pantalla y controles visibles; voz/audio no verificables en simulador'
+              : 'DJ Pocoyin sin historial en el runner, mensaje honesto visible',
+        );
       }
       if (haySalir) {
-        await tester.tap(find.textContaining('Salir').first,
-            warnIfMissed: false);
+        final salir = find.textContaining('Salir').hitTestable();
+        if (salir.evaluate().isNotEmpty) {
+          await tester.tap(salir.first, warnIfMissed: false);
+        } else {
+          // DJ vive en el reproductor normal (+114): se sale
+          // cerrando el reproductor, ya no hay botón Salir.
+          await tester.tap(
+            find.byIcon(Icons.close).hitTestable().first,
+            warnIfMissed: false,
+          );
+        }
         await settle(tester, 2);
         mark('02c-dj-salir');
         await shot('app-02c-dj-salir');
@@ -135,8 +146,7 @@ void main() {
       await settle(tester, 10);
       mark('05-buscar-resultados');
       await shot('app-05-buscar');
-      final hayResultado =
-          find.textContaining('Payaso').evaluate().isNotEmpty;
+      final hayResultado = find.textContaining('Payaso').evaluate().isNotEmpty;
       if (hayResultado) {
         mark('buscar con resultados reales');
       } else {
@@ -154,10 +164,32 @@ void main() {
     await settle(tester, 2);
 
     // Perfil/Ajustes por icono persona; respaldo: esquina superior.
-    final person = find.byIcon(CupertinoIcons.person);
-    if (person.evaluate().isNotEmpty) {
-      await tester.tap(person.first, warnIfMissed: false);
-    } else {
+    // hitTestable: las pestañas inactivas siguen montadas y su
+    // personita oculta era la primera (run #5: tap a widget
+    // tapado, nunca abrió Ajustes y el dump quedó en Radio).
+    for (var intento = 0; intento < 3; intento++) {
+      if (find
+          .textContaining('Cuenta y integraciones')
+          .hitTestable()
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
+      final person = find.byIcon(CupertinoIcons.person).hitTestable();
+      if (person.evaluate().isNotEmpty) {
+        await tester.tap(person.first, warnIfMissed: false);
+        await settle(tester, 3);
+        if (find.textContaining('Ajustes').evaluate().isNotEmpty ||
+            find.textContaining('Cuenta').evaluate().isNotEmpty) {
+          break;
+        }
+      } else {
+        break;
+      }
+    }
+    final person = find.byIcon(CupertinoIcons.person).hitTestable();
+    if (person.evaluate().isEmpty &&
+        find.textContaining('Ajustes').evaluate().isEmpty) {
       final size = tester.view.physicalSize / tester.view.devicePixelRatio;
       await tester.tapAt(Offset(size.width - 36, 64));
     }
@@ -174,13 +206,16 @@ void main() {
     // grande la empuja fuera de pantalla.
     final cuenta = find.textContaining('Cuenta y integraciones');
     if (cuenta.evaluate().isEmpty) {
-      final scrollable = find.byType(Scrollable);
+      final scrollable = find.byType(Scrollable).hitTestable();
       if (scrollable.evaluate().isNotEmpty) {
         try {
-          await tester.scrollUntilVisible(cuenta, 200,
-              scrollable: scrollable.first,
-              maxScrolls: 10,
-              duration: const Duration(milliseconds: 300));
+          await tester.scrollUntilVisible(
+            cuenta,
+            200,
+            scrollable: scrollable.first,
+            maxScrolls: 10,
+            duration: const Duration(milliseconds: 300),
+          );
         } catch (_) {}
         await settle(tester, 1);
       }
@@ -188,7 +223,7 @@ void main() {
     if (cuenta.evaluate().isNotEmpty) {
       await tester.ensureVisible(cuenta.first);
       await settle(tester, 1);
-      await tester.tap(cuenta.first, warnIfMissed: false);
+      await tester.tap(cuenta.hitTestable().first, warnIfMissed: false);
       await settle(tester, 3);
     } else {
       failures.add('No se encontró: Cuenta y integraciones');
@@ -208,5 +243,3 @@ void main() {
     expect(failures, isEmpty, reason: failures.join(' · '));
   }, timeout: const Timeout(Duration(minutes: 4)));
 }
-// iOS Simulator Tests para PocoyiTUBE Music 1.0.11+118 (iOS no oficial).
-
