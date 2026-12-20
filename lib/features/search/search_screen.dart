@@ -87,6 +87,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Timer? _suggestTimer;
   int _suggestSeq = 0;
 
+  /// +117: campo y tarjeta de sugerencias comparten grupo TapRegion.
+  /// Sin esto, picar una sugerencia era tap-outside: el campo perdía
+  /// foco al bajar el dedo, las sugerencias desaparecían (volvía a
+  /// Recientes) y el toque nunca completaba, así que no buscaba nada.
+  final Object _searchTapGroup = Object();
+
   @override
   void initState() {
     super.initState();
@@ -141,14 +147,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     });
   }
 
+  void Function()? _cancelPrebuffer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // +117: guardar el host fuera de dispose; usar ref ahí truena
+    // (widget ya desmontado, visto en el test de sugerencias).
+    final host = ref.read(hostChannelProvider);
+    _cancelPrebuffer =
+        () => unawaited(host.prebufferVisible(const <MediaItem>[]));
+  }
+
   @override
   void dispose() {
     _suggestTimer?.cancel();
     // Fase 3.12: cancelar el pre-buffer de visibles al salir de
     // Buscar (la lista ya no vale).
-    unawaited(
-      ref.read(hostChannelProvider).prebufferVisible(const <MediaItem>[]),
-    );
+    _cancelPrebuffer?.call();
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -383,6 +399,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             focusNode: _focusNode,
                             textInputAction: TextInputAction.search,
                             onSubmitted: (_) => _submit(),
+                            groupId: _searchTapGroup,
                             onTapOutside: (_) => _focusNode.unfocus(),
                             decoration: InputDecoration(
                               hintText: context.s.searchSongsArtistsLists,
@@ -461,17 +478,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
             if (_showSuggestions && query.isNotEmpty)
               SliverToBoxAdapter(
-                child: _SuggestionsCard(
-                  query: query,
-                  suggestions: _suggestions,
-                  glassEnabled: glassEnabled,
-                  onPick: _runQuery,
-                  onFill: (text) {
-                    _controller.text = text;
-                    _controller.selection = TextSelection.collapsed(
-                      offset: text.length,
-                    );
-                  },
+                child: TapRegion(
+                  groupId: _searchTapGroup,
+                  child: _SuggestionsCard(
+                    query: query,
+                    suggestions: _suggestions,
+                    glassEnabled: glassEnabled,
+                    onPick: _runQuery,
+                    onFill: (text) {
+                      _controller.text = text;
+                      _controller.selection = TextSelection.collapsed(
+                        offset: text.length,
+                      );
+                    },
+                  ),
                 ),
               )
             else if (!_searched && !_searching)
