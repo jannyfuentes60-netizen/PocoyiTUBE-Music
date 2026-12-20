@@ -22,6 +22,7 @@ import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
 import 'visible_songs.dart';
 import '../../widgets/pocoyi_pressable.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Inicio fusionado BitChord + Mornye (fase 3.3).
 ///
@@ -641,7 +642,7 @@ class _EmptyHome extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(
+            PocoyiIcon(
               Icons.music_note,
               size: 52,
               color: theme.colorScheme.onSurfaceVariant,
@@ -687,7 +688,7 @@ class _EditHomeButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: TextButton.icon(
-        icon: const Icon(Icons.tune),
+        icon: const PocoyiIcon(Icons.tune),
         label: Text(context.s.editHome),
         onPressed: () => context.push('/edit-home'),
       ),

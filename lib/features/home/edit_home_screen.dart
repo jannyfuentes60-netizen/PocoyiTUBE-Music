@@ -6,6 +6,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/mornye_sheet.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Edit Home: orden y visibilidad de las 5 secciones del inicio.
 ///
@@ -216,7 +217,7 @@ class _EditHomeScreenState extends ConsumerState<EditHomeScreen> {
                                 index: index,
                                 child: SizedBox.square(
                                   dimension: 48,
-                                  child: Icon(
+                                  child: PocoyiIcon(
                                     Icons.drag_handle,
                                     color: colorScheme.onSurfaceVariant,
                                   ),
@@ -239,7 +240,7 @@ class _EditHomeScreenState extends ConsumerState<EditHomeScreen> {
                     borderRadius: BorderRadius.circular(16),
                     clipBehavior: Clip.antiAlias,
                     child: ListTile(
-                      leading: Icon(
+                      leading: PocoyiIcon(
                         Icons.restart_alt,
                         color: colorScheme.error,
                       ),
