@@ -14,6 +14,7 @@ import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/pocoyi_pressable.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Creador de transiciones tipo Spotify Mix (1.0.6): en una
 /// playlist, entre dos rolas seguidas se guarda UNA transición con
@@ -404,7 +405,7 @@ class TransitionRow extends StatelessWidget {
             ),
             child: Row(
               children: <Widget>[
-                const Icon(CupertinoIcons.waveform, size: 18),
+                const PocoyiIcon(CupertinoIcons.waveform, size: 18),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -418,7 +419,7 @@ class TransitionRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Icon(CupertinoIcons.chevron_right, size: 16),
+                const PocoyiIcon(CupertinoIcons.chevron_right, size: 16),
               ],
             ),
           ),
@@ -568,7 +569,7 @@ class _TransitionEditorPageState extends ConsumerState<TransitionEditorPage> {
                 Expanded(child: _trackMini(widget.from, _fromAnalysis)),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Icon(
+                  child: PocoyiIcon(
                     CupertinoIcons.arrow_right,
                     size: 18,
                     color: theme.colorScheme.onSurfaceVariant,
@@ -678,7 +679,7 @@ class _TransitionEditorPageState extends ConsumerState<TransitionEditorPage> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _previewing ? null : _preview,
-                    icon: Icon(
+                    icon: PocoyiIcon(
                       _previewing
                           ? CupertinoIcons.hourglass
                           : CupertinoIcons.play_fill,
@@ -745,7 +746,7 @@ class _TransitionEditorPageState extends ConsumerState<TransitionEditorPage> {
                       AnimatedRotation(
                         turns: _advanced ? 0.5 : 0,
                         duration: const Duration(milliseconds: 200),
-                        child: Icon(
+                        child: PocoyiIcon(
                           CupertinoIcons.chevron_down,
                           size: 16,
                           color: theme.colorScheme.onSurfaceVariant,
@@ -765,7 +766,7 @@ class _TransitionEditorPageState extends ConsumerState<TransitionEditorPage> {
                       .remove(saved);
                   if (context.mounted) Navigator.of(context).pop();
                 },
-                icon: const Icon(CupertinoIcons.trash, size: 17),
+                icon: const PocoyiIcon(CupertinoIcons.trash, size: 17),
                 label: Text(context.s.transitionDelete),
                 style: TextButton.styleFrom(
                   foregroundColor: theme.colorScheme.error,
