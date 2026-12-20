@@ -208,3 +208,5 @@ void main() {
     expect(failures, isEmpty, reason: failures.join(' · '));
   }, timeout: const Timeout(Duration(minutes: 4)));
 }
+// iOS Simulator Tests para PocoyiTUBE Music 1.0.11+118 (iOS no oficial).
+
