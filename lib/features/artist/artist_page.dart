@@ -19,6 +19,7 @@ import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
 import '../../widgets/pocoyi_pressable.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Perfil de artista (5.5), como el video del usuario: foto grande
 /// de cabecera, botones liquid glass arriba, nombre centrado,
@@ -149,7 +150,7 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                                     ],
                                   ),
                                 ),
-                                child: Icon(
+                                child: PocoyiIcon(
                                   CupertinoIcons.person_crop_circle_fill,
                                   size: 120,
                                   color: theme.colorScheme.onSurfaceVariant
@@ -288,7 +289,7 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                     padding: const EdgeInsets.all(24),
                     child: Column(
                       children: <Widget>[
-                        Icon(
+                        PocoyiIcon(
                           CupertinoIcons.person_crop_circle_badge_exclam,
                           size: 44,
                           color: theme.colorScheme.onSurfaceVariant,
@@ -413,7 +414,7 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                                   else
                                     Builder(
                                       builder: (buttonContext) => IconButton(
-                                        icon: const Icon(
+                                        icon: const PocoyiIcon(
                                           CupertinoIcons.ellipsis,
                                         ),
                                         tooltip: context.s.moreOptions,
@@ -768,7 +769,7 @@ class _SectionTitle extends StatelessWidget {
                 children: <Widget>[
                   Text(context.s.viewAll),
                   const SizedBox(width: 2),
-                  const Icon(CupertinoIcons.chevron_right, size: 14),
+                  const PocoyiIcon(CupertinoIcons.chevron_right, size: 14),
                 ],
               ),
             ),
