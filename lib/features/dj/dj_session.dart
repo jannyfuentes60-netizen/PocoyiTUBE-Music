@@ -11,6 +11,7 @@ import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import 'dj_ai.dart';
 import 'dj_voices.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// DJ Pocoyin IA +114: NO hay pantalla DJ separada. La sesión vive
 /// en el reproductor normal de siempre: DJ Pocoyin IA aparece como
@@ -324,7 +325,7 @@ class DjAiEntryCard extends ConsumerWidget {
                 if (starting)
                   const CupertinoActivityIndicator(radius: 16)
                 else
-                  const Icon(CupertinoIcons.waveform, size: 36),
+                  const PocoyiIcon(CupertinoIcons.waveform, size: 36),
                 const SizedBox(width: 14),
                 const Expanded(
                   child: Column(
@@ -346,7 +347,7 @@ class DjAiEntryCard extends ConsumerWidget {
                     ],
                   ),
                 ),
-                const Icon(CupertinoIcons.chevron_forward, size: 20),
+                const PocoyiIcon(CupertinoIcons.chevron_forward, size: 20),
               ],
             ),
           ),
