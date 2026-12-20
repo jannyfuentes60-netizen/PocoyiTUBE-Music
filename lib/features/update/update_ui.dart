@@ -281,6 +281,12 @@ class ForcedUpdateScreen extends ConsumerWidget {
                 padding: const EdgeInsets.all(20),
                 child: MornyeGlassPanel.overlay(
                   radius: 32,
+                  // +116: panel grande sobre fondo sólido, con barra
+                  // de progreso repintando dentro: sin lente premium
+                  // por píxel ni pasada de backdrop (blur agrupado
+                  // Mornye, tinte/velo/borde/sombra iguales).
+                  refracts: false,
+                  samplesBackdrop: false,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
                     child: Column(
