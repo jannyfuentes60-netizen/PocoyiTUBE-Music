@@ -177,6 +177,10 @@ Widget _glassChoiceGroup(List<Widget> children) {
     child: MornyeGlass.navigation(
       radius: 28,
       blurEnabled: true,
+      // +116: grupo ancho sobre fondo sólido: sin lente por píxel
+      // ni backdrop al scrollear Ajustes; tinte/borde iguales.
+      refracts: false,
+      samplesBackdrop: false,
       child: Padding(
         padding: const EdgeInsets.all(8),
         child: Wrap(spacing: 8, runSpacing: 8, children: children),

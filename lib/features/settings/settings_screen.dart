@@ -1047,6 +1047,11 @@ class _DownloadSettingsPage extends ConsumerWidget {
           child: MornyeGlass.navigation(
             radius: 28,
             blurEnabled: true,
+            // +116: tarjeta grande sobre fondo sólido de Ajustes:
+            // sin lente ni pasada de backdrop por frame de scroll
+            // (mismo patrón que las tarjetas de grupo vecinas).
+            refracts: false,
+            samplesBackdrop: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
               child: Column(
