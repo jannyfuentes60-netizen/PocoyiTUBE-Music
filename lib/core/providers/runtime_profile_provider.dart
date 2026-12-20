@@ -54,6 +54,9 @@ enum MornyeGlassLevel {
 }
 
 final mornyeGlassLevelProvider = Provider<MornyeGlassLevel>((ref) {
+  if (ref.watch(designStyleProvider) == DesignStyle.materialExpressive) {
+    return MornyeGlassLevel.flat;
+  }
   return switch (ref.watch(glassModeProvider)) {
     GlassMode.full => MornyeGlassLevel.liquid,
     GlassMode.frost => MornyeGlassLevel.frosted,

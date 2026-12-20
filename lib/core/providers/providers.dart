@@ -27,6 +27,50 @@ final hostChannelProvider = Provider<HostChannel>(
       : HostChannel(),
 );
 
+/// Estilo visual: vidrio actual (default) o Material 3 Expressive.
+enum DesignStyle { glass, materialExpressive }
+
+final designStyleProvider = NotifierProvider<DesignStyleNotifier, DesignStyle>(
+  DesignStyleNotifier.new,
+);
+
+class DesignStyleNotifier extends Notifier<DesignStyle> {
+  DesignStyleNotifier([this.initial = DesignStyle.glass]);
+  final DesignStyle initial;
+  static const preferenceKey = 'design_style_v1';
+  @override
+  DesignStyle build() => initial;
+  void set(DesignStyle style) {
+    state = style;
+    unawaited(
+      SharedPreferences.getInstance().then(
+        (prefs) => prefs.setString(preferenceKey, style.name),
+      ),
+    );
+  }
+}
+
+/// Color semilla Material elegido (iPhone y Android sin dinámico).
+final materialSeedProvider = NotifierProvider<MaterialSeedNotifier, int>(
+  MaterialSeedNotifier.new,
+);
+
+class MaterialSeedNotifier extends Notifier<int> {
+  MaterialSeedNotifier([this.initial = 0xFF6750A4]);
+  final int initial;
+  static const preferenceKey = 'material_seed_v1';
+  @override
+  int build() => initial;
+  void set(int seed) {
+    state = seed;
+    unawaited(
+      SharedPreferences.getInstance().then(
+        (prefs) => prefs.setInt(preferenceKey, seed),
+      ),
+    );
+  }
+}
+
 /// Modo de vidrio (Ajustes → FULL / FROST / OFF, como en Kotlin).
 enum GlassMode { full, frost, off }
 
@@ -84,7 +128,9 @@ final glassArmedProvider = NotifierProvider<GlassArmedNotifier, bool>(
 final glassActuallyEnabledProvider = Provider<bool>((ref) {
   final mode = ref.watch(glassModeProvider);
   final armed = ref.watch(glassArmedProvider);
-  return mode != GlassMode.off && armed;
+  return ref.watch(designStyleProvider) == DesignStyle.glass &&
+      mode != GlassMode.off &&
+      armed;
 });
 
 /// Estado del reproductor.
