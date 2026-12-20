@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../core/l10n/app_strings.dart';
 import 'update_controller.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// UI de actualización dentro de la app: hoja opcional + pantalla forzada.
 ///
@@ -91,7 +92,7 @@ class UpdateAvailableSheet extends ConsumerWidget {
       children: <Widget>[
         Row(
           children: <Widget>[
-            Icon(
+            PocoyiIcon(
               CupertinoIcons.arrow_down_circle_fill,
               size: 28,
               color: theme.colorScheme.primary,
@@ -204,7 +205,7 @@ class WhatsNewSheet extends ConsumerWidget {
       children: <Widget>[
         Row(
           children: <Widget>[
-            Icon(
+            PocoyiIcon(
               CupertinoIcons.sparkles,
               size: 28,
               color: theme.colorScheme.primary,
@@ -292,7 +293,7 @@ class ForcedUpdateScreen extends ConsumerWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        Icon(
+                        PocoyiIcon(
                           CupertinoIcons.arrow_down_circle_fill,
                           size: 56,
                           color: theme.colorScheme.primary,
