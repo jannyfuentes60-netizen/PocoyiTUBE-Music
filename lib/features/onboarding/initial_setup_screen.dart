@@ -8,6 +8,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/settings/app_settings.dart';
 import '../settings/settings_controls.dart';
 import '../settings/settings_layout.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Configuración inicial de una sola vez (5.4).
 ///
@@ -85,7 +86,7 @@ class _InitialSetupScreenState extends ConsumerState<InitialSetupScreen> {
                           onPressed: _finishing
                               ? null
                               : () => setState(() => _step--),
-                          icon: const Icon(CupertinoIcons.back),
+                          icon: const PocoyiIcon(CupertinoIcons.back),
                         )
                       else
                         const SizedBox(width: 48),
@@ -167,7 +168,7 @@ class _InitialSetupScreenState extends ConsumerState<InitialSetupScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Icon(
+                  PocoyiIcon(
                     CupertinoIcons.music_note,
                     size: 44,
                     color: theme.colorScheme.primary,
@@ -243,7 +244,7 @@ class _InitialSetupScreenState extends ConsumerState<InitialSetupScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               const SizedBox(height: 28),
-              Icon(
+              PocoyiIcon(
                 CupertinoIcons.sparkles,
                 size: 56,
                 color: theme.colorScheme.primary,
@@ -301,7 +302,7 @@ class _StepTitle extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(icon, size: 40, color: theme.colorScheme.primary),
+          PocoyiIcon(icon, size: 40, color: theme.colorScheme.primary),
           const SizedBox(height: 14),
           Text(title, style: theme.textTheme.headlineSmall),
           const SizedBox(height: 8),
