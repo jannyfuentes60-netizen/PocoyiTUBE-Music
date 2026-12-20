@@ -16,6 +16,7 @@ import '../../widgets/mornye_chrome.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../settings/settings_screen.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Destinos de la barra lateral de PC. Descargas y Ajustes son
 /// destinos propios de escritorio aunque en Android vivan dentro de
@@ -293,7 +294,7 @@ class _DesktopSidebar extends ConsumerWidget {
                   14,
                 ),
                 child: compact
-                    ? Icon(
+                    ? PocoyiIcon(
                         CupertinoIcons.music_note,
                         size: 28,
                         color: MornyeRed.redOf(context),
@@ -418,7 +419,7 @@ class _SidebarItemState extends State<_SidebarItem> {
                     Stack(
                       clipBehavior: Clip.none,
                       children: <Widget>[
-                        Icon(widget.icon, size: 22, color: foreground),
+                        PocoyiIcon(widget.icon, size: 22, color: foreground),
                         if (widget.badge > 0)
                           Positioned(
                             right: -8,
@@ -505,7 +506,7 @@ class _DesktopSettingsPanel extends StatelessWidget {
                         key: const ValueKey('desktop-settings-close'),
                         tooltip: context.s.close,
                         onPressed: onClose,
-                        icon: const Icon(Icons.close, size: 26),
+                        icon: const PocoyiIcon(Icons.close, size: 26),
                       ),
                     ],
                   ),
@@ -559,7 +560,7 @@ class _DesktopQueuePanel extends ConsumerWidget {
                   IconButton(
                     tooltip: context.s.close,
                     onPressed: onClose,
-                    icon: const Icon(Icons.close, size: 20),
+                    icon: const PocoyiIcon(Icons.close, size: 20),
                   ),
                 ],
               ),
@@ -692,7 +693,7 @@ class _QueueRowState extends State<_QueueRow> {
                     ),
                   ),
                   if (widget.current)
-                    Icon(CupertinoIcons.waveform, size: 18, color: red),
+                    PocoyiIcon(CupertinoIcons.waveform, size: 18, color: red),
                 ],
               ),
             ),
@@ -802,7 +803,7 @@ class _DesktopPlayerBarState extends ConsumerState<_DesktopPlayerBar> {
                 onPressed: player.hasTrack
                     ? () => unawaited(host.toggleLike())
                     : null,
-                icon: Icon(
+                icon: PocoyiIcon(
                   player.isLiked
                       ? CupertinoIcons.star_fill
                       : CupertinoIcons.star,
@@ -813,7 +814,7 @@ class _DesktopPlayerBarState extends ConsumerState<_DesktopPlayerBar> {
               IconButton(
                 tooltip: context.s.shuffle,
                 onPressed: () => unawaited(host.toggleShuffle()),
-                icon: Icon(
+                icon: PocoyiIcon(
                   CupertinoIcons.shuffle,
                   size: 20,
                   color: player.shuffle ? MornyeRed.redOf(context) : null,
@@ -824,7 +825,7 @@ class _DesktopPlayerBarState extends ConsumerState<_DesktopPlayerBar> {
                 onPressed: player.hasTrack
                     ? () => unawaited(host.previous())
                     : null,
-                icon: const Icon(CupertinoIcons.backward_fill, size: 24),
+                icon: const PocoyiIcon(CupertinoIcons.backward_fill, size: 24),
               ),
               IconButton(
                 key: const ValueKey('desktop-play-pause'),
@@ -838,7 +839,7 @@ class _DesktopPlayerBarState extends ConsumerState<_DesktopPlayerBar> {
                         dimension: 26,
                         child: CupertinoActivityIndicator(radius: 11),
                       )
-                    : Icon(
+                    : PocoyiIcon(
                         player.isPlaying
                             ? CupertinoIcons.pause_circle_fill
                             : CupertinoIcons.play_circle_fill,
@@ -849,12 +850,12 @@ class _DesktopPlayerBarState extends ConsumerState<_DesktopPlayerBar> {
                 onPressed: player.hasTrack
                     ? () => unawaited(host.next())
                     : null,
-                icon: const Icon(CupertinoIcons.forward_fill, size: 24),
+                icon: const PocoyiIcon(CupertinoIcons.forward_fill, size: 24),
               ),
               IconButton(
                 tooltip: context.s.repeat,
                 onPressed: () => unawaited(host.cycleRepeatMode()),
-                icon: Icon(
+                icon: PocoyiIcon(
                   player.repeatMode == 2
                       ? CupertinoIcons.repeat_1
                       : CupertinoIcons.repeat,
@@ -896,7 +897,7 @@ class _DesktopPlayerBarState extends ConsumerState<_DesktopPlayerBar> {
                     unawaited(host.setVolume(_volumeBeforeMute));
                   }
                 },
-                icon: Icon(
+                icon: PocoyiIcon(
                   player.volume == 0
                       ? CupertinoIcons.speaker_slash_fill
                       : CupertinoIcons.speaker_2_fill,
@@ -914,7 +915,7 @@ class _DesktopPlayerBarState extends ConsumerState<_DesktopPlayerBar> {
                 key: const ValueKey('desktop-queue-toggle'),
                 tooltip: context.s.upNext,
                 onPressed: widget.onToggleQueue,
-                icon: Icon(
+                icon: PocoyiIcon(
                   CupertinoIcons.list_bullet,
                   color: widget.queueOpen ? MornyeRed.redOf(context) : null,
                 ),
@@ -924,7 +925,7 @@ class _DesktopPlayerBarState extends ConsumerState<_DesktopPlayerBar> {
                 onPressed: player.hasTrack
                     ? () => context.push('/player')
                     : null,
-                icon: const Icon(CupertinoIcons.text_quote, size: 20),
+                icon: const PocoyiIcon(CupertinoIcons.text_quote, size: 20),
               ),
               const SizedBox(width: 8),
             ],
