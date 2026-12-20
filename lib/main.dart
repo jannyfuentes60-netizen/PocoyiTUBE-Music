@@ -68,6 +68,12 @@ Future<void> main() async {
     (mode) => mode.name == prefs.getString(GlassModeNotifier.preferenceKey),
     orElse: () => tier.initialGlassMode,
   );
+  final savedDesign = DesignStyle.values.firstWhere(
+    (style) => style.name == prefs.getString(DesignStyleNotifier.preferenceKey),
+    orElse: () => DesignStyle.glass,
+  );
+  final savedSeed =
+      prefs.getInt(MaterialSeedNotifier.preferenceKey) ?? 0xFF6750A4;
   final savedFormat = prefs.getString('download_default_format_v1');
   final savedBitrate = prefs.getString('download_default_bitrate_v1');
   final savedDepth = prefs.getInt('download_default_flac_depth_v1');
@@ -106,6 +112,12 @@ Future<void> main() async {
           tier.enableBackdropBlur,
         ),
         glassModeProvider.overrideWith(() => GlassModeNotifier(savedGlass)),
+        designStyleProvider.overrideWith(
+          () => DesignStyleNotifier(savedDesign),
+        ),
+        materialSeedProvider.overrideWith(
+          () => MaterialSeedNotifier(savedSeed),
+        ),
         appLanguageProvider.overrideWith(() => AppLanguageNotifier(language)),
         initialSetupCompletedProvider.overrideWith(
           () => InitialSetupNotifier(setupCompleted),

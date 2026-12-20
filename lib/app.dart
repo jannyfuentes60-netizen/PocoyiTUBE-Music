@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/discord/discord_presence.dart';
@@ -472,6 +473,8 @@ class PocoyiTubeApp extends ConsumerWidget {
     final update = ref.watch(updateControllerProvider);
     final language = ref.watch(appLanguageProvider);
     final setupCompleted = ref.watch(initialSetupCompletedProvider);
+    final designStyle = ref.watch(designStyleProvider);
+    final materialSeed = Color(ref.watch(materialSeedProvider));
     // 1.0.6+61: AutoMix y transiciones creadas ya NO se instancian
     // en el build raíz: su carga (prefs + empuje al motor por canal)
     // competía con el primer frame. El shell los instancia tras el
@@ -507,35 +510,54 @@ class PocoyiTubeApp extends ConsumerWidget {
     // Configuración inicial de una sola vez (5.4): primer arranque
     // o actualización sin bandera. Al completarla se guarda la
     // bandera y entra Inicio; nunca vuelve a salir.
-    if (!setupCompleted) {
-      return MaterialApp(
-        scrollBehavior: const PocoyiScrollBehavior(),
-        title: 'PocoyiTUBE Music',
-        debugShowCheckedModeBanner: false,
-        theme: PocoyiTheme.light,
-        darkTheme: PocoyiTheme.dark,
-        themeMode: ThemeMode.system,
-        locale: language.locale,
-        supportedLocales: supported,
-        localizationsDelegates: delegates,
-        localeResolutionCallback: resolveLocale,
-        home: const InitialSetupScreen(),
-        builder: builder,
-      );
-    }
-    return MaterialApp.router(
-      scrollBehavior: const PocoyiScrollBehavior(),
-      title: 'PocoyiTUBE Music',
-      debugShowCheckedModeBanner: false,
-      theme: PocoyiTheme.light,
-      darkTheme: PocoyiTheme.dark,
-      themeMode: ThemeMode.system,
-      locale: language.locale,
-      supportedLocales: supported,
-      localizationsDelegates: delegates,
-      localeResolutionCallback: resolveLocale,
-      routerConfig: _router,
-      builder: builder,
+    return DynamicColorBuilder(
+      builder: (lightDynamic, darkDynamic) {
+        final material = designStyle == DesignStyle.materialExpressive;
+        final lightTheme = material
+            ? PocoyiExpressiveTheme.expressive(
+                lightDynamic ?? ColorScheme.fromSeed(seedColor: materialSeed),
+              )
+            : PocoyiTheme.light;
+        final darkTheme = material
+            ? PocoyiExpressiveTheme.expressive(
+                darkDynamic ??
+                    ColorScheme.fromSeed(
+                      seedColor: materialSeed,
+                      brightness: Brightness.dark,
+                    ),
+              )
+            : PocoyiTheme.dark;
+        if (!setupCompleted) {
+          return MaterialApp(
+            scrollBehavior: const PocoyiScrollBehavior(),
+            title: 'PocoyiTUBE Music',
+            debugShowCheckedModeBanner: false,
+            theme: lightTheme,
+            darkTheme: darkTheme,
+            themeMode: ThemeMode.system,
+            locale: language.locale,
+            supportedLocales: supported,
+            localizationsDelegates: delegates,
+            localeResolutionCallback: resolveLocale,
+            home: const InitialSetupScreen(),
+            builder: builder,
+          );
+        }
+        return MaterialApp.router(
+          scrollBehavior: const PocoyiScrollBehavior(),
+          title: 'PocoyiTUBE Music',
+          debugShowCheckedModeBanner: false,
+          theme: lightTheme,
+          darkTheme: darkTheme,
+          themeMode: ThemeMode.system,
+          locale: language.locale,
+          supportedLocales: supported,
+          localizationsDelegates: delegates,
+          localeResolutionCallback: resolveLocale,
+          routerConfig: _router,
+          builder: builder,
+        );
+      },
     );
   }
 }
