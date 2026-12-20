@@ -1,4 +1,3 @@
-// disparo ArtistsLine iOS
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -108,22 +107,42 @@ void main() {
               : 'DJ Pocoyin sin historial en el runner, mensaje honesto visible',
         );
       }
-      if (haySalir) {
+      // DJ vive en el reproductor normal (+114): no hay Salir ni
+      // X en móvil, solo tirador. Run #7: sin cerrar el reproductor
+      // las pestañas quedan tapadas (hitTestable vacío) y todo el
+      // resto del tour falla aunque los textos existan detrás.
+      // Cerrar siempre: tap al tirador / arrastre hacia abajo,
+      // hasta que Biblioteca vuelva a ser tocable.
+      for (var intento = 0; intento < 4; intento++) {
+        if (find.text('Biblioteca').hitTestable().evaluate().isNotEmpty) {
+          break;
+        }
         final salir = find.textContaining('Salir').hitTestable();
+        final cerrar = find.byIcon(Icons.close).hitTestable();
+        final size = tester.view.physicalSize / tester.view.devicePixelRatio;
         if (salir.evaluate().isNotEmpty) {
           await tester.tap(salir.first, warnIfMissed: false);
+        } else if (cerrar.evaluate().isNotEmpty) {
+          await tester.tap(cerrar.first, warnIfMissed: false);
+        } else if (intento.isEven) {
+          // Tap al tirador centrado arriba (minimiza).
+          await tester.tapAt(Offset(size.width / 2, 84));
         } else {
-          // DJ vive en el reproductor normal (+114): se sale
-          // cerrando el reproductor, ya no hay botón Salir.
-          await tester.tap(
-            find.byIcon(Icons.close).hitTestable().first,
-            warnIfMissed: false,
+          // Arrastre del tirador hacia abajo.
+          await tester.dragFrom(
+            Offset(size.width / 2, 84),
+            const Offset(0, 520),
           );
         }
         await settle(tester, 2);
-        mark('02c-dj-salir');
-        await shot('app-02c-dj-salir');
       }
+      if (find.text('Biblioteca').hitTestable().evaluate().isEmpty) {
+        failures.add('No se pudo cerrar el reproductor tras DJ Pocoyin');
+        dumpTexts();
+      } else {
+        mark('02c-dj-salir reproductor cerrado, pestañas tocables');
+      }
+      await shot('app-02c-dj-salir');
     } else {
       failures.add('No se encontró tarjeta DJ Pocoyin IA en Radio');
       dumpTexts();
