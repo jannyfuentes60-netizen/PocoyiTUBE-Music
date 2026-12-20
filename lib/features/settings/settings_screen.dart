@@ -23,6 +23,7 @@ import 'lossless_screen.dart';
 import 'settings_controls.dart';
 import 'settings_layout.dart';
 import '../../widgets/pocoyi_pressable.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Ajustes estilo Mornye (fase 3.5, frente 4).
 ///
@@ -444,7 +445,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                           letterSpacing: 0.2,
                           color: scheme.onSurfaceVariant,
                         ),
-                        prefixIcon: Icon(
+                        prefixIcon: PocoyiIcon(
                           CupertinoIcons.search,
                           size: 20,
                           color: scheme.onSurfaceVariant,
@@ -456,7 +457,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                         suffixIcon: _searchController.text.isEmpty
                             ? null
                             : IconButton(
-                                icon: const Icon(
+                                icon: const PocoyiIcon(
                                   CupertinoIcons.clear_circled_solid,
                                 ),
                                 tooltip: context.s.clear,
@@ -571,7 +572,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                                     ],
                                   ),
                                 ),
-                                Icon(
+                                PocoyiIcon(
                                   CupertinoIcons.forward,
                                   size: SettingsLayout.chevronSize,
                                   color: scheme.onSurfaceVariant.withValues(
@@ -654,7 +655,7 @@ class _CategoryRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Icon(
+                PocoyiIcon(
                   CupertinoIcons.forward,
                   size: SettingsLayout.chevronSize,
                   color: Theme.of(context).colorScheme.onSurfaceVariant
@@ -807,7 +808,7 @@ class _UpdatesSettingsPage extends ConsumerWidget {
                       height: 24,
                       child: CupertinoActivityIndicator(radius: 9),
                     )
-                  : const Icon(CupertinoIcons.forward, size: 20),
+                  : const PocoyiIcon(CupertinoIcons.forward, size: 20),
             ),
           ],
         ),
@@ -1057,7 +1058,7 @@ class _DownloadSettingsPage extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Icon(CupertinoIcons.arrow_down_circle, size: 34),
+                  const PocoyiIcon(CupertinoIcons.arrow_down_circle, size: 34),
                   const SizedBox(height: 12),
                   Text(
                     context.s.downloads,

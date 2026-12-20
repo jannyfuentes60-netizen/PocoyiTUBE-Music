@@ -12,6 +12,7 @@ import '../../core/providers/providers.dart';
 import '../../widgets/bottom_clearance.dart';
 import '../../widgets/mornye_chrome.dart';
 import 'settings_layout.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Cuenta y integraciones: reemplaza al botón Perfil de hasta
 /// arriba en Ajustes. Aquí va la información del perfil y conectar
@@ -77,7 +78,7 @@ class AccountIntegrationsScreen extends ConsumerWidget {
                             ),
                           ),
                           if (account.connected)
-                            Icon(
+                            PocoyiIcon(
                               CupertinoIcons.checkmark_circle_fill,
                               color: theme.colorScheme.primary,
                               size: 24,
@@ -324,7 +325,7 @@ class _DiscordSection extends ConsumerWidget {
                     ),
                   ),
                   if (discord.connected)
-                    Icon(
+                    PocoyiIcon(
                       CupertinoIcons.checkmark_circle_fill,
                       color: theme.colorScheme.primary,
                       size: 24,
@@ -422,7 +423,7 @@ class _AccountAvatar extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
       child: url == null || url.isEmpty
-          ? Icon(CupertinoIcons.person, size: size * 0.55)
+          ? PocoyiIcon(CupertinoIcons.person, size: size * 0.55)
           : CachedNetworkImage(
               imageUrl: url,
               width: size,
@@ -434,7 +435,7 @@ class _AccountAvatar extends StatelessWidget {
               fadeInDuration: Duration.zero,
               fadeOutDuration: Duration.zero,
               errorWidget: (_, _, _) =>
-                  Icon(CupertinoIcons.person, size: size * 0.55),
+                  PocoyiIcon(CupertinoIcons.person, size: size * 0.55),
             ),
     );
   }
@@ -516,7 +517,7 @@ class _YouTubeLoginPageState extends ConsumerState<_YouTubeLoginPage> {
               child: Row(
                 children: <Widget>[
                   IconButton(
-                    icon: const Icon(CupertinoIcons.xmark),
+                    icon: const PocoyiIcon(CupertinoIcons.xmark),
                     tooltip: s.close,
                     onPressed: () => Navigator.of(context).pop(false),
                   ),
@@ -651,7 +652,7 @@ class _DiscordLoginPageState extends ConsumerState<_DiscordLoginPage> {
               child: Row(
                 children: <Widget>[
                   IconButton(
-                    icon: const Icon(CupertinoIcons.xmark),
+                    icon: const PocoyiIcon(CupertinoIcons.xmark),
                     tooltip: s.close,
                     onPressed: () => Navigator.of(context).pop(false),
                   ),

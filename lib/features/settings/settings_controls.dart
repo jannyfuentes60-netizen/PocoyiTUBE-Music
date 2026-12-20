@@ -12,6 +12,7 @@ import '../../core/settings/app_settings.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import 'settings_layout.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Controles reales compartidos por la configuración inicial y
 /// Ajustes (5.4): idioma, carpeta SAF, formato/calidad por defecto y
@@ -37,7 +38,7 @@ class LanguageChoices extends ConsumerWidget {
             icon: CupertinoIcons.globe,
             title: label,
             trailing: selected == language
-                ? Icon(
+                ? PocoyiIcon(
                     CupertinoIcons.checkmark,
                     color: Theme.of(context).colorScheme.primary,
                     size: 20,
@@ -312,7 +313,7 @@ class PermissionControl extends StatelessWidget {
           title: showTitle ? title : hint,
           subtitle: showTitle ? hint : null,
           subtitleMaxLines: null,
-          trailing: Icon(
+          trailing: PocoyiIcon(
             granted
                 ? CupertinoIcons.checkmark_circle_fill
                 : CupertinoIcons.exclamationmark_circle,

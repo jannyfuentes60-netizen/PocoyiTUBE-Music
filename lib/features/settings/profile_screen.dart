@@ -10,6 +10,7 @@ import '../../widgets/bottom_clearance.dart';
 import '../../widgets/cover_image.dart';
 import 'connections_screen.dart' show AccountAvatar;
 import 'settings_layout.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Perfil (fase 3.4): nombre + estadísticas REALES.
 ///
@@ -113,7 +114,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
-                      child: const Icon(
+                      child: const PocoyiIcon(
                         CupertinoIcons.person,
                         size: 36,
                         color: Colors.white,
@@ -180,7 +181,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         hintText: context.s.yourName,
                         border: InputBorder.none,
                         suffixIcon: IconButton(
-                          icon: const Icon(CupertinoIcons.checkmark),
+                          icon: const PocoyiIcon(CupertinoIcons.checkmark),
                           tooltip: context.s.save,
                           onPressed: () {
                             HapticFeedback.selectionClick();

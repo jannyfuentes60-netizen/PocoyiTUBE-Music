@@ -1,9 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/theme/material_expressive_theme.dart';
 import '../../widgets/collapsing_title.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Sistema de layout compartido de Ajustes (fase 3.11).
 ///
@@ -112,15 +114,25 @@ class SettingsGroupCard extends StatelessWidget {
       // Botones/grupos de Ajustes con liquid glass real de Mornye.
       // No muestrea el fondo: conserva tinte, borde y lente sin
       // pagar un blur completo por grupo al deslizar en gama baja.
-      child: MornyeGlass.navigation(
-        radius: SettingsLayout.groupRadius,
-        blurEnabled: true,
-        samplesBackdrop: false,
-        child: Material(
-          type: MaterialType.transparency,
-          child: Column(mainAxisSize: MainAxisSize.min, children: rows),
-        ),
-      ),
+      child: isMaterialExpressive(context)
+          ? Card(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+            )
+          : MornyeGlass.navigation(
+              radius: SettingsLayout.groupRadius,
+              blurEnabled: true,
+              samplesBackdrop: false,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+              ),
+            ),
     );
   }
 }
@@ -158,13 +170,17 @@ class SettingsSectionHeader extends StatelessWidget {
       child: Semantics(
         header: true,
         child: Text(
-          title.toUpperCase(),
-          style: theme.textTheme.labelLarge?.copyWith(
-            fontSize: 11,
-            color: theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
-          ),
+          isMaterialExpressive(context) ? title : title.toUpperCase(),
+          style: isMaterialExpressive(context)
+              ? theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                )
+              : theme.textTheme.labelLarge?.copyWith(
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.3,
+                ),
         ),
       ),
     );
@@ -252,7 +268,7 @@ class SettingsRow extends StatelessWidget {
     final trailingWidget =
         trailing ??
         (onTap != null
-            ? Icon(
+            ? PocoyiIcon(
                 CupertinoIcons.forward,
                 size: SettingsLayout.chevronSize,
                 color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
@@ -272,7 +288,7 @@ class SettingsRow extends StatelessWidget {
             // primario del tema oscuro ES blanco y onSurfaceVariant
             // es gris clarito, y con eso el icono blanco se perdía
             // (cuadritos blancos sin nada dentro de cada sección).
-            Icon(
+            PocoyiIcon(
               icon,
               size: SettingsLayout.rowIconSize,
               color: scheme.onSurface,
@@ -334,7 +350,9 @@ class SettingsRow extends StatelessWidget {
       ),
     );
     if (onTap == null) return content;
-    return PocoyiPressable(onTap: onTap, pressedScale: 0.995, child: content);
+    return isMaterialExpressive(context)
+        ? InkWell(onTap: onTap, child: content)
+        : PocoyiPressable(onTap: onTap, pressedScale: 0.995, child: content);
   }
 }
 
@@ -366,19 +384,25 @@ class _BitChordSettingsHeaderState extends State<BitChordSettingsHeader> {
   Widget _button(BuildContext context) {
     if (_backButton == null || _backButtonOnBack != widget.onBack) {
       _backButtonOnBack = widget.onBack;
-      _backButton = MornyeGlass.navigation(
-        radius: 22,
-        blurEnabled: true,
-        child: SizedBox.square(
-          dimension: 44,
-          child: IconButton(
-            padding: EdgeInsets.zero,
-            icon: const Icon(CupertinoIcons.chevron_left, size: 22),
-            tooltip: 'Volver',
-            onPressed: widget.onBack ?? () => Navigator.maybePop(context),
-          ),
-        ),
-      );
+      _backButton = isMaterialExpressive(context)
+          ? IconButton.filledTonal(
+              icon: const Icon(Icons.arrow_back),
+              tooltip: 'Volver',
+              onPressed: widget.onBack ?? () => Navigator.maybePop(context),
+            )
+          : MornyeGlass.navigation(
+              radius: 22,
+              blurEnabled: true,
+              child: SizedBox.square(
+                dimension: 44,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  icon: const PocoyiIcon(CupertinoIcons.chevron_left, size: 22),
+                  tooltip: 'Volver',
+                  onPressed: widget.onBack ?? () => Navigator.maybePop(context),
+                ),
+              ),
+            );
     }
     return _backButton!;
   }

@@ -7,6 +7,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/bottom_clearance.dart';
 import 'settings_layout.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Apariencia (5.4): solo ajustes reales.
 ///
@@ -52,7 +53,7 @@ class AppearanceScreen extends ConsumerWidget {
                       ? 'Current design'
                       : 'Diseño actual',
                   trailing: designStyle == DesignStyle.glass
-                      ? Icon(
+                      ? PocoyiIcon(
                           CupertinoIcons.checkmark,
                           color: Theme.of(context).colorScheme.primary,
                           size: 20,
@@ -70,7 +71,7 @@ class AppearanceScreen extends ConsumerWidget {
                       ? 'Dynamic color on Android; chosen color on iPhone'
                       : 'Color dinámico en Android; color elegido en iPhone',
                   trailing: designStyle == DesignStyle.materialExpressive
-                      ? Icon(
+                      ? PocoyiIcon(
                           CupertinoIcons.checkmark,
                           color: Theme.of(context).colorScheme.primary,
                           size: 20,
@@ -102,7 +103,7 @@ class AppearanceScreen extends ConsumerWidget {
                               radius: 22,
                               backgroundColor: Color(seed),
                               child: materialSeed == seed
-                                  ? const Icon(
+                                  ? const PocoyiIcon(
                                       CupertinoIcons.checkmark,
                                       color: Colors.white,
                                     )
@@ -115,32 +116,36 @@ class AppearanceScreen extends ConsumerWidget {
               ],
             ),
           ),
-          SliverToBoxAdapter(child: SettingsSectionHeader(title: s.glassMode)),
-          SliverToBoxAdapter(
-            child: SettingsGroupCard(
-              children: <Widget>[
-                for (final (mode, title, subtitle, color) in options)
-                  SettingsRow(
-                    icon: CupertinoIcons.sparkles,
-                    iconColor: color,
-                    title: title,
-                    subtitle: subtitle,
-                    trailing: glassMode == mode
-                        ? Icon(
-                            CupertinoIcons.checkmark,
-                            color: Theme.of(context).colorScheme.primary,
-                            size: 20,
-                          )
-                        : const SizedBox(width: 20),
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      ref.read(glassModeProvider.notifier).set(mode);
-                    },
-                  ),
-              ],
+          if (designStyle == DesignStyle.glass) ...<Widget>[
+            SliverToBoxAdapter(
+              child: SettingsSectionHeader(title: s.glassMode),
             ),
-          ),
-          SliverToBoxAdapter(child: SettingsNote(text: s.glassNote)),
+            SliverToBoxAdapter(
+              child: SettingsGroupCard(
+                children: <Widget>[
+                  for (final (mode, title, subtitle, color) in options)
+                    SettingsRow(
+                      icon: CupertinoIcons.sparkles,
+                      iconColor: color,
+                      title: title,
+                      subtitle: subtitle,
+                      trailing: glassMode == mode
+                          ? PocoyiIcon(
+                              CupertinoIcons.checkmark,
+                              color: Theme.of(context).colorScheme.primary,
+                              size: 20,
+                            )
+                          : const SizedBox(width: 20),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        ref.read(glassModeProvider.notifier).set(mode);
+                      },
+                    ),
+                ],
+              ),
+            ),
+            SliverToBoxAdapter(child: SettingsNote(text: s.glassNote)),
+          ],
           const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
         ],
       ),
