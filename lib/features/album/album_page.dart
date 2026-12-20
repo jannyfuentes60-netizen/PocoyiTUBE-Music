@@ -19,6 +19,7 @@ import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
 import '../transitions/transition_editor.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 export '../../core/models/navigation_args.dart' show AlbumPageArgs;
 
@@ -361,7 +362,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                             onPressed: tracks.isEmpty
                                 ? null
                                 : () => _playAll(tracks),
-                            icon: const Icon(CupertinoIcons.play_fill),
+                            icon: const PocoyiIcon(CupertinoIcons.play_fill),
                             label: Text(context.s.listen),
                             style: FilledButton.styleFrom(
                               minimumSize: const Size.fromHeight(56),
@@ -382,7 +383,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                             onPressed: tracks.isEmpty
                                 ? null
                                 : () => _downloadAll(item, tracks),
-                            icon: const Icon(CupertinoIcons.arrow_down_circle),
+                            icon: const PocoyiIcon(CupertinoIcons.arrow_down_circle),
                             label: Text(context.s.download),
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size.fromHeight(56),
