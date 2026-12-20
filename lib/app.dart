@@ -13,6 +13,7 @@ import 'core/l10n/app_strings.dart';
 import 'core/providers/providers.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/mornye_motion.dart';
+import 'core/theme/material_expressive_theme.dart';
 import 'core/theme/mornye_tokens.dart';
 import 'core/models/media.dart';
 import 'core/models/navigation_args.dart';
@@ -43,6 +44,7 @@ import 'widgets/desktop_platform.dart';
 import 'widgets/mornye_bottom_bar.dart';
 import 'widgets/mornye_chrome.dart';
 import 'widgets/mornye_sheet.dart';
+import 'features/player/mini_player.dart';
 import 'widgets/section_fade_veil.dart';
 
 /// Scroll como Mornye de verdad en TODA la app (1.0.3, verificado
@@ -514,12 +516,12 @@ class PocoyiTubeApp extends ConsumerWidget {
       builder: (lightDynamic, darkDynamic) {
         final material = designStyle == DesignStyle.materialExpressive;
         final lightTheme = material
-            ? PocoyiExpressiveTheme.expressive(
+            ? MaterialExpressiveTheme.build(
                 lightDynamic ?? ColorScheme.fromSeed(seedColor: materialSeed),
               )
             : PocoyiTheme.light;
         final darkTheme = material
-            ? PocoyiExpressiveTheme.expressive(
+            ? MaterialExpressiveTheme.build(
                 darkDynamic ??
                     ColorScheme.fromSeed(
                       seedColor: materialSeed,
@@ -988,6 +990,54 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     // escritorio. Android conserva el shell de teléfono de abajo.
     if (isDesktopPlatform) {
       return DesktopShell(navigationShell: widget.navigationShell);
+    }
+    // +120 Material 3 Expressive de verdad: NavigationBar Material
+    // con etiquetas e iconos Material y mini reproductor tonal
+    // encima, nada de pastilla de vidrio recoloreada.
+    if (ref.watch(designStyleProvider) == DesignStyle.materialExpressive) {
+      return Scaffold(
+        body: widget.navigationShell,
+        bottomNavigationBar: Consumer(
+          builder: (context, ref, _) => Offstage(
+            offstage: ref.watch(transitionEditorOpenProvider),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: MiniPlayer(),
+                ),
+                NavigationBar(
+                  selectedIndex: widget.navigationShell.currentIndex,
+                  onDestinationSelected: _goBranch,
+                  destinations: <NavigationDestination>[
+                    NavigationDestination(
+                      icon: const Icon(Icons.home_outlined),
+                      selectedIcon: const Icon(Icons.home),
+                      label: context.s.home,
+                    ),
+                    NavigationDestination(
+                      icon: const Icon(Icons.radio_outlined),
+                      selectedIcon: const Icon(Icons.radio),
+                      label: context.s.radio,
+                    ),
+                    NavigationDestination(
+                      icon: const Icon(Icons.library_music_outlined),
+                      selectedIcon: const Icon(Icons.library_music),
+                      label: context.s.library,
+                    ),
+                    NavigationDestination(
+                      icon: const Icon(Icons.search),
+                      selectedIcon: const Icon(Icons.search),
+                      label: context.s.search,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
     }
     return Scaffold(
       extendBody: true,
