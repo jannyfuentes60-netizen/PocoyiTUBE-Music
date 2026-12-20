@@ -1,17 +1,17 @@
 {
-  "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.10/pocoyitube.apk",
+  "apkUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.11/pocoyitube.apk",
   "apkUrls": {
-    "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.10/pocoyitube-arm64-v8a.apk",
-    "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.10/pocoyitube-armeabi-v7a.apk",
-    "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.10/pocoyitube.apk",
-    "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.10/pocoyitube-x86_64.apk"
+    "arm64-v8a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.11/pocoyitube-arm64-v8a.apk",
+    "armeabi-v7a": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.11/pocoyitube-armeabi-v7a.apk",
+    "universal": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.11/pocoyitube.apk",
+    "x86_64": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/v1.0.11/pocoyitube-x86_64.apk"
   },
   "channel": "official",
   "minVersionCode": 1,
-  "notes": "PocoyiTUBE Music 1.0.10 oficial: corrección de cierre al reproducir en algunos teléfonos (Moto G85), más todo lo de la 1.0.9: radio infinita, sección Radio, filtrar en todas las listas, Reproducir siguiente y letra pegada al tiempo.",
-  "version": "1.0.10",
-  "versionCode": 110,
-  "versionName": "1.0.10",
+  "notes": "PocoyiTUBE Music 1.0.11 oficial para Android.",
+  "version": "1.0.11",
+  "versionCode": 118,
+  "versionName": "1.0.11",
   "windowsUrl": "https://github.com/jannyfuentes60-netizen/PocoyiTUBE-Music/releases/download/windows-prueba/pocoyitube-windows-setup.exe",
   "windowsVersionCode": 34,
   "windowsVersionName": "1.0.2"
