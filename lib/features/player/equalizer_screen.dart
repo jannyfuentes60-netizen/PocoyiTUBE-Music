@@ -13,6 +13,7 @@ import '../../widgets/bottom_clearance.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import '../settings/settings_layout.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Pantalla Ecualizador (1.0.8+96), estructura de BitChord adaptada
 /// a PocoyiTUBE: Dinámico con pad de tono y Manual con 7 bandas.
@@ -111,7 +112,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ),
                       child: Row(
                         children: <Widget>[
-                          const Icon(
+                          const PocoyiIcon(
                             CupertinoIcons.slider_horizontal_3,
                             size: 24,
                           ),
@@ -280,7 +281,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                           ),
                           child: Row(
                             children: <Widget>[
-                              const Icon(CupertinoIcons.waveform, size: 24),
+                              const PocoyiIcon(CupertinoIcons.waveform, size: 24),
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Text(
@@ -388,7 +389,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                 ),
                 child: Row(
                   children: <Widget>[
-                    const Icon(CupertinoIcons.waveform, size: 24),
+                    const PocoyiIcon(CupertinoIcons.waveform, size: 24),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Text(
@@ -406,7 +407,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Icon(
+                    PocoyiIcon(
                       CupertinoIcons.forward,
                       size: 20,
                       color: scheme.onSurfaceVariant,
@@ -530,7 +531,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    const Icon(CupertinoIcons.waveform_path, size: 20),
+                    const PocoyiIcon(CupertinoIcons.waveform_path, size: 20),
                     const SizedBox(width: 6),
                     Text(
                       _signedTone(settings.toneX),
@@ -539,7 +540,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ),
                     ),
                     const SizedBox(width: 28),
-                    const Icon(CupertinoIcons.chart_bar, size: 20),
+                    const PocoyiIcon(CupertinoIcons.chart_bar, size: 20),
                     const SizedBox(width: 6),
                     Text(
                       _signedTone(settings.toneY),
@@ -616,7 +617,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
               SizedBox(
                 width: 28,
                 child: selected
-                    ? const Icon(CupertinoIcons.check_mark, size: 22)
+                    ? const PocoyiIcon(CupertinoIcons.check_mark, size: 22)
                     : null,
               ),
             ],
@@ -793,7 +794,7 @@ class _EqualizerPresetsScreen extends ConsumerWidget {
               SizedBox(
                 width: 28,
                 child: selected
-                    ? const Icon(CupertinoIcons.check_mark, size: 22)
+                    ? const PocoyiIcon(CupertinoIcons.check_mark, size: 22)
                     : null,
               ),
             ],

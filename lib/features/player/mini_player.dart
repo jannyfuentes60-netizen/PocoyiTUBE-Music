@@ -13,6 +13,7 @@ import '../../widgets/mornye_glass_press.dart';
 import '../../widgets/song_row.dart';
 import '../dj/dj_session.dart';
 import 'mixing_cover.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// La pastilla del mini reproductor (Mornye `mini_player.dart`).
 ///
@@ -90,6 +91,8 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
     // +114: mientras Pocoyin habla, el mini reproductor normal lo
     // muestra como la pista actual (bola verde, no portada).
     final dj = ref.watch(djSessionProvider);
+    final material =
+        ref.watch(designStyleProvider) == DesignStyle.materialExpressive;
     final host = ref.read(hostChannelProvider);
     final theme = Theme.of(context);
     final compactAmount = widget.compactAmount;
@@ -134,7 +137,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
         _dragDx = 0;
       },
       child: SizedBox(
-        height: MornyeBarSizes.playerRowHeight,
+        height: material ? 64 : MornyeBarSizes.playerRowHeight,
         child: Row(
           children: <Widget>[
             gap(),
@@ -148,9 +151,9 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                     : MixingCoverImage(
                         url: thumbnailUrl,
                         videoId: videoId,
-                        width: MornyeBarSizes.miniCover,
-                        height: MornyeBarSizes.miniCover,
-                        borderRadius: BorderRadius.circular(8),
+                        width: material ? 48 : MornyeBarSizes.miniCover,
+                        height: material ? 48 : MornyeBarSizes.miniCover,
+                        borderRadius: BorderRadius.circular(material ? 16 : 8),
                       ),
               ),
             ),
@@ -178,24 +181,33 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                 ],
               ),
             ),
-            IconButton(
-              icon: Icon(
-                isPlaying
-                    ? CupertinoIcons.pause_fill
-                    : CupertinoIcons.play_fill,
+            if (material)
+              IconButton.filledTonal(
+                icon: PocoyiIcon(isPlaying ? Icons.pause : Icons.play_arrow),
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  host.togglePlay();
+                },
+              )
+            else
+              IconButton(
+                icon: PocoyiIcon(
+                  isPlaying
+                      ? CupertinoIcons.pause_fill
+                      : CupertinoIcons.play_fill,
+                ),
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  host.togglePlay();
+                },
               ),
-              onPressed: () {
-                HapticFeedback.lightImpact();
-                host.togglePlay();
-              },
-            ),
             // Botón siguiente: en compacto se cierra continuo
             // (1.0.8+94). Mornye usa `forward_fill`.
             if (compactAmount != null)
               ValueListenableBuilder<double>(
                 valueListenable: compactAmount,
                 child: IconButton(
-                  icon: const Icon(CupertinoIcons.forward_fill),
+                  icon: const PocoyiIcon(CupertinoIcons.forward_fill),
                   onPressed: () {
                     HapticFeedback.lightImpact();
                     host.next();
@@ -219,7 +231,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
               )
             else if (!widget.compact)
               IconButton(
-                icon: const Icon(CupertinoIcons.forward_fill),
+                icon: const PocoyiIcon(CupertinoIcons.forward_fill),
                 onPressed: () {
                   HapticFeedback.lightImpact();
                   host.next();
@@ -230,6 +242,15 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
         ),
       ),
     );
+    if (material) {
+      return Card(
+        color: theme.colorScheme.surfaceContainerHigh,
+        elevation: 1,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        clipBehavior: Clip.antiAlias,
+        child: Material(color: Colors.transparent, child: content),
+      );
+    }
     if (widget.bare) {
       return MornyeGlassPress(
         radius: 34,

@@ -10,6 +10,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/pocoyi_pressable.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Hoja de salida de audio dentro de la app (fase 4.0).
 ///
@@ -299,7 +300,7 @@ class _RouteRow extends StatelessWidget {
               children: <Widget>[
                 SizedBox(
                   width: 24,
-                  child: Icon(
+                  child: PocoyiIcon(
                     _icon,
                     color: theme.colorScheme.primary,
                     size: 22,
@@ -330,7 +331,7 @@ class _RouteRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 if (isCurrent)
-                  Icon(
+                  PocoyiIcon(
                     CupertinoIcons.checkmark,
                     size: 18,
                     color: theme.colorScheme.primary,

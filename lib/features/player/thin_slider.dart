@@ -1,7 +1,9 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/theme/material_expressive_theme.dart';
 import '../../core/theme/mornye_tokens.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Sliders del reproductor Mornye.
 ///
@@ -41,6 +43,20 @@ class MornyeSeekSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isMaterialExpressive(context)) {
+      return RepaintBoundary(
+        child: SizedBox(
+          height: 48,
+          child: Slider(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            value: value.clamp(0.0, 1.0),
+            onChanged: onChanged,
+            onChangeStart: onChangeStart,
+            onChangeEnd: onChangeEnd,
+          ),
+        ),
+      );
+    }
     final colorScheme = Theme.of(context).colorScheme;
     // +116: la posición actualiza el slider en vivo; su capa no
     // ensucia la del reproductor (portada/vidrio).
@@ -89,22 +105,28 @@ class MornyeVolumeSlider extends StatelessWidget {
         height: MornyePlayer.volumeHeight,
         child: Row(
           children: <Widget>[
-            Icon(
+            PocoyiIcon(
               CupertinoIcons.speaker_fill,
               size: 16,
-              color: Colors.white.withValues(alpha: 0.54),
+              color: isMaterialExpressive(context)
+                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                  : Colors.white.withValues(alpha: 0.54),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: MornyePlayer.volumeTrackHeight,
-                  trackShape: const RoundedRectSliderTrackShape(),
-                  activeTrackColor: Colors.white.withValues(alpha: 0.70),
-                  inactiveTrackColor: Colors.white.withValues(alpha: 0.12),
-                  thumbShape: SliderComponentShape.noThumb,
-                  overlayShape: SliderComponentShape.noOverlay,
-                ),
+                data: isMaterialExpressive(context)
+                    ? SliderTheme.of(context)
+                    : SliderTheme.of(context).copyWith(
+                        trackHeight: MornyePlayer.volumeTrackHeight,
+                        trackShape: const RoundedRectSliderTrackShape(),
+                        activeTrackColor: Colors.white.withValues(alpha: 0.70),
+                        inactiveTrackColor: Colors.white.withValues(
+                          alpha: 0.12,
+                        ),
+                        thumbShape: SliderComponentShape.noThumb,
+                        overlayShape: SliderComponentShape.noOverlay,
+                      ),
                 child: Slider(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   value: value.clamp(0.0, 1.0),
@@ -113,10 +135,12 @@ class MornyeVolumeSlider extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Icon(
+            PocoyiIcon(
               CupertinoIcons.speaker_3_fill,
               size: 16,
-              color: Colors.white.withValues(alpha: 0.54),
+              color: isMaterialExpressive(context)
+                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                  : Colors.white.withValues(alpha: 0.54),
             ),
           ],
         ),

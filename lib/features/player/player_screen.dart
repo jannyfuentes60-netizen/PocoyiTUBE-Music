@@ -11,6 +11,7 @@ import '../../core/models/navigation_args.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/theme/material_expressive_theme.dart';
 import '../../core/theme/mornye_motion.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/desktop_platform.dart';
@@ -28,6 +29,7 @@ import 'equalizer_screen.dart';
 import 'synced_lyrics_view.dart';
 import 'thin_slider.dart';
 import 'up_next_sheet.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Fade sin capa en los extremos: en 1 pinta directo y en 0 el panel
 /// queda Offstage (conserva estado/scroll, no pinta ni rasteriza).
@@ -598,7 +600,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 hoverColor: Colors.white.withValues(alpha: 0.12),
                 backgroundColor: Colors.white.withValues(alpha: 0.08),
               ),
-              icon: const Icon(Icons.close, color: Colors.white, size: 28),
+              icon: const PocoyiIcon(
+                Icons.close,
+                color: Colors.white,
+                size: 28,
+              ),
             ),
           ),
         ),
@@ -853,7 +859,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(
-                                  MornyePlayer.coverRadius,
+                                  isMaterialExpressive(context)
+                                      ? 28
+                                      : MornyePlayer.coverRadius,
                                 ),
                                 boxShadow: const <BoxShadow>[
                                   BoxShadow(
@@ -865,7 +873,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               ),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(
-                                  MornyePlayer.coverRadius,
+                                  isMaterialExpressive(context)
+                                      ? 28
+                                      : MornyePlayer.coverRadius,
                                 ),
                                 child: Container(
                                   color: PocoyiColors.darkSurfaceVariant,
@@ -1177,7 +1187,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         height: coverSize,
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(
-                            MornyePlayer.coverRadius,
+                            isMaterialExpressive(context)
+                                ? 28
+                                : MornyePlayer.coverRadius,
                           ),
                           child: Container(
                             color: PocoyiColors.darkSurfaceVariant,
@@ -1364,7 +1376,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   tooltip: _isFavorite(player)
                       ? context.s.removeFavorite
                       : context.s.favorite,
-                  icon: Icon(
+                  icon: PocoyiIcon(
                     _isFavorite(player)
                         ? CupertinoIcons.star_fill
                         : CupertinoIcons.star,
@@ -1389,7 +1401,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     iconSize: iconSize,
                     color: Colors.white,
                     tooltip: context.s.download,
-                    icon: const Icon(CupertinoIcons.arrow_down_circle),
+                    icon: const PocoyiIcon(CupertinoIcons.arrow_down_circle),
                     onPressed: () {
                       HapticFeedback.lightImpact();
                       showDownloadSheet(
@@ -1427,7 +1439,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       iconSize: iconSize,
                       color: Colors.white,
                       tooltip: context.s.moreOptions,
-                      icon: const Icon(CupertinoIcons.ellipsis),
+                      icon: const PocoyiIcon(CupertinoIcons.ellipsis),
                       onPressed: () => _showActionsSheet(buttonContext, player),
                     ),
                   ),
@@ -1765,7 +1777,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                             ? Colors.white.withValues(alpha: 0.16)
                             : Colors.transparent,
                       ),
-                      icon: const Icon(CupertinoIcons.quote_bubble, size: 27),
+                      icon: const PocoyiIcon(
+                        CupertinoIcons.quote_bubble,
+                        size: 27,
+                      ),
                       onPressed: () => _goToPage(
                         _activePanel == 1
                             ? PlayerPanel.cover
@@ -1780,7 +1795,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       // (teléfono/Bluetooth con nombres reales + Cast a
                       // TV); el diálogo del sistema queda como "Más
                       // opciones…" dentro de la hoja.
-                      icon: const Icon(Icons.speaker_group_outlined, size: 27),
+                      icon: const PocoyiIcon(
+                        Icons.speaker_group_outlined,
+                        size: 27,
+                      ),
                       onPressed: () {
                         HapticFeedback.lightImpact();
                         showAudioOutputSheet(context, ref);
@@ -1794,7 +1812,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                             ? Colors.white.withValues(alpha: 0.16)
                             : Colors.transparent,
                       ),
-                      icon: const Icon(CupertinoIcons.list_bullet, size: 27),
+                      icon: const PocoyiIcon(
+                        CupertinoIcons.list_bullet,
+                        size: 27,
+                      ),
                       onPressed: () => _goToPage(
                         _activePanel == 2
                             ? PlayerPanel.cover
@@ -2516,7 +2537,7 @@ class _MixingBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const Icon(
+          const PocoyiIcon(
             CupertinoIcons.waveform_path,
             size: 14,
             color: Colors.white,
@@ -2554,7 +2575,7 @@ class _QualityBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(
+          PocoyiIcon(
             Icons.graphic_eq,
             size: 13,
             color: theme.colorScheme.onSurfaceVariant,
@@ -2645,6 +2666,28 @@ class _PlayPauseButtonState extends State<_PlayPauseButton> {
 
   @override
   Widget build(BuildContext context) {
+    if (isMaterialExpressive(context)) {
+      final scheme = Theme.of(context).colorScheme;
+      return IconButton.filled(
+        onPressed: widget.onPressed,
+        iconSize: 40,
+        style: IconButton.styleFrom(
+          backgroundColor: scheme.primary,
+          foregroundColor: scheme.onPrimary,
+          minimumSize: const Size(80, 80),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+        ),
+        icon: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          child: Icon(
+            widget.isPlaying ? Icons.pause : Icons.play_arrow,
+            key: ValueKey<bool>(widget.isPlaying),
+          ),
+        ),
+      );
+    }
     final iconSize = widget.isPlaying
         ? MornyePlayer.playIconPlaying
         : MornyePlayer.playIconPaused;
@@ -2682,7 +2725,7 @@ class _PlayPauseButtonState extends State<_PlayPauseButton> {
                       child: Transform.scale(scale: scale, child: child),
                     );
                   },
-                  child: Icon(
+                  child: PocoyiIcon(
                     widget.isPlaying
                         ? CupertinoIcons.pause_fill
                         : CupertinoIcons.play_fill,
@@ -2754,6 +2797,15 @@ class _SkipButtonState extends State<_SkipButton>
 
   @override
   Widget build(BuildContext context) {
+    if (isMaterialExpressive(context)) {
+      return IconButton.filledTonal(
+        tooltip: widget.tooltip,
+        onPressed: widget.onPressed,
+        iconSize: 32,
+        style: IconButton.styleFrom(minimumSize: const Size(64, 64)),
+        icon: PocoyiIcon(widget.icon),
+      );
+    }
     return Tooltip(
       message: widget.tooltip,
       child: GestureDetector(
@@ -2788,7 +2840,7 @@ class _SkipButtonState extends State<_SkipButton>
                   opacity: _pressed ? 0.72 : 1.0,
                   duration: _dimCurve.duration,
                   curve: _dimCurve,
-                  child: Icon(
+                  child: PocoyiIcon(
                     widget.icon,
                     size: MornyePlayer.skipIconSize,
                     color: Colors.white,

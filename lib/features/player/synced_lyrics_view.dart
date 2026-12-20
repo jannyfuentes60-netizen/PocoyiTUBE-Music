@@ -16,6 +16,7 @@ import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/mornye_sheet.dart';
 import 'lyrics_display.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Letra sincronizada — PORT FIEL de Mornye fase 3.3
 /// (`player_lyrics.dart`, `player_lyrics_word_sweep.dart`,
@@ -1238,7 +1239,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                               width: 44,
                               height: 44,
                               child: Center(
-                                child: Icon(Icons.more_horiz, size: 22),
+                                child: PocoyiIcon(Icons.more_horiz, size: 22),
                               ),
                             ),
                           ),
@@ -1334,7 +1335,7 @@ class _NoLyrics extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(
+            PocoyiIcon(
               Icons.lyrics_outlined,
               size: 48,
               color: theme.colorScheme.secondary,
@@ -2229,7 +2230,7 @@ class _MusicGapRowState extends State<_MusicGapRow> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            Icon(Icons.music_note, size: 18, color: onSurface),
+            PocoyiIcon(Icons.music_note, size: 18, color: onSurface),
             const SizedBox(width: 10),
             ...List<Widget>.generate(5, (i) {
               final isFilled = i < filled;

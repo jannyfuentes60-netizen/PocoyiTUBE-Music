@@ -11,6 +11,7 @@ import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/song_row.dart';
 import '../dj/dj_session.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// "Seguir escuchando" — PORT FIEL de Mornye fase 3.4
 /// (`mornye_player_queue.dart`).
@@ -256,7 +257,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
               ),
               // Sin guardar-como-playlist: no existe ninguna playlist.
               IconButton(
-                icon: Icon(
+                icon: PocoyiIcon(
                   _locked ? CupertinoIcons.lock_fill : CupertinoIcons.lock_open,
                   size: 20,
                 ),
@@ -281,7 +282,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
             padding: const EdgeInsets.fromLTRB(28, 0, 28, 8),
             child: Row(
               children: <Widget>[
-                const Icon(
+                const PocoyiIcon(
                   CupertinoIcons.antenna_radiowaves_left_right,
                   size: 18,
                   color: Colors.white,
@@ -482,7 +483,7 @@ class _ModeButton extends StatelessWidget {
               shape: const StadiumBorder(),
             ),
             onPressed: onPressed,
-            child: Icon(icon, semanticLabel: label, size: 24),
+            child: PocoyiIcon(icon, semanticLabel: label, size: 24),
           ),
         ),
       ),
