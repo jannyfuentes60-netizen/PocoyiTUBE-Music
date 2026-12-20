@@ -20,6 +20,7 @@ import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
 import '../../widgets/pocoyi_pressable.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Buscar de Mornye (verificado contra mornyeapp/Mornye, clon fresco
 /// 2026-12-09, `lib/screens/home_tab_search_results.dart` +
@@ -406,7 +407,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               hintStyle: TextStyle(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
-                              prefixIcon: Icon(
+                              prefixIcon: PocoyiIcon(
                                 CupertinoIcons.search,
                                 size: 19,
                                 color: theme.colorScheme.onSurfaceVariant,
@@ -419,7 +420,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               suffixIcon: _controller.text.isEmpty
                                   ? null
                                   : IconButton(
-                                      icon: const Icon(
+                                      icon: const PocoyiIcon(
                                         CupertinoIcons.clear_circled_solid,
                                       ),
                                       tooltip: context.s.clear,
@@ -743,7 +744,7 @@ class _RecentsCard extends StatelessWidget {
                                 alpha: 0.14,
                               ),
                             ),
-                            child: Icon(
+                            child: PocoyiIcon(
                               CupertinoIcons.search,
                               size: 17,
                               color: theme.colorScheme.primary,
@@ -759,7 +760,7 @@ class _RecentsCard extends StatelessWidget {
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(CupertinoIcons.xmark, size: 16),
+                            icon: const PocoyiIcon(CupertinoIcons.xmark, size: 16),
                             color: theme.colorScheme.onSurfaceVariant,
                             tooltip: context.s.removeRecent,
                             onPressed: () {
@@ -857,7 +858,7 @@ class _SearchEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, size: 52, color: theme.colorScheme.onSurfaceVariant),
+            PocoyiIcon(icon, size: 52, color: theme.colorScheme.onSurfaceVariant),
             const SizedBox(height: 16),
             Text(
               title,
@@ -1041,7 +1042,7 @@ class _CollectionSearchRow extends ConsumerWidget {
                   ),
                   Builder(
                     builder: (buttonContext) => IconButton(
-                      icon: const Icon(CupertinoIcons.ellipsis, size: 23),
+                      icon: const PocoyiIcon(CupertinoIcons.ellipsis, size: 23),
                       tooltip: context.s.moreOptions,
                       onPressed: () {
                         final box = buttonContext.findRenderObject();
@@ -1138,7 +1139,7 @@ class _SuggestionsCard extends StatelessWidget {
                                 alpha: 0.14,
                               ),
                             ),
-                            child: Icon(
+                            child: PocoyiIcon(
                               CupertinoIcons.search,
                               size: 17,
                               color: theme.colorScheme.primary,
@@ -1147,7 +1148,7 @@ class _SuggestionsCard extends StatelessWidget {
                           const SizedBox(width: 14),
                           Expanded(child: _highlight(context, suggestions[i])),
                           IconButton(
-                            icon: const Icon(
+                            icon: const PocoyiIcon(
                               CupertinoIcons.arrow_up_left,
                               size: 19,
                             ),
