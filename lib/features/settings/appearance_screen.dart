@@ -22,6 +22,8 @@ class AppearanceScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = context.s;
     final glassMode = ref.watch(glassModeProvider);
+    final designStyle = ref.watch(designStyleProvider);
+    final materialSeed = ref.watch(materialSeedProvider);
     final options = <(GlassMode, String, String, Color)>[
       (GlassMode.full, 'FULL', s.glassFullSubtitle, Colors.purple),
       (GlassMode.frost, 'FROST', s.glassFrostSubtitle, Colors.cyan),
@@ -32,6 +34,87 @@ class AppearanceScreen extends ConsumerWidget {
         slivers: <Widget>[
           BitChordSettingsHeaderSliver(title: s.appearance),
           const SliverToBoxAdapter(child: SizedBox(height: 8)),
+          SliverToBoxAdapter(
+            child: SettingsSectionHeader(
+              title: s.languageCode == 'en' ? 'Design' : 'Diseño',
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: SettingsGroupCard(
+              children: <Widget>[
+                SettingsRow(
+                  icon: CupertinoIcons.sparkles,
+                  iconColor: Colors.purple,
+                  title: s.languageCode == 'en'
+                      ? 'Liquid glass'
+                      : 'Vidrio líquido',
+                  subtitle: s.languageCode == 'en'
+                      ? 'Current design'
+                      : 'Diseño actual',
+                  trailing: designStyle == DesignStyle.glass
+                      ? Icon(
+                          CupertinoIcons.checkmark,
+                          color: Theme.of(context).colorScheme.primary,
+                          size: 20,
+                        )
+                      : const SizedBox(width: 20),
+                  onTap: () => ref
+                      .read(designStyleProvider.notifier)
+                      .set(DesignStyle.glass),
+                ),
+                SettingsRow(
+                  icon: CupertinoIcons.paintbrush,
+                  iconColor: Theme.of(context).colorScheme.primary,
+                  title: 'Material 3 Expressive',
+                  subtitle: s.languageCode == 'en'
+                      ? 'Dynamic color on Android; chosen color on iPhone'
+                      : 'Color dinámico en Android; color elegido en iPhone',
+                  trailing: designStyle == DesignStyle.materialExpressive
+                      ? Icon(
+                          CupertinoIcons.checkmark,
+                          color: Theme.of(context).colorScheme.primary,
+                          size: 20,
+                        )
+                      : const SizedBox(width: 20),
+                  onTap: () => ref
+                      .read(designStyleProvider.notifier)
+                      .set(DesignStyle.materialExpressive),
+                ),
+                if (designStyle == DesignStyle.materialExpressive)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                    child: Wrap(
+                      spacing: 12,
+                      children: <Widget>[
+                        for (final seed in <int>[
+                          0xFF6750A4,
+                          0xFF006A6A,
+                          0xFFB3261E,
+                          0xFF386A20,
+                          0xFF8E4EC6,
+                          0xFF005AC1,
+                        ])
+                          GestureDetector(
+                            onTap: () => ref
+                                .read(materialSeedProvider.notifier)
+                                .set(seed),
+                            child: CircleAvatar(
+                              radius: 22,
+                              backgroundColor: Color(seed),
+                              child: materialSeed == seed
+                                  ? const Icon(
+                                      CupertinoIcons.checkmark,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
           SliverToBoxAdapter(child: SettingsSectionHeader(title: s.glassMode)),
           SliverToBoxAdapter(
             child: SettingsGroupCard(
