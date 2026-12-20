@@ -11,6 +11,7 @@ import '../../widgets/pocoyi_pressable.dart';
 import '../../widgets/profile_glass_button.dart';
 import '../dj/dj_session.dart';
 import 'radio_mix_page.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Radio (1.0.9+99), como BitChord: los mixes que YouTube Music
 /// hace según los gustos de la cuenta iniciada (página
@@ -240,7 +241,7 @@ class _RadioMessage extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          const Icon(CupertinoIcons.antenna_radiowaves_left_right, size: 52),
+          const PocoyiIcon(CupertinoIcons.antenna_radiowaves_left_right, size: 52),
           const SizedBox(height: 16),
           Text(
             title,

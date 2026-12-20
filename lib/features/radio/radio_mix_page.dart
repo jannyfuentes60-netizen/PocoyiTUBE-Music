@@ -16,6 +16,7 @@ import '../../widgets/list_filter.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Página de un mix de Radio (1.0.9+102), como BitChord: tocar el
 /// mix abre su página tipo lista —portada grande, nombre, artistas,
@@ -243,7 +244,7 @@ class _RadioMixPageState extends ConsumerState<RadioMixPage> {
                                   onPressed: _tracks.isEmpty
                                       ? null
                                       : () => _playQueue(_tracks),
-                                  icon: const Icon(CupertinoIcons.play_fill),
+                                  icon: const PocoyiIcon(CupertinoIcons.play_fill),
                                   label: Text(strings.play),
                                   style: FilledButton.styleFrom(
                                     minimumSize: const Size.fromHeight(56),
@@ -390,12 +391,12 @@ class _RadioMixPageState extends ConsumerState<RadioMixPage> {
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         IconButton(
-                          icon: const Icon(CupertinoIcons.search, size: 21),
+                          icon: const PocoyiIcon(CupertinoIcons.search, size: 21),
                           tooltip: strings.filterInList,
                           onPressed: _toggleFilter,
                         ),
                         IconButton(
-                          icon: const Icon(
+                          icon: const PocoyiIcon(
                             CupertinoIcons.line_horizontal_3_decrease,
                             size: 21,
                           ),
@@ -404,7 +405,7 @@ class _RadioMixPageState extends ConsumerState<RadioMixPage> {
                         ),
                         Builder(
                           builder: (buttonContext) => IconButton(
-                            icon: const Icon(CupertinoIcons.ellipsis, size: 21),
+                            icon: const PocoyiIcon(CupertinoIcons.ellipsis, size: 21),
                             tooltip: strings.moreOptions,
                             onPressed: () {
                               final box =
