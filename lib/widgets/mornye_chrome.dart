@@ -1118,7 +1118,9 @@ class _Ios27SwitchState extends State<Ios27Switch>
           child: SizedBox(
             width: _trackWidth,
             height: 48,
-            child: Center(child: track),
+            // +116: el spring del pulgar repinta solo su capa, no
+            // la lista de Ajustes que lo contiene.
+            child: Center(child: RepaintBoundary(child: track)),
           ),
         ),
       ),

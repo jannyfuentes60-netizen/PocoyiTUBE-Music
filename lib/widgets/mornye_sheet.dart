@@ -125,22 +125,32 @@ Future<T?> showMornyeSheet<T>(
             tintOpacity: 0.45,
             darkVeil: 0.12,
             blurEnabled: glassEnabled,
-            child: Material(
-              color: Colors.transparent,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 20),
-                  // Barra de minimizar fija arriba del menú: fuera
-                  // del contenido desplazable, no se va con la
-                  // lista. Zona de arrastre ancha y alta para que
-                  // deslizarla hacia abajo quite el menú.
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      const MornyeSheetHandle(),
-                      Flexible(fit: FlexFit.loose, child: child),
-                    ],
+            // +116: contenido en su propia capa dentro del vidrio.
+            // Antes el RepaintBoundary envolvía TODO (vidrio +
+            // contenido): scrollear la lista de la hoja (A
+            // continuación, playlists) repintaba la misma capa que
+            // el BackdropFilter agrupado y re-rasterizaba el blur
+            // de la superficie grande en cada frame. Ahora el blur
+            // vive en su capa y el contenido en la suya, como el
+            // menú +115; tinte/velo/borde/sombra iguales.
+            child: RepaintBoundary(
+              child: Material(
+                color: Colors.transparent,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 20),
+                    // Barra de minimizar fija arriba del menú: fuera
+                    // del contenido desplazable, no se va con la
+                    // lista. Zona de arrastre ancha y alta para que
+                    // deslizarla hacia abajo quite el menú.
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const MornyeSheetHandle(),
+                        Flexible(fit: FlexFit.loose, child: child),
+                      ],
+                    ),
                   ),
                 ),
               ),
