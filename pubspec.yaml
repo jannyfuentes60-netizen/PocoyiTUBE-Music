@@ -26,7 +26,7 @@ publish_to: 'none'
 # flutter-2.0) EN EL MISMO PUSH: versionName, versionCode y notes. Si no,
 # la app vieja no se entera de la versión nueva. `minVersionCode` en ese
 # archivo es lo que vuelve obligatoria una actualización.
-version: 1.0.12+119 # PRUEBA: Material 3 Expressive opcional Android/iPhone; vidrio default, update.json sigue oficial 1.0.11
+version: 1.0.12+120 # PRUEBA: Material 3 Expressive completo; vidrio default, update.json oficial 1.0.11
 
 environment:
   sdk: ^3.13.7
@@ -93,5 +93,3 @@ flutter:
     - assets/shaders/mornye_selection_mask.frag
   assets:
     - assets/dj/
-# prueba +119 Material 3 Expressive (iOS)
-
