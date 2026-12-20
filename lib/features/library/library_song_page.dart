@@ -18,6 +18,7 @@ import '../../widgets/cover_image.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../../widgets/pocoyi_pressable.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Detalle de una rola agregada/descargada en Biblioteca (5.5,
 /// captura LOBA): fondo teñido del color de la portada, botones
@@ -281,7 +282,7 @@ class _LibrarySongPageState extends ConsumerState<LibrarySongPage> {
                         const SizedBox(width: 14),
                         FilledButton.icon(
                           onPressed: () => _play(item),
-                          icon: const Icon(CupertinoIcons.play_fill, size: 20),
+                          icon: const PocoyiIcon(CupertinoIcons.play_fill, size: 20),
                           label: Text(context.s.play),
                           style: FilledButton.styleFrom(
                             minimumSize: const Size(168, 54),
@@ -376,7 +377,7 @@ class _LibrarySongPageState extends ConsumerState<LibrarySongPage> {
                           ],
                           Builder(
                             builder: (buttonContext) => IconButton(
-                              icon: const Icon(
+                              icon: const PocoyiIcon(
                                 CupertinoIcons.ellipsis,
                                 size: 22,
                               ),

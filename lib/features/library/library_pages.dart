@@ -17,6 +17,7 @@ import '../../widgets/list_filter.dart';
 import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 class _LibraryPageScaffold extends StatelessWidget {
   const _LibraryPageScaffold({
@@ -74,7 +75,7 @@ class _EmptyLibrary extends StatelessWidget {
       padding: const EdgeInsets.all(28),
       child: Column(
         children: <Widget>[
-          Icon(
+          PocoyiIcon(
             CupertinoIcons.music_note_list,
             size: 52,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -289,7 +290,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
                 ),
                 trailing: Builder(
                   builder: (buttonContext) => IconButton(
-                    icon: const Icon(CupertinoIcons.ellipsis),
+                    icon: const PocoyiIcon(CupertinoIcons.ellipsis),
                     tooltip: context.s.moreOptions,
                     onPressed: () {
                       final box = buttonContext.findRenderObject();
@@ -317,7 +318,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
             child: FilledButton.icon(
               onPressed: _creating ? null : _createInAccount,
-              icon: const Icon(CupertinoIcons.add),
+              icon: const PocoyiIcon(CupertinoIcons.add),
               label: Text(context.s.createPlaylistInAccount),
             ),
           ),
@@ -332,7 +333,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
                 if (name == null || !context.mounted) return;
                 ref.read(userLibraryProvider.notifier).createPlaylist(name);
               },
-              icon: const Icon(CupertinoIcons.add),
+              icon: const PocoyiIcon(CupertinoIcons.add),
               label: Text(context.s.createPlaylist),
             ),
           ),
@@ -380,7 +381,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
                               .surfaceContainerHigh,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(CupertinoIcons.music_note_list),
+                        child: const PocoyiIcon(CupertinoIcons.music_note_list),
                       )
                     : CoverHero(
                         tag: coverHeroTag('library-playlists:$index', item),
@@ -406,7 +407,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
                 subtitle: Text(context.s.songCount(playlist.tracks.length)),
                 trailing: Builder(
                   builder: (buttonContext) => IconButton(
-                    icon: const Icon(CupertinoIcons.ellipsis),
+                    icon: const PocoyiIcon(CupertinoIcons.ellipsis),
                     tooltip: context.s.moreOptions,
                     onPressed: () {
                       final box = buttonContext.findRenderObject();
