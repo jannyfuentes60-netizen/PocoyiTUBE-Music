@@ -2,11 +2,13 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/theme/material_expressive_theme.dart';
 import '../core/theme/mornye_motion.dart';
 import '../core/l10n/app_strings.dart';
 import 'collapsing_title.dart';
 import 'mornye_chrome.dart';
 import 'pocoyi_pressable.dart';
+import 'pocoyi_icon.dart';
 
 /// Hoja inferior estilo Mornye (`showAppBottomSheet`).
 ///
@@ -49,6 +51,36 @@ Future<T?> showMornyeSheet<T>(
   // estado); dentro del builder de la hoja ese padding ya viene
   // recortado por la ruta del modal.
   final topMargin = fullScreen ? MediaQuery.paddingOf(context).top + 20 : 0.0;
+  // +120 Material: hoja modal Material de verdad (ancho completo,
+  // radio 28 arriba, drag handle del tema, superficie tonal),
+  // nada de tarjeta flotante de vidrio.
+  if (isMaterialExpressive(context)) {
+    return showModalBottomSheet<T>(
+      context: context,
+      useRootNavigator: true,
+      enableDrag: true,
+      isScrollControlled: true,
+      isDismissible: true,
+      useSafeArea: fullScreen,
+      showDragHandle: !fullScreen,
+      barrierLabel: 'Cerrar',
+      builder: (context) => fullScreen
+          ? SizedBox(
+              height: MediaQuery.sizeOf(context).height - topMargin,
+              child: Material(
+                color: Theme.of(context).colorScheme.surface,
+                child: SafeArea(top: false, child: child),
+              ),
+            )
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: child,
+              ),
+            ),
+    );
+  }
   // 1.0.8+93: SIN controlador propio. La +92 pasaba un
   // AnimationController con SteadyStartTicks y lo disponía en
   // whenComplete del futuro de showModalBottomSheet; ese futuro
@@ -242,7 +274,7 @@ class MornyeSheetPageHeader extends StatelessWidget {
                   message: context.s.back,
                   child: SizedBox.square(
                     dimension: 44,
-                    child: Icon(CupertinoIcons.chevron_left, size: 22),
+                    child: PocoyiIcon(CupertinoIcons.chevron_left, size: 22),
                   ),
                 ),
               ),
@@ -316,7 +348,9 @@ class MornyeMenuRow extends StatelessWidget {
               children: <Widget>[
                 SizedBox(
                   width: 28,
-                  child: Center(child: Icon(icon, size: 21, color: color)),
+                  child: Center(
+                    child: PocoyiIcon(icon, size: 21, color: color),
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(

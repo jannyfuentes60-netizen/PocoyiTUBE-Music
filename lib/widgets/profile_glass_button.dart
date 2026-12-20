@@ -12,6 +12,7 @@ import '../features/settings/connections_screen.dart';
 import 'desktop_platform.dart';
 import 'mornye_chrome.dart';
 import 'mornye_glass_press.dart';
+import 'pocoyi_icon.dart';
 
 /// Etiqueta Hero compartida entre la personita pegada arriba en
 /// Inicio/Biblioteca/Buscar y la pastilla compartir+••• de
@@ -225,8 +226,8 @@ class _TopProfileMorphShuttle extends ConsumerWidget {
                 child: endpoint.profile
                     ? (photoUrl != null && photoUrl.isNotEmpty
                           ? AccountAvatar(photoUrl: photoUrl, size: 40)
-                          : const Icon(CupertinoIcons.person, size: 26))
-                    : Icon(endpoint.icons[i], size: 23),
+                          : const PocoyiIcon(CupertinoIcons.person, size: 26))
+                    : PocoyiIcon(endpoint.icons[i], size: 23),
               ),
             ),
           ),
@@ -298,7 +299,7 @@ class ProfileGlassFace extends ConsumerWidget {
               child: Center(
                 child: photoUrl != null && photoUrl.isNotEmpty
                     ? AccountAvatar(photoUrl: photoUrl, size: 40)
-                    : const Icon(CupertinoIcons.person, size: 26),
+                    : const PocoyiIcon(CupertinoIcons.person, size: 26),
               ),
             ),
           ),

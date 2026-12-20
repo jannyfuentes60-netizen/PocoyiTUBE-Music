@@ -17,6 +17,7 @@ import '../features/player/mini_player.dart';
 import 'mornye_chrome.dart';
 import 'mornye_glass_press.dart';
 import 'mornye_selection_pill.dart';
+import 'pocoyi_icon.dart';
 
 /// Controlador del scroll de la barra (Mornye `MornyeChromeController`).
 ///
@@ -576,7 +577,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                             maintainSize: true,
                             maintainAnimation: true,
                             maintainState: true,
-                            child: Icon(
+                            child: PocoyiIcon(
                               selected ? dest.activeIcon : dest.icon,
                               size: MornyeBarSizes.iconSize,
                               color: color,
@@ -651,7 +652,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
-                Icon(
+                PocoyiIcon(
                   leading
                       ? (leadingSelected ? dest.activeIcon : dest.icon)
                       : CupertinoIcons.search,

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/models/media.dart';
 import '../features/downloads/download_sheet.dart';
+import 'pocoyi_icon.dart';
 
 /// Botón de descarga VISIBLE en la canción misma (4.1).
 ///
@@ -49,7 +50,7 @@ class SongDownloadButton extends ConsumerWidget {
           onTap: () => _openSheet(context, ref),
           child: SizedBox.square(
             dimension: diameter,
-            child: Icon(
+            child: PocoyiIcon(
               CupertinoIcons.arrow_down_circle,
               size: iconSize,
               color: Colors.white,

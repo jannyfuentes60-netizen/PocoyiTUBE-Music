@@ -15,6 +15,7 @@ import '../features/downloads/download_sheet.dart';
 import 'cover_image.dart';
 import 'mornye_menu.dart';
 import 'mornye_sheet.dart';
+import 'pocoyi_icon.dart';
 
 /// Acción extra al final del menú (p. ej. quitar de esta lista).
 class SongMenuExtraAction {
@@ -603,7 +604,7 @@ Future<void> showAddToPlaylistSheet(
                   ),
                 ),
                 ListTile(
-                  leading: const Icon(CupertinoIcons.add_circled_solid),
+                  leading: const PocoyiIcon(CupertinoIcons.add_circled_solid),
                   title: Text(strings.createPlaylist),
                   onTap: () async {
                     Navigator.of(sheetContext).pop();
@@ -640,7 +641,7 @@ Future<void> showAddToPlaylistSheet(
                       return ListTile(
                         key: ValueKey('addto-local-${playlist.id}'),
                         leading: playlist.coverTrack == null
-                            ? const Icon(CupertinoIcons.music_note_list)
+                            ? const PocoyiIcon(CupertinoIcons.music_note_list)
                             : CoverImage.forItem(
                                 playlist.coverTrack!,
                                 width: 44,
@@ -1252,7 +1253,7 @@ class _AccountPlaylistsTilesState
               onTap: _busy ? null : () => _add(playlist),
             ),
         ListTile(
-          leading: const Icon(CupertinoIcons.add_circled),
+          leading: const PocoyiIcon(CupertinoIcons.add_circled),
           title: Text(context.s.createPlaylistInAccount),
           onTap: _busy ? null : _create,
         ),

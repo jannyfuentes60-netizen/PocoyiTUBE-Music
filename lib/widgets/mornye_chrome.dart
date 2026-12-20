@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pocoyitube_music/core/providers/runtime_profile_provider.dart';
+import 'package:pocoyitube_music/core/theme/material_expressive_theme.dart';
 import 'package:pocoyitube_music/core/theme/mornye_theme.dart';
 import 'package:pocoyitube_music/core/theme/mornye_tokens.dart';
 import 'package:pocoyitube_music/widgets/desktop_platform.dart';
@@ -13,6 +14,8 @@ import 'package:pocoyitube_music/widgets/mornye_selection_pill.dart';
 import 'package:pocoyitube_music/widgets/mornye_liquid_backdrop.dart';
 import 'package:pocoyitube_music/widgets/mornye_squircle_border.dart';
 import 'package:pocoyitube_music/widgets/native_ios_glass.dart';
+
+import 'pocoyi_icon.dart';
 
 class MornyeSegmentedControl extends ConsumerWidget {
   const MornyeSegmentedControl({
@@ -297,6 +300,28 @@ class MornyeGlass extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // +120 Material: toda superficie que en vidrio era glass pasa
+    // a contenedor tonal Material (sin blur, borde ni sombra de
+    // vidrio), con radio expressive según tamaño.
+    if (isMaterialExpressive(context)) {
+      final scheme = Theme.of(context).colorScheme;
+      return Material(
+        color: tintColor ?? scheme.surfaceContainerHigh,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: firstInGroup
+                ? Radius.circular(radius.clamp(0, 28))
+                : Radius.zero,
+            bottom: lastInGroup
+                ? Radius.circular(radius.clamp(0, 28))
+                : Radius.zero,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
     final clarity = MornyeTheme.glassClarityOf(context);
     final level = ref.watch(mornyeGlassLevelProvider);
@@ -644,6 +669,15 @@ class MornyeFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isMaterialExpressive(context)) {
+      return FilterChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: onTap == null ? null : (_) => onTap!(),
+        avatar: icon == null ? null : PocoyiIcon(icon, size: 18),
+        showCheckmark: true,
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
     final content = Semantics(
       button: true,
@@ -663,7 +697,7 @@ class MornyeFilterChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 18, color: scheme.primary),
+                  PocoyiIcon(icon, size: 18, color: scheme.primary),
                   const SizedBox(width: 8),
                 ],
                 Text(
@@ -717,7 +751,7 @@ class MornyeNavigationIcon extends StatelessWidget {
     child: Badge(
       isLabelVisible: badgeCount > 0,
       label: Text('$badgeCount'),
-      child: MornyeSelectionForeground(child: Icon(icon)),
+      child: MornyeSelectionForeground(child: PocoyiIcon(icon)),
     ),
   );
 }
@@ -993,6 +1027,12 @@ class _Ios27SwitchState extends State<Ios27Switch>
 
   @override
   Widget build(BuildContext context) {
+    if (isMaterialExpressive(context)) {
+      return Switch(
+        value: widget.value,
+        onChanged: widget.enabled ? widget.onChanged : null,
+      );
+    }
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ltr = Directionality.of(context) == TextDirection.ltr;
     final onColor = dark ? const Color(0xFF30D158) : const Color(0xFF34C759);

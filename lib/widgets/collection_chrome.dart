@@ -11,6 +11,7 @@ import 'collapsing_title.dart';
 import 'cover_image.dart';
 import 'mornye_chrome.dart';
 import 'profile_glass_button.dart';
+import 'pocoyi_icon.dart';
 
 /// Promedio de color de píxeles RGBA, pesando más los píxeles con
 /// color (no grises) para que el tinte se parezca a la portada.
@@ -195,7 +196,7 @@ class GlassCircleButton extends ConsumerWidget {
         dimension: size,
         child: IconButton(
           padding: EdgeInsets.zero,
-          icon: Icon(icon, size: size >= 48 ? 23 : 20),
+          icon: PocoyiIcon(icon, size: size >= 48 ? 23 : 20),
           color: selected ? Theme.of(context).colorScheme.primary : null,
           tooltip: tooltip,
           onPressed: onPressed == null
@@ -280,7 +281,7 @@ class CollectionTopBar extends ConsumerWidget {
                         SizedBox.square(
                           dimension: 48,
                           child: IconButton(
-                            icon: const Icon(CupertinoIcons.search, size: 23),
+                            icon: const PocoyiIcon(CupertinoIcons.search, size: 23),
                             color: filterActive
                                 ? Theme.of(context).colorScheme.primary
                                 : null,
@@ -294,7 +295,7 @@ class CollectionTopBar extends ConsumerWidget {
                       SizedBox.square(
                         dimension: 48,
                         child: IconButton(
-                          icon: const Icon(CupertinoIcons.share, size: 23),
+                          icon: const PocoyiIcon(CupertinoIcons.share, size: 23),
                           tooltip: context.s.share,
                           onPressed: () {
                             HapticFeedback.selectionClick();
@@ -306,7 +307,7 @@ class CollectionTopBar extends ConsumerWidget {
                         builder: (buttonContext) => SizedBox.square(
                           dimension: 48,
                           child: IconButton(
-                            icon: const Icon(CupertinoIcons.ellipsis, size: 23),
+                            icon: const PocoyiIcon(CupertinoIcons.ellipsis, size: 23),
                             tooltip: context.s.moreOptions,
                             onPressed: () {
                               HapticFeedback.selectionClick();

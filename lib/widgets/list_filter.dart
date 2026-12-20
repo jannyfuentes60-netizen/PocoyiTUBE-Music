@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/models/media.dart';
 import '../core/providers/providers.dart';
+import '../core/theme/material_expressive_theme.dart';
 import 'mornye_chrome.dart';
+import 'pocoyi_icon.dart';
 
 /// Filtrar en la lista (1.0.9+103), como BitChord en TODAS las
 /// listas de canciones: playlists, álbumes, EPs, singles, mixes de
@@ -122,6 +124,33 @@ class _ListFilterFieldState extends ConsumerState<ListFilterField> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final strings = context.s;
+    if (isMaterialExpressive(context)) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: SearchBar(
+                controller: _controller,
+                autoFocus: true,
+                hintText: strings.filterInList,
+                leading: const Icon(Icons.search),
+                trailing: <Widget>[
+                  if (widget.query.isNotEmpty)
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      tooltip: strings.clear,
+                      onPressed: _clear,
+                    ),
+                ],
+                onChanged: widget.onChanged,
+              ),
+            ),
+            TextButton(onPressed: widget.onCancel, child: Text(strings.cancel)),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
       child: Row(
@@ -138,7 +167,7 @@ class _ListFilterFieldState extends ConsumerState<ListFilterField> {
                 textInputAction: TextInputAction.search,
                 prefix: Padding(
                   padding: const EdgeInsets.only(left: 13),
-                  child: Icon(
+                  child: PocoyiIcon(
                     CupertinoIcons.search,
                     size: 19,
                     color: theme.colorScheme.onSurfaceVariant,
@@ -147,7 +176,7 @@ class _ListFilterFieldState extends ConsumerState<ListFilterField> {
                 suffix: widget.query.isEmpty
                     ? null
                     : IconButton(
-                        icon: const Icon(
+                        icon: const PocoyiIcon(
                           CupertinoIcons.clear_circled_solid,
                           size: 19,
                         ),
@@ -193,7 +222,7 @@ class ListFilterEmpty extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(28, 36, 28, 28),
       child: Column(
         children: <Widget>[
-          Icon(
+          PocoyiIcon(
             CupertinoIcons.search,
             size: 40,
             color: theme.colorScheme.onSurfaceVariant,

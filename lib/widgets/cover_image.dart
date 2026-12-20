@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../core/models/media.dart';
+import 'pocoyi_icon.dart';
 
 /// Portada de una canción, con caché y con portada de verdad.
 ///
@@ -188,7 +189,7 @@ class CoverImage extends StatelessWidget {
       height: height,
       alignment: Alignment.center,
       color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      child: Icon(
+      child: PocoyiIcon(
         Icons.music_note,
         size: iconSize,
         color: Theme.of(context).colorScheme.onSurfaceVariant,

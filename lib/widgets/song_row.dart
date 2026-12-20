@@ -5,12 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../core/models/media.dart';
+import '../core/providers/providers.dart';
 import 'cover_hero.dart';
 import 'desktop_platform.dart';
 import 'cover_image.dart';
 import 'mornye_chrome.dart';
 import 'pocoyi_pressable.dart';
 import 'song_actions.dart';
+import 'pocoyi_icon.dart';
 
 /// Insignia E de contenido explícito. Solo se construye cuando el
 /// ítem trae `explicit == true` desde YouTube Music (5.5).
@@ -116,7 +118,7 @@ class SongMenuButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final button = IconButton(
-      icon: Icon(
+      icon: PocoyiIcon(
         CupertinoIcons.ellipsis,
         size: 23,
         color: glass ? Colors.white : null,
@@ -214,6 +216,8 @@ class _SongRowState extends ConsumerState<SongRow> {
     final showMenu = widget.showMenu;
     final heroTag = widget.heroTag;
     final theme = Theme.of(context);
+    final material =
+        ref.watch(designStyleProvider) == DesignStyle.materialExpressive;
     final subtitleText = subtitle ?? item.channel;
     void openMenu(Offset anchor) => showSongContextMenu(
       context,
@@ -239,13 +243,16 @@ class _SongRowState extends ConsumerState<SongRow> {
             ? theme.colorScheme.onSurface.withValues(alpha: 0.06)
             : Colors.transparent,
         child: PocoyiPressable(
-          pressedScale: 0.995,
+          pressedScale: material ? 1.0 : 0.995,
           onTap: () {
             HapticFeedback.selectionClick();
             widget.onTap();
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+            padding: EdgeInsets.symmetric(
+              horizontal: material ? 16 : 20,
+              vertical: 7,
+            ),
             child: Row(
               children: <Widget>[
                 if (number != null) ...<Widget>[
@@ -268,7 +275,7 @@ class _SongRowState extends ConsumerState<SongRow> {
                 // como no hace Mornye en sus filas).
                 CoverHero(
                   tag: heroTag,
-                  radius: item.isArtist ? 28 : 10,
+                  radius: item.isArtist ? 28 : (material ? 16 : 10),
                   otherRadius: item.isArtist ? 0 : 18,
                   imageUrl: item.thumbnailUrl,
                   child: CoverImage.forItem(
@@ -276,7 +283,7 @@ class _SongRowState extends ConsumerState<SongRow> {
                     width: 56,
                     height: 56,
                     borderRadius: BorderRadius.circular(
-                      item.isArtist ? 28 : 10,
+                      item.isArtist ? 28 : (material ? 16 : 10),
                     ),
                   ),
                 ),
@@ -289,10 +296,12 @@ class _SongRowState extends ConsumerState<SongRow> {
                       ExplicitTitle(
                         title: item.title,
                         explicit: item.explicit,
-                        style: const TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w500,
-                        ),
+                        style: material
+                            ? theme.textTheme.bodyLarge
+                            : const TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w500,
+                              ),
                       ),
                       if (subtitleText.isNotEmpty)
                         // El nombre del artista abre su perfil

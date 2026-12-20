@@ -9,9 +9,11 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/services.dart';
 
+import '../core/theme/material_expressive_theme.dart';
 import '../core/theme/mornye_motion.dart';
 import 'mornye_chrome.dart';
 import 'mornye_glass_press.dart';
+import 'pocoyi_icon.dart';
 
 /// Menú contextual estilo Mornye (valores de diseño de
 /// `mornye_context_menu.dart`, código propio, no copiado):
@@ -164,10 +166,25 @@ class MornyeContextMenu extends StatelessWidget {
         ),
       ],
     );
+    if (isMaterialExpressive(context)) {
+      return Material(
+        color: theme.colorScheme.surfaceContainer,
+        elevation: 3,
+        shadowColor: theme.colorScheme.shadow,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        clipBehavior: Clip.antiAlias,
+        child: content,
+      );
+    }
     if (!showGlass) {
       return Material(color: Colors.transparent, child: content);
     }
-    return MornyeGlassPanel.overlay(radius: 28, refracts: false, highlightBorder: true, child: content);
+    return MornyeGlassPanel.overlay(
+      radius: 28,
+      refracts: false,
+      highlightBorder: true,
+      child: content,
+    );
   }
 }
 
@@ -245,7 +262,7 @@ class _QuickAction extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   if (action.icon != null)
-                    Icon(action.icon, size: 25, color: color),
+                    PocoyiIcon(action.icon, size: 25, color: color),
                   SizedBox(height: dense ? 4 : 7),
                   Text(
                     action.label,
@@ -288,99 +305,99 @@ class _MenuRow extends StatelessWidget {
         : theme.colorScheme.onSurface;
     // +115: fila sin deformación por fila; highlight simple.
     return Material(
-        color: Colors.transparent,
-        child: InkWell(
-          // 1.0.8+94: sin InkRipple/highlight compitiendo con el
-          // arranque del scroll; el feedback ya es la luz del
-          // press de vidrio, como Mornye.
-          splashFactory: NoSplash.splashFactory,
-          highlightColor: Colors.transparent,
-          hoverColor: Colors.transparent,
-          onTap: action.onPressed == null
-              ? null
-              : () {
-                  HapticFeedback.selectionClick();
-                  Navigator.of(context).pop();
-                  // 1.0.8+92: la acción corre cuando el menú ya se
-                  // recogió (~200 ms de los 240 de cierre). Antes
-                  // Descargar/hojas abrían en el mismo frame: la
-                  // lente del menú encogiéndose y la hoja subiendo
-                  // con blur a la vez = tirón en las dos.
-                  final actionCallback = action.onPressed!;
-                  unawaited(
-                    Future<void>.delayed(
-                      const Duration(milliseconds: 200),
-                      actionCallback,
-                    ),
-                  );
-                },
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: dense ? 9 : 12,
-              ),
-              child: Row(
-                children: <Widget>[
-                  if (action.icon != null) ...<Widget>[
-                    Icon(action.icon, size: 23, color: color),
-                    SizedBox(width: dense ? 12 : 16),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        if (action.labelListenable != null)
-                          ValueListenableBuilder<String>(
-                            valueListenable: action.labelListenable!,
-                            builder: (context, label, _) => Text(
-                              label,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: color,
-                                fontSize: dense ? 16.5 : 17.5,
-                                fontWeight: FontWeight.w400,
-                              ),
-                            ),
-                          )
-                        else
-                          Text(
-                            action.label,
+      color: Colors.transparent,
+      child: InkWell(
+        // 1.0.8+94: sin InkRipple/highlight compitiendo con el
+        // arranque del scroll; el feedback ya es la luz del
+        // press de vidrio, como Mornye.
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        onTap: action.onPressed == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                Navigator.of(context).pop();
+                // 1.0.8+92: la acción corre cuando el menú ya se
+                // recogió (~200 ms de los 240 de cierre). Antes
+                // Descargar/hojas abrían en el mismo frame: la
+                // lente del menú encogiéndose y la hoja subiendo
+                // con blur a la vez = tirón en las dos.
+                final actionCallback = action.onPressed!;
+                unawaited(
+                  Future<void>.delayed(
+                    const Duration(milliseconds: 200),
+                    actionCallback,
+                  ),
+                );
+              },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: dense ? 9 : 12,
+            ),
+            child: Row(
+              children: <Widget>[
+                if (action.icon != null) ...<Widget>[
+                  PocoyiIcon(action.icon, size: 23, color: color),
+                  SizedBox(width: dense ? 12 : 16),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (action.labelListenable != null)
+                        ValueListenableBuilder<String>(
+                          valueListenable: action.labelListenable!,
+                          builder: (context, label, _) => Text(
+                            label,
                             style: theme.textTheme.bodyLarge?.copyWith(
                               color: color,
                               fontSize: dense ? 16.5 : 17.5,
                               fontWeight: FontWeight.w400,
                             ),
                           ),
-                        if (action.subtitle != null) ...<Widget>[
-                          const SizedBox(height: 3),
-                          Text(
-                            action.subtitle!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 14.5,
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.96,
-                              ),
+                        )
+                      else
+                        Text(
+                          action.label,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: color,
+                            fontSize: dense ? 16.5 : 17.5,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                      if (action.subtitle != null) ...<Widget>[
+                        const SizedBox(height: 3),
+                        Text(
+                          action.subtitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 14.5,
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.96,
                             ),
                           ),
-                        ],
+                        ),
                       ],
-                    ),
+                    ],
                   ),
-                  if (action.disclosure)
-                    Icon(
-                      CupertinoIcons.chevron_forward,
-                      size: 16,
-                      color: color,
-                    ),
-                ],
-              ),
+                ),
+                if (action.disclosure)
+                  PocoyiIcon(
+                    CupertinoIcons.chevron_forward,
+                    size: 16,
+                    color: color,
+                  ),
+              ],
             ),
           ),
         ),
+      ),
     );
   }
 }
@@ -498,6 +515,52 @@ Future<T?> showMornyeContextMenu<T>(
     screen.width - menuWidth - 12,
   );
   final reduceMotion = MediaQuery.disableAnimationsOf(context);
+  if (isMaterialExpressive(context)) {
+    return Navigator.of(context, rootNavigator: true).push<T>(
+      PageRouteBuilder<T>(
+        opaque: false,
+        barrierDismissible: true,
+        barrierColor: Colors.black.withValues(alpha: 0.32),
+        barrierLabel: 'Cerrar',
+        transitionDuration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        reverseTransitionDuration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 150),
+        pageBuilder: (context, animation, secondaryAnimation) => Stack(
+          children: <Widget>[
+            Positioned(
+              left: left,
+              top: top,
+              width: menuWidth,
+              height: height,
+              child: FadeTransition(
+                opacity: CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeOut,
+                ),
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.92, end: 1).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutCubic,
+                    ),
+                  ),
+                  alignment: Alignment.topRight,
+                  child: MornyeContextMenu(
+                    quickActions: quickActions,
+                    groups: groups,
+                    dense: dense,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   return Navigator.of(context, rootNavigator: true).push<T>(
     SteadyPageRoute<T>(
       opaque: false,
@@ -679,8 +742,8 @@ class _PourClipper extends CustomClipper<Path> {
   final Rect rect;
   final double radius;
   @override
-  Path getClip(Size size) => Path()
-    ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
+  Path getClip(Size size) =>
+      Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
   @override
   bool shouldReclip(_PourClipper old) =>
       rect != old.rect || radius != old.radius;
