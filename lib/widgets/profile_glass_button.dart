@@ -259,6 +259,11 @@ class ProfileGlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Pestañas inactivas del shell siguen montadas: si todas
+    // declaran el mismo Hero, al empujar una ruta raíz (player)
+    // Flutter truena por tag duplicado (run iOS #5). Solo la
+    // pestaña visible (TickerMode activo) lleva Hero.
+    if (!TickerMode.valuesOf(context).enabled) return const ProfileGlassFace();
     return Hero(
       tag: topProfileHeroTag,
       // Durante el vuelo hacia/desde la pastilla de la colección

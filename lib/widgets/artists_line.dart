@@ -105,19 +105,25 @@ class _ArtistsLineState extends State<ArtistsLine>
               final value = _controller?.value ?? 0;
               // 18% del ciclo en pausa al inicio; luego recorrido
               // continuo y vuelta limpia al principio.
-              final progress = value < 0.18
-                  ? 0.0
-                  : (value - 0.18) / 0.82;
+              final progress = value < 0.18 ? 0.0 : (value - 0.18) / 0.82;
               final offset = -progress * distance;
               return Transform.translate(
                 offset: Offset(offset, 0),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    _row(),
-                    const SizedBox(width: _gap),
-                    _row(),
-                  ],
+                // OverflowBox: la marquesina mide más que el
+                // viewport a propósito; sin esto RenderFlex
+                // reporta overflow (run iOS #5, 856px).
+                child: OverflowBox(
+                  alignment: Alignment.centerLeft,
+                  minWidth: 0,
+                  maxWidth: double.infinity,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      _row(),
+                      const SizedBox(width: _gap),
+                      _row(),
+                    ],
+                  ),
                 ),
               );
             },
