@@ -26,7 +26,7 @@ publish_to: 'none'
 # flutter-2.0) EN EL MISMO PUSH: versionName, versionCode y notes. Si no,
 # la app vieja no se entera de la versión nueva. `minVersionCode` en ese
 # archivo es lo que vuelve obligatoria una actualización.
-version: 1.0.11+116 # PRUEBA: sheets/sliders/switches ligeros estilo Mornye (contenido de hoja en su capa, tarjetas grandes sin lente, switch/slider aislados); update.json sigue en la 1.0.10 oficial
+version: 1.0.11+117 # PRUEBA: sheets/sliders/switches ligeros estilo Mornye (contenido de hoja en su capa, tarjetas grandes sin lente, switch/slider aislados); update.json sigue en la 1.0.10 oficial
 
 environment:
   sdk: ^3.13.7
