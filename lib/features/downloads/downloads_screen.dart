@@ -22,6 +22,7 @@ import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../../widgets/pocoyi_pressable.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Biblioteca (raíz de la pestaña, ruta `/library`): filas de
 /// sección reales + "Agregados recientemente". La lista de
@@ -156,7 +157,7 @@ class _EmptyDownloads extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(
+            PocoyiIcon(
               CupertinoIcons.arrow_down_circle,
               size: 52,
               color: theme.colorScheme.onSurfaceVariant,
@@ -390,7 +391,7 @@ class _LibrarySectionRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 children: <Widget>[
-                  Icon(icon, size: 26, color: theme.colorScheme.onSurface),
+                  PocoyiIcon(icon, size: 26, color: theme.colorScheme.onSurface),
                   const SizedBox(width: 13),
                   Expanded(
                     child: Text(
@@ -427,7 +428,7 @@ class _LibrarySectionRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                   ],
-                  Icon(
+                  PocoyiIcon(
                     CupertinoIcons.chevron_right,
                     size: 18,
                     color: theme.colorScheme.onSurfaceVariant.withValues(
@@ -838,7 +839,7 @@ class _DownloadsSectionHeader extends StatelessWidget {
         child: Row(
           children: <Widget>[
             if (active) ...<Widget>[
-              Icon(CupertinoIcons.arrow_down_circle, size: 18, color: red),
+              PocoyiIcon(CupertinoIcons.arrow_down_circle, size: 18, color: red),
               const SizedBox(width: 8),
             ],
             Text(
@@ -1234,12 +1235,12 @@ class _DownloadRowState extends ConsumerState<_DownloadRow> {
                         _item.status == 'ERROR' ||
                         _item.status == 'CANCELLED')
                       IconButton(
-                        icon: const Icon(CupertinoIcons.arrow_clockwise),
+                        icon: const PocoyiIcon(CupertinoIcons.arrow_clockwise),
                         tooltip: context.s.retry,
                         onPressed: _retry,
                       ),
                     IconButton(
-                      icon: const Icon(CupertinoIcons.ellipsis, size: 22),
+                      icon: const PocoyiIcon(CupertinoIcons.ellipsis, size: 22),
                       tooltip: context.s.options,
                       onPressed: () {
                         final box = context.findRenderObject();
@@ -1297,7 +1298,7 @@ class _StopButton extends StatelessWidget {
               onPressed();
             },
             child: const Center(
-              child: Icon(
+              child: PocoyiIcon(
                 CupertinoIcons.stop_fill,
                 size: 14,
                 color: Colors.white,

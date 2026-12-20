@@ -13,6 +13,7 @@ import '../../widgets/cover_image.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/song_row.dart';
 import '../../widgets/pocoyi_pressable.dart';
+import '../../widgets/pocoyi_icon.dart';
 
 /// Hoja de descarga estilo Mornye (`DownloadServicePicker`,
 /// `download_service_picker.dart` en el clon de Mornye).
@@ -587,7 +588,7 @@ class _ServiceChip extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   if (isSelected) ...<Widget>[
-                    Icon(CupertinoIcons.checkmark, color: foreground, size: 18),
+                    PocoyiIcon(CupertinoIcons.checkmark, color: foreground, size: 18),
                     const SizedBox(width: 8),
                   ],
                   Flexible(
@@ -656,7 +657,7 @@ class _QualityOption extends StatelessWidget {
                 children: <Widget>[
                   SizedBox(
                     width: 24,
-                    child: Icon(
+                    child: PocoyiIcon(
                       icon,
                       color: theme.colorScheme.primary,
                       size: 22,
@@ -684,7 +685,7 @@ class _QualityOption extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Icon(
+                  PocoyiIcon(
                     isSelected
                         ? CupertinoIcons.checkmark_circle_fill
                         : CupertinoIcons.chevron_right,
