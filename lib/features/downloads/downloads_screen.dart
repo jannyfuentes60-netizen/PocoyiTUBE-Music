@@ -23,6 +23,8 @@ import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import '../../widgets/pocoyi_icon.dart';
+import '../../core/stats/wrapped_stats.dart';
+import '../wrapped/wrapped_screen.dart';
 
 /// Biblioteca (raíz de la pestaña, ruta `/library`): filas de
 /// sección reales + "Agregados recientemente". La lista de
@@ -107,6 +109,7 @@ class DownloadsScreen extends ConsumerWidget {
                 ),
               ),
             ),
+            const SliverToBoxAdapter(child: _WrappedLibraryShelf()),
             SliverToBoxAdapter(
               child: _LibraryOverviewRows(activeDownloads: activeCount),
             ),
@@ -1304,6 +1307,205 @@ class _StopButton extends StatelessWidget {
                 color: Colors.white,
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Wrapped en Biblioteca (+124): tarjetas hero horizontales que
+/// sangran al borde, como ReplayHeroSection de BitChord en su
+/// Library y el banner de temporada Rewind de Mornye en su
+/// biblioteca. No es una fila de sección ni vive en Ajustes:
+/// cada tarjeta es un periodo con minutos y portadas reales, y
+/// abre la historia +123 en ese periodo.
+class _WrappedLibraryShelf extends ConsumerWidget {
+  const _WrappedLibraryShelf();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries = ref.watch(wrappedStoreProvider);
+    final periods = <WrappedPeriod>[
+      WrappedPeriod.month,
+      WrappedPeriod.year,
+      WrappedPeriod.all,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: SizedBox(
+        height: 154,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemCount: periods.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder: (context, index) {
+            final period = periods[index];
+            final summary = summarizeWrappedPeriod(entries, period);
+            return _WrappedHeroCard(period: period, summary: summary);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _WrappedHeroCard extends StatelessWidget {
+  const _WrappedHeroCard({required this.period, required this.summary});
+
+  final WrappedPeriod period;
+  final WrappedSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final covers = summary.topSongs
+        .map((e) => e.thumbnailUrl)
+        .whereType<String>()
+        .where((u) => u.isNotEmpty)
+        .take(4)
+        .toList();
+    final gradients = <List<Color>>[
+      [const Color(0xFF7B2FF7), const Color(0xFFF107A3)],
+      [const Color(0xFF0F9B8E), const Color(0xFF38EF7D)],
+      [const Color(0xFFFF512F), const Color(0xFFDD2476)],
+    ];
+    final colors = gradients[period.index % gradients.length];
+    return Semantics(
+      button: true,
+      label: 'Tu Wrapped, ${period.label}',
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => WrappedScreen(initialPeriod: period),
+            ),
+          );
+        },
+        child: Container(
+          width: 292,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: <Widget>[
+              if (covers.isNotEmpty)
+                Positioned(
+                  right: -18,
+                  top: 18,
+                  child: Transform.rotate(
+                    angle: 0.08,
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        for (final url in covers)
+                          CoverImage(
+                            url: url,
+                            width: 52,
+                            height: 52,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Icon(
+                          CupertinoIcons.chart_bar_fill,
+                          color: Colors.white.withValues(alpha: 0.92),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 7),
+                        const Text(
+                          'Tu Wrapped',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      period.label,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.88),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      summary.isEmpty
+                          ? 'Escucha música y aquí\naparece tu resumen'
+                          : '${summary.totalMinutes} minutos · ${summary.totalPlays} reproducciones',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        height: 1.25,
+                      ),
+                    ),
+                    if (!summary.isEmpty && summary.topSongs.isNotEmpty)
+                      Text(
+                        summary.topSongs.first.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.86),
+                          fontSize: 13,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Positioned(
+                right: 14,
+                bottom: 14,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.22),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    CupertinoIcons.chevron_right,
+                    color: Colors.white,
+                    size: 17,
+                  ),
+                ),
+              ),
+              // Tinte del tema Material sin tapar el degradado.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: scheme.onSurface.withValues(alpha: 0.08),
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
