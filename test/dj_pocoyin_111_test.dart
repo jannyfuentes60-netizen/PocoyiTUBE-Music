@@ -98,10 +98,10 @@ void main() {
       expect(voice, contains('Locale("es", "MX")'));
     });
 
-    test('pubspec prueba 1.0.13+123 y update.json intacto oficial', () {
+    test('pubspec prueba 1.0.13+124 y update.json intacto oficial', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 1.0.13+123'),
+        contains('version: 1.0.13+124'),
       );
       final update = File('update.json').readAsStringSync();
       // La prueba NO se anuncia: update.json sigue en la oficial.
