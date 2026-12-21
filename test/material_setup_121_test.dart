@@ -11,10 +11,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('+121 oficial y setup Material con elección final', () {
+  test('+122 prueba y setup Material con elección final', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 1.0.12+121'),
+      contains('version: 1.0.13+122'),
     );
     final setup = File('lib/features/onboarding/initial_setup_screen.dart')
         .readAsStringSync();
