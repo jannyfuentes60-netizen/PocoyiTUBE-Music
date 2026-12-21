@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -161,7 +160,7 @@ void main() {
       await _pumpLocalized(tester, container, const InitialSetupScreen());
 
       expect(find.text('Welcome to PocoyiTUBE Music'), findsOneWidget);
-      expect(find.text('Step 1 of 5'), findsOneWidget);
+      expect(find.text('Step 1 of 6'), findsOneWidget);
 
       await _tapText(tester, 'Spanish');
       expect(find.text('Bienvenido a PocoyiTUBE Music'), findsOneWidget);
@@ -189,10 +188,10 @@ void main() {
       final container = _container(host);
       await _pumpLocalized(tester, container, const InitialSetupScreen());
 
-      expect(find.text('Paso 1 de 5'), findsOneWidget);
+      expect(find.text('Paso 1 de 6'), findsOneWidget);
       await _tapText(tester, 'Continuar');
 
-      expect(find.text('Paso 2 de 5'), findsOneWidget);
+      expect(find.text('Paso 2 de 6'), findsOneWidget);
       expect(find.text('Permiso de multimedia'), findsOneWidget);
       expect(find.text('Dar permiso de multimedia'), findsOneWidget);
       expect(find.text('Permiso de notificaciones'), findsNothing);
@@ -201,7 +200,7 @@ void main() {
       expect(find.text('Permiso no dado'), findsOneWidget);
       await _tapText(tester, 'Continuar');
 
-      expect(find.text('Paso 3 de 5'), findsOneWidget);
+      expect(find.text('Paso 3 de 6'), findsOneWidget);
       expect(find.text('Permiso de notificaciones'), findsOneWidget);
       expect(find.text('Dar permiso de notificaciones'), findsOneWidget);
       expect(find.text('Permiso de multimedia'), findsNothing);
@@ -210,13 +209,25 @@ void main() {
       expect(find.text('Permiso no dado'), findsOneWidget);
       await _tapText(tester, 'Continuar');
 
-      expect(find.text('Paso 4 de 5'), findsOneWidget);
+      expect(find.text('Paso 4 de 6'), findsOneWidget);
       expect(find.text('Carpeta de descargas'), findsOneWidget);
       // 5.6: encabezados de sección en mayúsculas pequeñas.
       expect(find.text('FORMATO POR DEFECTO'), findsOneWidget);
       await _tapText(tester, 'Continuar');
 
-      expect(find.text('Paso 5 de 5'), findsOneWidget);
+      expect(find.text('Paso 5 de 6'), findsOneWidget);
+      expect(find.text('Elige tu diseño'), findsOneWidget);
+      expect(find.text('Material 3 Expressive'), findsOneWidget);
+      expect(find.text('Liquid Glass'), findsOneWidget);
+      expect(
+        container.read(designStyleProvider),
+        DesignStyle.materialExpressive,
+      );
+      await _tapText(tester, 'Liquid Glass');
+      expect(container.read(designStyleProvider), DesignStyle.glass);
+      await _tapText(tester, 'Continuar');
+
+      expect(find.text('Paso 6 de 6'), findsOneWidget);
       expect(find.text('¡Ya quedó!'), findsOneWidget);
       expect(find.textContaining('faraón'), findsNothing);
       expect(find.textContaining('Tu música, tus reglas'), findsOneWidget);
@@ -247,6 +258,8 @@ void main() {
     expect(find.text('Notifications permission'), findsOneWidget);
     expect(find.text('Permission ready'), findsOneWidget);
     await _tapText(tester, 'Continue');
+    await _tapText(tester, 'Continue');
+    expect(find.text('Choose your design'), findsOneWidget);
     await _tapText(tester, 'Continue');
     expect(find.text('You’re all set!'), findsOneWidget);
     expect(find.textContaining('Pharaoh'), findsNothing);
@@ -347,7 +360,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('FLAC'), findsOneWidget);
       expect(find.text('FLAC · 24-bit'), findsOneWidget);
-      expect(find.byIcon(CupertinoIcons.checkmark_circle_fill), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
 
       await container.read(downloadDefaultsProvider.notifier).setFormat('MP4');
       final prefs = await SharedPreferences.getInstance();
@@ -417,10 +430,7 @@ void main() {
 
       // La clave es parte del contrato entre versiones: si cambiara,
       // quien ya configuró volvería a ver la pantalla al actualizar.
-      expect(
-        InitialSetupNotifier.preferenceKey,
-        'initial_setup_completed_v1',
-      );
+      expect(InitialSetupNotifier.preferenceKey, 'initial_setup_completed_v1');
       SharedPreferences.setMockInitialValues(<String, Object>{
         InitialSetupNotifier.preferenceKey: true,
       });
