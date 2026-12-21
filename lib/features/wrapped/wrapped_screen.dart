@@ -57,10 +57,12 @@ String _grouped(int value) {
 /// Wrapped (+123): historia a pantalla completa como el Replay de
 /// BitChord y el Rewind de Mornye, pero con periodos, hábitos,
 /// gráfica mensual, descubrimientos y póster final. Se entra desde
-/// Ajustes → Tus datos (donde BitChord pone Replay), no desde
-/// Biblioteca. Datos reales del historial local; nada inventado.
+/// Biblioteca, en tarjetas hero horizontales como Replay de
+/// BitChord y el banner Rewind de Mornye (+124). Datos reales.
 class WrappedScreen extends ConsumerStatefulWidget {
-  const WrappedScreen({super.key});
+  const WrappedScreen({super.key, this.initialPeriod = WrappedPeriod.month});
+
+  final WrappedPeriod initialPeriod;
 
   @override
   ConsumerState<WrappedScreen> createState() => _WrappedScreenState();
@@ -68,7 +70,7 @@ class WrappedScreen extends ConsumerStatefulWidget {
 
 class _WrappedScreenState extends ConsumerState<WrappedScreen>
     with SingleTickerProviderStateMixin {
-  WrappedPeriod _period = WrappedPeriod.month;
+  late WrappedPeriod _period = widget.initialPeriod;
   int _page = 0;
   bool _held = false;
   late final AnimationController _progress;
