@@ -7,6 +7,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/bottom_clearance.dart';
 import 'settings_layout.dart';
+import '../../widgets/material_color_picker.dart';
 import '../../widgets/pocoyi_icon.dart';
 
 /// Apariencia (5.4): solo ajustes reales.
@@ -24,7 +25,6 @@ class AppearanceScreen extends ConsumerWidget {
     final s = context.s;
     final glassMode = ref.watch(glassModeProvider);
     final designStyle = ref.watch(designStyleProvider);
-    final materialSeed = ref.watch(materialSeedProvider);
     final options = <(GlassMode, String, String, Color)>[
       (GlassMode.full, 'FULL', s.glassFullSubtitle, Colors.purple),
       (GlassMode.frost, 'FROST', s.glassFrostSubtitle, Colors.cyan),
@@ -68,8 +68,8 @@ class AppearanceScreen extends ConsumerWidget {
                   iconColor: Theme.of(context).colorScheme.primary,
                   title: 'Material 3 Expressive',
                   subtitle: s.languageCode == 'en'
-                      ? 'Dynamic color on Android; chosen color on iPhone'
-                      : 'Color dinámico en Android; color elegido en iPhone',
+                      ? 'Chosen color on Android and iPhone'
+                      : 'Color elegible en Android y iPhone',
                   trailing: designStyle == DesignStyle.materialExpressive
                       ? PocoyiIcon(
                           CupertinoIcons.checkmark,
@@ -82,36 +82,9 @@ class AppearanceScreen extends ConsumerWidget {
                       .set(DesignStyle.materialExpressive),
                 ),
                 if (designStyle == DesignStyle.materialExpressive)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                    child: Wrap(
-                      spacing: 12,
-                      children: <Widget>[
-                        for (final seed in <int>[
-                          0xFF6750A4,
-                          0xFF006A6A,
-                          0xFFB3261E,
-                          0xFF386A20,
-                          0xFF8E4EC6,
-                          0xFF005AC1,
-                        ])
-                          GestureDetector(
-                            onTap: () => ref
-                                .read(materialSeedProvider.notifier)
-                                .set(seed),
-                            child: CircleAvatar(
-                              radius: 22,
-                              backgroundColor: Color(seed),
-                              child: materialSeed == seed
-                                  ? const PocoyiIcon(
-                                      CupertinoIcons.checkmark,
-                                      color: Colors.white,
-                                    )
-                                  : null,
-                            ),
-                          ),
-                      ],
-                    ),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 12, 20, 16),
+                    child: MaterialColorPicker(),
                   ),
               ],
             ),
