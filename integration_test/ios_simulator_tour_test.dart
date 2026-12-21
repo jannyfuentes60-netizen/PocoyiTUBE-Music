@@ -337,3 +337,4 @@ void main() {
     expect(failures, isEmpty, reason: failures.join(' · '));
   }, timeout: const Timeout(Duration(minutes: 4)));
 }
+// Redisparo iOS Simulator Tests 2026-12-21: solo comentario, sin cambios funcionales.
