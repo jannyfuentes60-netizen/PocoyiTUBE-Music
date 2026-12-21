@@ -475,7 +475,8 @@ class PocoyiTubeApp extends ConsumerWidget {
     final update = ref.watch(updateControllerProvider);
     final language = ref.watch(appLanguageProvider);
     final setupCompleted = ref.watch(initialSetupCompletedProvider);
-    final designStyle = ref.watch(designStyleProvider);
+    final material = ref.watch(effectiveMaterialProvider);
+    final colorMode = ref.watch(materialColorModeProvider);
     final materialSeed = Color(ref.watch(materialSeedProvider));
     // 1.0.6+61: AutoMix y transiciones creadas ya NO se instancian
     // en el build raíz: su carga (prefs + empuje al motor por canal)
@@ -514,15 +515,18 @@ class PocoyiTubeApp extends ConsumerWidget {
     // bandera y entra Inicio; nunca vuelve a salir.
     return DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) {
-        final material = designStyle == DesignStyle.materialExpressive;
+        // Semilla elegida manda salvo modo dinámico explícito: antes
+        // el dinámico de Android pisaba la semilla y el color no cambiaba.
+        final useDynamic = colorMode == MaterialColorMode.dynamic;
         final lightTheme = material
             ? MaterialExpressiveTheme.build(
-                lightDynamic ?? ColorScheme.fromSeed(seedColor: materialSeed),
+                (useDynamic ? lightDynamic : null) ??
+                    ColorScheme.fromSeed(seedColor: materialSeed),
               )
             : PocoyiTheme.light;
         final darkTheme = material
             ? MaterialExpressiveTheme.build(
-                darkDynamic ??
+                (useDynamic ? darkDynamic : null) ??
                     ColorScheme.fromSeed(
                       seedColor: materialSeed,
                       brightness: Brightness.dark,

@@ -74,6 +74,10 @@ Future<void> main() async {
   );
   final savedSeed =
       prefs.getInt(MaterialSeedNotifier.preferenceKey) ?? 0xFF6750A4;
+  final savedColorMode = MaterialColorMode.values.firstWhere(
+    (m) => m.name == prefs.getString(MaterialColorModeNotifier.preferenceKey),
+    orElse: () => MaterialColorMode.seed,
+  );
   final savedFormat = prefs.getString('download_default_format_v1');
   final savedBitrate = prefs.getString('download_default_bitrate_v1');
   final savedDepth = prefs.getInt('download_default_flac_depth_v1');
@@ -117,6 +121,9 @@ Future<void> main() async {
         ),
         materialSeedProvider.overrideWith(
           () => MaterialSeedNotifier(savedSeed),
+        ),
+        materialColorModeProvider.overrideWith(
+          () => MaterialColorModeNotifier(savedColorMode),
         ),
         appLanguageProvider.overrideWith(() => AppLanguageNotifier(language)),
         initialSetupCompletedProvider.overrideWith(
