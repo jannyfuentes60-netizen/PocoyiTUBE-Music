@@ -55,6 +55,43 @@ final materialSeedProvider = NotifierProvider<MaterialSeedNotifier, int>(
   MaterialSeedNotifier.new,
 );
 
+/// Semillas Material elegibles en Android y iPhone.
+const materialSeedOptions = <int>[
+  0xFF6750A4,
+  0xFF006A6A,
+  0xFFB3261E,
+  0xFF386A20,
+  0xFF8E4EC6,
+  0xFF005AC1,
+  0xFF984061,
+  0xFF7D5700,
+];
+
+/// De dónde sale el color Material: semilla elegida (default, así
+/// cambiarla sí se nota) o dinámico del sistema en Android.
+enum MaterialColorMode { seed, dynamic }
+
+final materialColorModeProvider =
+    NotifierProvider<MaterialColorModeNotifier, MaterialColorMode>(
+      MaterialColorModeNotifier.new,
+    );
+
+class MaterialColorModeNotifier extends Notifier<MaterialColorMode> {
+  MaterialColorModeNotifier([this.initial = MaterialColorMode.seed]);
+  final MaterialColorMode initial;
+  static const preferenceKey = 'material_color_mode_v1';
+  @override
+  MaterialColorMode build() => initial;
+  void set(MaterialColorMode mode) {
+    state = mode;
+    unawaited(
+      SharedPreferences.getInstance().then(
+        (prefs) => prefs.setString(preferenceKey, mode.name),
+      ),
+    );
+  }
+}
+
 class MaterialSeedNotifier extends Notifier<int> {
   MaterialSeedNotifier([this.initial = 0xFF6750A4]);
   final int initial;

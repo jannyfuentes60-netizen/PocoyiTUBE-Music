@@ -16,6 +16,7 @@
 // existe para quien quiera apagar el vidrio a mano.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../settings/app_settings.dart';
 import 'providers.dart';
 
 /// True en hardware de gama baja (poca RAM; override desde main.dart).
@@ -54,7 +55,7 @@ enum MornyeGlassLevel {
 }
 
 final mornyeGlassLevelProvider = Provider<MornyeGlassLevel>((ref) {
-  if (ref.watch(designStyleProvider) == DesignStyle.materialExpressive) {
+  if (ref.watch(effectiveMaterialProvider)) {
     return MornyeGlassLevel.flat;
   }
   return switch (ref.watch(glassModeProvider)) {
