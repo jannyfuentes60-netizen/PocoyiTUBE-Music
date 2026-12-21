@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../channels/host_channel.dart';
 import '../models/media.dart';
+import '../stats/wrapped_stats.dart';
 import '../windows/windows_host.dart';
 
 /// Providers de la app (Riverpod, el mismo patrón que Mornye).
@@ -183,7 +184,7 @@ class PlayerStateNotifier extends Notifier<PlayerState> {
     final host = ref.watch(hostChannelProvider);
     _subscription?.cancel();
     _subscription = host.playerStateStream.listen(
-      (next) => state = next,
+      (next) { state = next; ref.read(wrappedStoreProvider.notifier).record(next); },
       // Sin host (o canal caído): quedarse en el estado vacío, sin
       // crashear. El EventChannel emite el error al suscribirse.
       onError: (_) {},
