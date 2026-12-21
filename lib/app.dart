@@ -34,6 +34,7 @@ import 'features/radio/radio_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/transitions/transition_editor.dart';
+import 'features/wrapped/wrapped_screen.dart';
 import 'features/update/update_controller.dart';
 import 'features/update/update_ui.dart';
 
@@ -346,6 +347,11 @@ class PocoyiTubeApp extends ConsumerWidget {
       path: '/library-albums',
       pageBuilder: (context, state) =>
           _libraryPage(context, state, const LibraryAlbumsPage()),
+    ),
+    GoRoute(
+      path: '/wrapped',
+      pageBuilder: (context, state) =>
+          _libraryPage(context, state, const WrappedScreen()),
     ),
     GoRoute(
       path: '/library-songs',
