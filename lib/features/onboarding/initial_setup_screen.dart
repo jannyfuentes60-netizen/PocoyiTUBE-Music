@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_strings.dart';
+import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
+import '../../widgets/material_color_picker.dart';
 import '../settings/settings_controls.dart';
 import '../settings/settings_layout.dart';
 import '../../widgets/pocoyi_icon.dart';
@@ -28,9 +30,10 @@ class InitialSetupScreen extends ConsumerStatefulWidget {
 }
 
 class _InitialSetupScreenState extends ConsumerState<InitialSetupScreen> {
-  static const _totalSteps = 5;
+  static const _totalSteps = 6;
   int _step = 0;
   bool _finishing = false;
+  bool _designPreselected = false;
 
   Future<void> _useDefaults() async {
     if (_finishing) return;
@@ -44,9 +47,10 @@ class _InitialSetupScreenState extends ConsumerState<InitialSetupScreen> {
       // esta pantalla: sigue a la bienvenida y se ajusta en Ajustes.
     }
     if (!mounted) return;
+    _preselectMaterial();
     setState(() {
       _finishing = false;
-      _step = _totalSteps - 1;
+      _step = _totalSteps - 2; // valores por defecto, pero el diseño se elige
     });
   }
 
@@ -56,7 +60,14 @@ class _InitialSetupScreenState extends ConsumerState<InitialSetupScreen> {
     await ref.read(initialSetupCompletedProvider.notifier).complete();
   }
 
+  void _preselectMaterial() {
+    if (_designPreselected) return;
+    _designPreselected = true;
+    ref.read(designStyleProvider.notifier).set(DesignStyle.materialExpressive);
+  }
+
   void _next() {
+    if (_step == _totalSteps - 3) _preselectMaterial();
     if (_step >= _totalSteps - 1) {
       unawaited(_finish());
     } else {
@@ -235,6 +246,8 @@ class _InitialSetupScreenState extends ConsumerState<InitialSetupScreen> {
             SettingsNote(text: s.defaultsNote),
           ],
         );
+      case 4:
+        return _DesignChoiceStep();
       default:
         return Padding(
           padding: const EdgeInsets.symmetric(
@@ -312,6 +325,96 @@ class _StepTitle extends StatelessWidget {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Último paso real: elegir diseño. La configuración inicial vino en
+/// Material 3; aquí se guarda Material 3 o Liquid Glass, y si es
+/// Material, su color. Editable después en Ajustes → Apariencia.
+class _DesignChoiceStep extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = context.s;
+    final en = s.languageCode == 'en';
+    final theme = Theme.of(context);
+    final design = ref.watch(designStyleProvider);
+    Widget option(DesignStyle style, IconData icon, String title, String sub) {
+      final selected = design == style;
+      return Card(
+        color: selected
+            ? theme.colorScheme.primaryContainer
+            : theme.colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(
+            color: selected
+                ? theme.colorScheme.primary
+                : theme.colorScheme.outlineVariant,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 8,
+          ),
+          leading: Icon(icon, size: 32),
+          title: Text(title, style: theme.textTheme.titleLarge),
+          subtitle: Text(sub),
+          trailing: selected ? const Icon(Icons.check_circle) : null,
+          onTap: () => ref.read(designStyleProvider.notifier).set(style),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: SettingsLayout.pageMargin,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            en ? 'Choose your design' : 'Elige tu diseño',
+            style: theme.textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            en
+                ? 'You can change it later in Settings → Appearance.'
+                : 'Puedes cambiarlo después en Ajustes → Apariencia.',
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 20),
+          option(
+            DesignStyle.materialExpressive,
+            Icons.palette_outlined,
+            'Material 3 Expressive',
+            en
+                ? 'Chosen color, tonal surfaces'
+                : 'Color elegible, superficies tonales',
+          ),
+          const SizedBox(height: 12),
+          option(
+            DesignStyle.glass,
+            Icons.water_drop_outlined,
+            'Liquid Glass',
+            en ? 'Glass design' : 'Diseño de vidrio',
+          ),
+          if (design == DesignStyle.materialExpressive) ...<Widget>[
+            const SizedBox(height: 20),
+            Text(
+              en ? 'Material color' : 'Color Material',
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            const MaterialColorPicker(),
+          ],
         ],
       ),
     );
