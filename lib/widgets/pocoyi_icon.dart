@@ -2,7 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/providers/providers.dart';
+import '../core/settings/app_settings.dart';
 
 /// Icono de la app: glifos iOS en vidrio, Material Symbols en
 /// Material 3 Expressive. Sustituye a [Icon] en toda la app para
@@ -39,8 +39,7 @@ class PocoyiIcon extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final material =
-        ref.watch(designStyleProvider) == DesignStyle.materialExpressive;
+    final material = ref.watch(effectiveMaterialProvider);
     return Icon(
       material ? materialIconFor(icon) : icon,
       size: size,
