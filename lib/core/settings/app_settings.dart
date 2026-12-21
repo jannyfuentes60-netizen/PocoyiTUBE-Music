@@ -251,6 +251,14 @@ class InitialSetupNotifier extends Notifier<bool> {
 final initialSetupCompletedProvider =
     NotifierProvider<InitialSetupNotifier, bool>(InitialSetupNotifier.new);
 
+/// Material efectivo: la configuración inicial siempre es Material 3
+/// Expressive; al terminar manda el diseño elegido en su último paso.
+final effectiveMaterialProvider = Provider<bool>(
+  (ref) =>
+      !ref.watch(initialSetupCompletedProvider) ||
+      ref.watch(designStyleProvider) == DesignStyle.materialExpressive,
+);
+
 /// AutoMix (1.0.6), dos modos:
 /// - Encendido: mezcla tipo DJ con duración INTELIGENTE según la
 ///   rola (BPM, tonalidad y outro analizados en el teléfono).
