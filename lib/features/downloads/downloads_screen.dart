@@ -316,15 +316,6 @@ class _LibraryOverviewRowsState extends ConsumerState<_LibraryOverviewRows>
           },
         ),
       _LibrarySectionRow(
-        icon: CupertinoIcons.chart_bar,
-        label: 'Tu resumen mensual',
-        badge: 0,
-        onOpen: () {
-          HapticFeedback.selectionClick();
-          context.push('/wrapped');
-        },
-      ),
-      _LibrarySectionRow(
         icon: CupertinoIcons.arrow_down_circle,
         label: context.s.downloads,
         badge: widget.activeDownloads,
