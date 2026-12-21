@@ -17,6 +17,7 @@ import '../player/audio_output_sheet.dart';
 import '../player/equalizer_screen.dart';
 import '../../widgets/desktop_platform.dart';
 import '../update/update_controller.dart';
+import '../wrapped/wrapped_screen.dart';
 import 'appearance_screen.dart';
 import 'connections_screen.dart';
 import 'lossless_screen.dart';
@@ -350,6 +351,20 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
             title: context.s.lyrics,
             subtitle: context.s.lyricsSubtitle,
             page: const _LyricsSettingsPage(),
+          ),
+        ],
+      ),
+      (
+        // Wrapped vive en Ajustes → Tus datos, como Replay en
+        // BitChord; no es una sección de Biblioteca (+123).
+        title: 'Tus datos',
+        categories: <_Category>[
+          _Category(
+            icon: CupertinoIcons.chart_bar,
+            color: Colors.pink,
+            title: 'Tu Wrapped',
+            subtitle: 'Tu música en números: canciones, artistas y hábitos',
+            page: const WrappedScreen(),
           ),
         ],
       ),
