@@ -28,7 +28,7 @@ void main() {
       File('lib/features/player/thin_slider.dart').readAsStringSync(),
       contains('RepaintBoundary('),
     );
-    expect(File('pubspec.yaml').readAsStringSync(), contains('1.0.13+125'));
+    expect(File('pubspec.yaml').readAsStringSync(), contains('1.0.13+127'));
     // La prueba no anuncia oficial: update.json no trae la 1.0.11.
     expect(File('update.json').readAsStringSync(), isNot(contains('1.0.11')));
   });

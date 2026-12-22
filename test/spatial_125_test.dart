@@ -9,7 +9,7 @@ void main() {
   test('+125 prueba: pubspec y update.json oficial intacto', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 1.0.13+125'),
+      contains('version: 1.0.13+127'),
     );
     expect(File('update.json').readAsStringSync(), isNot(contains('1.0.13')));
   });

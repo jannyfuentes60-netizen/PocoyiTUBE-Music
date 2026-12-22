@@ -14,7 +14,7 @@ void main() {
   test('+122 prueba y setup Material con elección final', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 1.0.13+125'),
+      contains('version: 1.0.13+127'),
     );
     final setup = File('lib/features/onboarding/initial_setup_screen.dart')
         .readAsStringSync();
