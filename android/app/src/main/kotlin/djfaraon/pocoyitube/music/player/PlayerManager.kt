@@ -1759,6 +1759,25 @@ class PlayerManager(private val context: Context) {
         player.play()
     }
 
+    /**
+     * Pausa explícita (1.0.13+126, temporizador de apagado): pausa
+     * si suena y no hace nada si ya estaba en pausa. Nunca reanuda
+     * (a diferencia de togglePlay) y no limpia la cola (a
+     * diferencia de stop). Si AutoMix está mezclando, la mezcla se
+     * cancela restaurando el volumen, igual que al pausar a mano.
+     */
+    fun pausePlayback() {
+        if (_state.value.current == null) return
+        if (isCasting) {
+            remoteSink?.pause()
+            _state.update { it.copy(isPlaying = false) }
+            stopTicker()
+            return
+        }
+        cancelAutoMix(restoreVolume = true)
+        player.pause()
+    }
+
     /** Pausa desde dispositivo externo / sesión multimedia. */
     fun pauseExternal() {
         if (isCasting) {

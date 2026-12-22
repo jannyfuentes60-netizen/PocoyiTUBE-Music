@@ -21,6 +21,13 @@ import com.google.common.util.concurrent.SettableFuture
 import djfaraon.pocoyitube.music.LiquidDropApp
 import djfaraon.pocoyitube.music.MainActivity
 import djfaraon.pocoyitube.music.util.AppLog
+import djfaraon.pocoyitube.music.widget.PocoyiWidgetSync
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 // Multimedia REAL (v1.10): la sesión de Media3 con su notificación
 // de medios. Antes el servicio solo tenía su notificación básica
@@ -36,6 +43,8 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var playerManager: PlayerManager? = null
+    private var widgetScope: CoroutineScope? = null
+    private var widgetJob: Job? = null
     private var deckCallback: ((androidx.media3.exoplayer.ExoPlayer) -> Unit)? = null
 
     override fun onCreate() {
@@ -123,6 +132,17 @@ class PlaybackService : MediaSessionService() {
         }
         deckCallback = callback
         playerManager.onActiveDeckChanged = callback
+        // Widget de inicio (1.0.13+126): el servicio vive mientras
+        // hay canción cargada, también con la app en segundo plano
+        // o la actividad muerta. PocoyiWidgetSync ignora estados
+        // repetidos, así que colectar el flujo no cuesta por tick.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        widgetScope = scope
+        widgetJob = scope.launch {
+            playerManager.state.collect { state ->
+                PocoyiWidgetSync.update(this@PlaybackService, state)
+            }
+        }
     }
 
     // Fase 3.10: no reiniciar el servicio tras una muerte por RAM.
@@ -192,6 +212,10 @@ class PlaybackService : MediaSessionService() {
         if (playerManager?.onActiveDeckChanged === deckCallback) {
             playerManager?.onActiveDeckChanged = null
         }
+        widgetJob?.cancel()
+        widgetJob = null
+        widgetScope?.cancel()
+        widgetScope = null
         mediaSession?.release()
         mediaSession = null
         super.onDestroy()
