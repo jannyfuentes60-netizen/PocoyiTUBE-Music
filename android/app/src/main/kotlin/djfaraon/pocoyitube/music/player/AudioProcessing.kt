@@ -47,14 +47,17 @@ data class AudioProcessingConfig(
     val balance: Double = 0.0,
     val enhancementEnabled: Boolean = true,
     val enhancementIntensity: Double = 0.5,
+    /** off | app (propio) | system (Dolby del celular, sin efecto propio). */
+    val spatialMode: String = "off",
 ) {
     val isBypass: Boolean
-        get() = !equalizerEnabled && !enhancementEnabled && balance == 0.0
+        get() = !equalizerEnabled && !enhancementEnabled && balance == 0.0 &&
+            spatialMode != "app"
 
     /** Plano manual sin mejora ni balance: tampoco se toca nada. */
     val isFlatManual: Boolean
         get() = equalizerEnabled && !dynamicMode && !enhancementEnabled &&
-            balance == 0.0 && preampDb == 0.0 &&
+            balance == 0.0 && spatialMode != "app" && preampDb == 0.0 &&
             bandsDb.all { it == 0.0 }
 }
 
@@ -96,6 +99,11 @@ object AudioProcessingController {
             enhancementEnabled = bool("enhancementEnabled", true),
             enhancementIntensity =
                 num("enhancementIntensity", 0.5).coerceIn(0.0, 1.0),
+            spatialMode = when (map["spatialMode"] as? String) {
+                "app" -> "app"
+                "system", "samsung" -> "system"
+                else -> "off"
+            },
         )
         config = next
         return next
@@ -151,6 +159,16 @@ class PocoyiAudioProcessor : BaseAudioProcessor() {
     private var compressorGain = 1.0f
     private var limiterGain = 1.0f
     private var compressorEnvelope = 0.0f
+
+    // Audio espacial propio (1.0.13+125): cantidad suavizada 0..1,
+    // línea de retardo por deck para el cross-feed (no se comparte
+    // entre decks) y estado del pasa-bajos del cross-feed.
+    private var spatialAmount = 0.0f
+    private var crossfeedDelayL = FloatArray(0)
+    private var crossfeedDelayR = FloatArray(0)
+    private var crossfeedIndex = 0
+    private var crossfeedLowL = 0.0f
+    private var crossfeedLowR = 0.0f
 
     // Análisis de la canción actual (primeros buffers y continuo).
     private var analyzedFrames = 0L
@@ -216,6 +234,10 @@ class PocoyiAudioProcessor : BaseAudioProcessor() {
         compressorGain = 1.0f
         limiterGain = 1.0f
         compressorEnvelope = 0.0f
+        crossfeedDelayL.fill(0f)
+        crossfeedDelayR.fill(0f)
+        crossfeedLowL = 0.0f
+        crossfeedLowR = 0.0f
         low180State = 0.0
         low300State = 0.0
         low2500State = 0.0
@@ -646,6 +668,20 @@ class PocoyiAudioProcessor : BaseAudioProcessor() {
         val targetBalanceRight =
             (1.0 + min(config.balance, 0.0)).toFloat()
 
+        val spatialTarget = if (config.spatialMode == "app") 1.0f else 0.0f
+        spatialAmount += (spatialTarget - spatialAmount) * blockAlpha
+        if (spatialAmount < 0.001f && spatialTarget == 0.0f) {
+            spatialAmount = 0.0f
+        }
+        // Cross-feed: ~0.35 ms de retardo, como el de BitChord.
+        val delayFrames = max(1, (sampleRate * 0.00035).roundToInt())
+        if (crossfeedDelayL.size != delayFrames) {
+            crossfeedDelayL = FloatArray(delayFrames)
+            crossfeedDelayR = FloatArray(delayFrames)
+            crossfeedIndex = 0
+        }
+        val crossfeedAlpha =
+            (1.0 - exp(-2.0 * PI * 700.0 / sampleRate)).toFloat()
         val filtersActive = currentGainsDb.any { abs(it) > 0.01f }
         val dcCoefficient = exp(-2.0 * PI * 18.0 / sampleRate).toFloat()
         val exciterAlpha =
@@ -720,6 +756,31 @@ class PocoyiAudioProcessor : BaseAudioProcessor() {
                         (1.0f + widthAmount.toFloat())
                     left = mid + side
                     right = mid - side
+                }
+                if (spatialAmount > 0.0f) {
+                    // Propio: ensanchado mid/side + cross-feed
+                    // retardado y pasa-bajos del canal contrario.
+                    // Con cantidad 0 no se toca nada.
+                    val mid = (left + right) * 0.5f
+                    val side = (left - right) * 0.5f *
+                        (1.0f + 0.45f * spatialAmount)
+                    var wideL = mid + side
+                    var wideR = mid - side
+                    crossfeedLowL += crossfeedAlpha * (wideL - crossfeedLowL)
+                    crossfeedLowR += crossfeedAlpha * (wideR - crossfeedLowR)
+                    val delayedL = crossfeedDelayL[crossfeedIndex]
+                    val delayedR = crossfeedDelayR[crossfeedIndex]
+                    crossfeedDelayL[crossfeedIndex] = crossfeedLowL
+                    crossfeedDelayR[crossfeedIndex] = crossfeedLowR
+                    crossfeedIndex =
+                        (crossfeedIndex + 1) % crossfeedDelayL.size
+                    val feed = 0.18f * spatialAmount
+                    wideL += delayedR * feed
+                    wideR += delayedL * feed
+                    // Compensa el nivel que suma el efecto.
+                    val trim = 1.0f - 0.12f * spatialAmount
+                    left = wideL * trim
+                    right = wideR * trim
                 }
                 samples[index] = left * balanceLeft
                 samples[index + 1] = right * balanceRight

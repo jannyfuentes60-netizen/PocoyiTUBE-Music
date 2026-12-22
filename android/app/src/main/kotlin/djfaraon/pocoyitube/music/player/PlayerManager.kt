@@ -233,7 +233,7 @@ class PlayerManager(private val context: Context) {
                 "modo=${if (config.dynamicMode) "dinámico" else "manual"} " +
                 "mejora=${config.enhancementEnabled} " +
                 "intensidad=${config.enhancementIntensity} " +
-                "balance=${config.balance}" +
+                "balance=${config.balance} espacial=${config.spatialMode}" +
                 if (isCasting) {
                     " (Cast: el receptor no recibe EQ/mejora local)"
                 } else {
