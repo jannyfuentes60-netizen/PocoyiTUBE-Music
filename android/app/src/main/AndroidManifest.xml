@@ -107,6 +107,21 @@
                 <action android:name="android.media.session.MediaButtonReceiver" />
             </intent-filter>
         </service>
+        <!-- Widget de pantalla de inicio (1.0.13+126): portada,
+             título/artista, reproducir/pausar y siguiente. Los
+             botones llegan como broadcasts explícitos a este
+             receiver; el sistema manda APPWIDGET_UPDATE. -->
+        <receiver
+            android:name=".widget.PocoyiWidgetProvider"
+            android:exported="true"
+            android:label="PocoyiTUBE Music">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_pocoyi_info" />
+        </receiver>
         <!-- Descargas en segundo plano (fase 4): servicio en primer
              plano con la notificación de progreso (id 4201). -->
         <service
