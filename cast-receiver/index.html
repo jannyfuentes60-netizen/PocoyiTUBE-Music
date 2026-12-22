@@ -1,0 +1,57 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+<title>PocoyiTUBE Music</title>
+<script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
+#bg{position:fixed;inset:-60px;background-size:cover;background-position:center;filter:blur(60px) brightness(.45);transition:background-image .6s}
+#wrap{position:relative;height:100vh;display:flex;gap:4vw;padding:6vh 6vw;align-items:center}
+#cover{width:38vh;height:38vh;border-radius:28px;object-fit:cover;box-shadow:0 30px 80px rgba(0,0,0,.6);background:#222}
+#info{flex:1;min-width:0}#brand{opacity:.75;font-weight:700;letter-spacing:.12em}
+#title{font-size:5.2vh;font-weight:800;line-height:1.1;margin:.4em 0 .15em}
+#artist{font-size:3vh;opacity:.8}
+#lyric{font-size:3.6vh;font-weight:700;margin-top:4vh;min-height:2.4em;line-height:1.25}
+#bar{height:8px;background:rgba(255,255,255,.25);border-radius:99px;margin-top:5vh}
+#fill{height:100%;width:0;background:#fff;border-radius:99px}
+#times{display:flex;justify-content:space-between;opacity:.8;margin-top:1vh;font-size:2.2vh}
+#state{font-size:4vh;margin-top:2vh}
+cast-media-player{display:none}
+</style></head><body>
+<div id="bg"></div><cast-media-player></cast-media-player>
+<div id="wrap"><img id="cover" alt="">
+<div id="info"><div id="brand">PocoyiTUBE Music</div>
+<div id="title">Listo para reproducir</div><div id="artist"></div>
+<div id="lyric"></div><div id="state">⏸</div>
+<div id="bar"><div id="fill"></div></div>
+<div id="times"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+</div></div>
+<script>
+const ctx=cast.framework.CastReceiverContext.getInstance();
+const pm=ctx.getPlayerManager();
+const $=id=>document.getElementById(id);
+const fmt=s=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+let lyrics=[];
+function meta(){
+  const m=pm.getMediaInformation()&&pm.getMediaInformation().metadata||{};
+  $('title').textContent=m.title||'PocoyiTUBE Music';
+  $('artist').textContent=m.artist||m.albumArtist||'';
+  const img=m.images&&m.images[0]&&m.images[0].url;
+  if(img){$('cover').src=img;$('bg').style.backgroundImage=`url("${img}")`;}
+  const cd=(pm.getMediaInformation()||{}).customData||{};
+  if(Array.isArray(cd.lyrics))lyrics=cd.lyrics;
+}
+pm.addEventListener(cast.framework.events.EventType.MEDIA_STATUS,meta);
+pm.addEventListener(cast.framework.events.EventType.PLAYER_LOAD_COMPLETE,meta);
+// Letra sincronizada por canal personalizado: [{startMs,text}]
+ctx.addCustomMessageListener('urn:x-cast:djfaraon.pocoyitube.lyrics',e=>{
+  if(e.data&&Array.isArray(e.data.lyrics))lyrics=e.data.lyrics;
+});
+setInterval(()=>{
+  const cur=pm.getCurrentTimeSec(),dur=pm.getDurationSec();
+  $('cur').textContent=fmt(cur);$('dur').textContent=fmt(dur);
+  $('fill').style.width=(dur>0?100*cur/dur:0)+'%';
+  $('state').textContent=pm.getPlayerState()==='PLAYING'?'▶':'⏸';
+  const line=[...lyrics].reverse().find(l=>cur*1000>=l.startMs);
+  if(line)$('lyric').textContent=line.text;
+},500);
+ctx.start({disableIdleTimeout:true});
+</script></body></html>
