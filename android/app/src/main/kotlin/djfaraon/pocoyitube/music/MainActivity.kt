@@ -12,6 +12,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioManager
+import android.media.MediaCodecList
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -49,6 +51,7 @@ import djfaraon.pocoyitube.music.host.playerStateToMap
 import djfaraon.pocoyitube.music.host.PlayerHost
 import djfaraon.pocoyitube.music.host.DjVoice
 import djfaraon.pocoyitube.music.host.DiscordLoginView
+import djfaraon.pocoyitube.music.host.DjVoice
 import djfaraon.pocoyitube.music.host.DiscordLoginViewFactory
 import djfaraon.pocoyitube.music.host.YouTubeLoginView
 import djfaraon.pocoyitube.music.host.YouTubeLoginViewFactory
@@ -443,6 +446,11 @@ class MainActivity : FlutterFragmentActivity() {
                         callArgs(call)
                     )
                 }
+                "getDolbyAtmosStatus" -> result.success(dolbyAtmosStatus())
+                "openSoundSettings" -> {
+                    openSoundSettings()
+                    result.success(null)
+                }
                 "getAutoMixAnalysis" -> {
                     val args = callArgs(call)
                     result.success(
@@ -667,6 +675,92 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // ---- Métodos del canal host (fase 2) ----
+
+    /**
+     * Dolby Atmos del celular (1.0.13+125), detección genérica:
+     * cualquier fabricante (Samsung, Motorola, Xiaomi, Sony…).
+     * Señales: decodificador Dolby en MediaCodecList (nombre
+     * dolby o mime E-AC-3 JOC / AC-4), Spatializer de Android
+     * 12+ disponible/activado, y claves de ajuste conocidas de
+     * fabricantes cuando existen. Si el interruptor no se puede
+     * leer, systemEnabled va null: no se inventa.
+     */
+    private fun dolbyAtmosStatus(): Map<String, Any?> {
+        var dolbyDecoder = false
+        try {
+            val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+            for (info in codecs.codecInfos) {
+                if (info.isEncoder) continue
+                val name = info.name.lowercase()
+                val types = info.supportedTypes.map { it.lowercase() }
+                if (name.contains("dolby") ||
+                    types.any {
+                        it == "audio/eac3-joc" || it == "audio/ac4"
+                    }
+                ) {
+                    dolbyDecoder = true
+                    break
+                }
+            }
+        } catch (_: Exception) {
+        }
+        var spatializerAvailable = false
+        var systemEnabled: Boolean? = null
+        if (Build.VERSION.SDK_INT >= 32) {
+            try {
+                val audioManager =
+                    getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val spatializer = audioManager.spatializer
+                spatializerAvailable = spatializer.isAvailable
+                if (spatializerAvailable) {
+                    systemEnabled = spatializer.isEnabled
+                }
+            } catch (_: Exception) {
+            }
+        }
+        if (systemEnabled == null) {
+            // Claves que algunos fabricantes guardan en ajustes.
+            val keys = listOf(
+                "dolby_atmos", "dolby_atmos_enabled",
+                "audio_dolby_atmos", "dolby_audio",
+                "surround_sound_enabled", "spatial_audio_enabled",
+            )
+            for (key in keys) {
+                val value = try {
+                    Settings.System.getInt(contentResolver, key, -1)
+                } catch (_: Exception) {
+                    -1
+                }
+                if (value == 0 || value == 1) {
+                    systemEnabled = value == 1
+                    break
+                }
+            }
+        }
+        return mapOf(
+            "manufacturer" to (Build.MANUFACTURER ?: ""),
+            "dolbyDecoder" to dolbyDecoder,
+            "spatializerAvailable" to spatializerAvailable,
+            "systemEnabled" to systemEnabled,
+        )
+    }
+
+    /** Ajustes de sonido del sistema: ahí vive el interruptor
+     * Dolby Atmos del fabricante; la app no puede encenderlo. */
+    private fun openSoundSettings() {
+        val intents = listOf(
+            Intent(Settings.ACTION_SOUND_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for (intent in intents) {
+            try {
+                startActivity(intent)
+                return
+            } catch (_: ActivityNotFoundException) {
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     private fun youTubeAccount(
         result: MethodChannel.Result,
