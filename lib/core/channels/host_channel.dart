@@ -103,6 +103,38 @@ class YouTubeAccount {
   final String? error;
 }
 
+/// Estado Dolby Atmos del sistema (1.0.13+125): detección honesta.
+/// [manufacturer] fabricante, [dolbyDecoder] decodificador Dolby
+/// (E-AC-3 JOC / AC-4) presente, [spatializer] Spatializer de
+/// Android disponible, [systemEnabled] interruptor del sistema
+/// cuando se puede leer (null = no legible desde la app).
+class DolbyAtmosStatus {
+  const DolbyAtmosStatus({
+    this.manufacturer = '',
+    this.dolbyDecoder = false,
+    this.spatializerAvailable = false,
+    this.systemEnabled,
+    this.airPodsSpatial = false,
+  });
+
+  factory DolbyAtmosStatus.fromJson(Map<String, dynamic> json) =>
+      DolbyAtmosStatus(
+        manufacturer: json['manufacturer'] as String? ?? '',
+        dolbyDecoder: json['dolbyDecoder'] as bool? ?? false,
+        spatializerAvailable: json['spatializerAvailable'] as bool? ?? false,
+        systemEnabled: json['systemEnabled'] as bool?,
+        airPodsSpatial: json['airPodsSpatial'] as bool? ?? false,
+      );
+
+  final String manufacturer;
+  final bool dolbyDecoder;
+  final bool spatializerAvailable;
+  final bool? systemEnabled;
+  final bool airPodsSpatial;
+
+  bool get systemAtmos => dolbyDecoder || spatializerAvailable;
+}
+
 class HostChannel {
   HostChannel({MethodChannel? methodChannel})
     : _methods = methodChannel ?? const MethodChannel(hostChannelName) {
@@ -243,20 +275,18 @@ class HostChannel {
   Future<List<MediaItem>> getRadioTracks(MediaItem item) async {
     final browseId = item.browseId;
     if (browseId == null || browseId.isEmpty) return const <MediaItem>[];
-    final result = await _call<List<Object?>>(
-      'getRadioTracks',
-      <String, dynamic>{
-        ...item.toJson(),
-        'browseId': browseId,
-        'browseParams': item.browseParams,
-      },
-    ).timeout(
-      const Duration(seconds: 15),
-      onTimeout: () {
-        lastError = 'YouTube Music tardó demasiado en responder';
-        return null;
-      },
-    );
+    final result =
+        await _call<List<Object?>>('getRadioTracks', <String, dynamic>{
+          ...item.toJson(),
+          'browseId': browseId,
+          'browseParams': item.browseParams,
+        }).timeout(
+          const Duration(seconds: 15),
+          onTimeout: () {
+            lastError = 'YouTube Music tardó demasiado en responder';
+            return null;
+          },
+        );
     if (result == null) return const <MediaItem>[];
     return (_deepCast(result) as List<dynamic>)
         .map((e) => MediaItem.fromJson(e as Map<String, dynamic>))
@@ -270,20 +300,18 @@ class HostChannel {
   Future<CollectionPageData?> getRadioMixPage(MediaItem item) async {
     final browseId = item.browseId;
     if (browseId == null || browseId.isEmpty) return null;
-    final result = await _call<Map<Object?, Object?>>(
-      'getRadioMixPage',
-      <String, dynamic>{
-        ...item.toJson(),
-        'browseId': browseId,
-        'browseParams': item.browseParams,
-      },
-    ).timeout(
-      const Duration(seconds: 15),
-      onTimeout: () {
-        lastError = 'YouTube Music tardó demasiado en responder';
-        return null;
-      },
-    );
+    final result =
+        await _call<Map<Object?, Object?>>('getRadioMixPage', <String, dynamic>{
+          ...item.toJson(),
+          'browseId': browseId,
+          'browseParams': item.browseParams,
+        }).timeout(
+          const Duration(seconds: 15),
+          onTimeout: () {
+            lastError = 'YouTube Music tardó demasiado en responder';
+            return null;
+          },
+        );
     if (result == null) return null;
     return CollectionPageData.fromJson(
       _deepCast(result) as Map<String, dynamic>,
@@ -494,16 +522,17 @@ class HostChannel {
   /// después de la actual sin cortarla; en radio, las ya cargadas
   /// esperan después de ella. True si quedó en cola.
   Future<bool> playNext(MediaItem media) async {
-    final result = await _call<bool>(
-      'playNext',
-      <String, dynamic>{...media.toJson(), 'isVideo': media.isVideo},
-    ).timeout(
-      const Duration(seconds: 20),
-      onTimeout: () {
-        lastError = 'YouTube Music tardó demasiado en responder';
-        return null;
-      },
-    );
+    final result =
+        await _call<bool>('playNext', <String, dynamic>{
+          ...media.toJson(),
+          'isVideo': media.isVideo,
+        }).timeout(
+          const Duration(seconds: 20),
+          onTimeout: () {
+            lastError = 'YouTube Music tardó demasiado en responder';
+            return null;
+          },
+        );
     return result ?? false;
   }
 
@@ -560,6 +589,16 @@ class HostChannel {
   /// el mapa completo va al procesador nativo de ambos decks.
   Future<void> setAudioProcessing(Map<String, dynamic> settings) =>
       _call<void>('setAudioProcessing', settings);
+
+  Future<DolbyAtmosStatus> getDolbyAtmosStatus() async {
+    final result = await _call<Map<Object?, Object?>>('getDolbyAtmosStatus');
+    if (result == null) return const DolbyAtmosStatus();
+    return DolbyAtmosStatus.fromJson(_deepCast(result) as Map<String, dynamic>);
+  }
+
+  /// Abre Ajustes de sonido del sistema (ahí vive el interruptor
+  /// Dolby Atmos del celular; la app no puede encenderlo).
+  Future<void> openSoundSettings() => _call<void>('openSoundSettings');
 
   /// Transiciones creadas por el usuario entre dos rolas de una
   /// playlist (tipo Spotify Mix): se aplican a ese par aunque
