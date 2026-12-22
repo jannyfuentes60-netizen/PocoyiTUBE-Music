@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_app_name">PocoyiTUBE Music</string>
+    <string name="widget_description">Canción actual con reproducir, pausar y siguiente</string>
+    <string name="widget_tap_to_open">Toca para abrir</string>
+    <string name="widget_artwork">Portada</string>
+    <string name="widget_play">Reproducir</string>
+    <string name="widget_pause">Pausar</string>
+    <string name="widget_next">Siguiente</string>
+</resources>
