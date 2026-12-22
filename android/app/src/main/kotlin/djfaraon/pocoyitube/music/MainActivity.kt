@@ -63,6 +63,7 @@ import djfaraon.pocoyitube.music.model.VideoFormatOption
 import djfaraon.pocoyitube.music.model.defaultAudioQualities
 import djfaraon.pocoyitube.music.model.defaultVideoQualities
 import djfaraon.pocoyitube.music.util.AppLog
+import djfaraon.pocoyitube.music.widget.PocoyiWidgetSync
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -398,6 +399,10 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "togglePlay" -> runPlayerOp(result) {
                     playerHost().togglePlay()
+                }
+                // 1.0.13+126: pausa explícita del temporizador.
+                "pausePlayback" -> runPlayerOp(result) {
+                    playerHost().pausePlayback()
                 }
                 "seekTo" -> runPlayerOp(result) {
                     val ms = (call.arguments as? Map<*, *>)?.get("ms") as? Number
@@ -1809,6 +1814,14 @@ class MainActivity : FlutterFragmentActivity() {
                                 last = map
                                 runCatching { events.success(map) }
                             }
+                            // Widget de inicio (1.0.13+126): cubre
+                            // la sesión restaurada en pausa, antes
+                            // de que PlaybackService exista. La
+                            // sincronización ignora repetidos.
+                            PocoyiWidgetSync.update(
+                                this@MainActivity,
+                                pm.state.value
+                            )
                             delay(250)
                         }
                     } catch (t: Throwable) {
