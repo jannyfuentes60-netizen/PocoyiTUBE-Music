@@ -817,10 +817,16 @@ class AppStrings {
   String minutes(int value) => _t('$value minutos', '$value minutes');
   String timerSet(int value) =>
       _t('Temporizador activado: $value min', 'Sleep timer set: $value min');
-  String get timerStopped => _t(
-    'Temporizador: reproducción detenida',
-    'Sleep timer: playback stopped',
+  String get timerEndOfTrack =>
+      _t('Al terminar la canción', 'At the end of the song');
+  String get timerSetEndOfTrack => _t(
+    'Temporizador: pausa al terminar la canción',
+    'Sleep timer: pause at the end of the song',
   );
+  String get timerCancelled =>
+      _t('Temporizador cancelado', 'Sleep timer cancelled');
+  String get timerStopped =>
+      _t('Temporizador: reproducción en pausa', 'Sleep timer: playback paused');
   String get copied => _t('Copiado', 'Copied');
   String get linkCopied => _t('Enlace copiado', 'Link copied');
   String get noLyrics => _t('Sin letra', 'No lyrics');
