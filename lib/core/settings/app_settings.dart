@@ -372,6 +372,16 @@ enum EqualizerMode { dynamic, manual }
 
 enum EqualizerWidth { broad, focused }
 
+/// Dolby Atmos / audio espacial (1.0.13+125), dos caminos reales:
+/// - [app]: efecto propio de PocoyiTUBE (ensanchado mid/side +
+///   cross-feed retardado y filtrado, como el SpatialAudioProcessor
+///   de BitChord) dentro del procesador de cada deck / filtro mpv.
+/// - [system]: sin efecto propio (nada doble); suena el Dolby
+///   Atmos del celular (Samsung, Motorola u otro) si lo trae,
+///   activado por el
+///   usuario en Ajustes de sonido (ninguna app puede encenderlo).
+enum SpatialAudioMode { off, app, system, airpods }
+
 class EqualizerPreset {
   const EqualizerPreset(this.id, this.bandsDb, this.preampDb);
 
@@ -393,6 +403,7 @@ class AudioProcessingSettings {
     this.balance = 0,
     this.enhancementEnabled = true,
     this.enhancementIntensity = 0.5,
+    this.spatialMode = SpatialAudioMode.off,
   });
 
   static const List<int> bandFrequenciesHz = <int>[
@@ -454,8 +465,13 @@ class AudioProcessingSettings {
 
   /// 0…1; 0.5 es el punto prudente por defecto.
   final double enhancementIntensity;
+  final SpatialAudioMode spatialMode;
 
-  bool get isBypass => !equalizerEnabled && !enhancementEnabled && balance == 0;
+  bool get isBypass =>
+      !equalizerEnabled &&
+      !enhancementEnabled &&
+      balance == 0 &&
+      spatialMode != SpatialAudioMode.app;
 
   AudioProcessingSettings copyWith({
     bool? equalizerEnabled,
@@ -469,6 +485,7 @@ class AudioProcessingSettings {
     double? balance,
     bool? enhancementEnabled,
     double? enhancementIntensity,
+    SpatialAudioMode? spatialMode,
   }) => AudioProcessingSettings(
     equalizerEnabled: equalizerEnabled ?? this.equalizerEnabled,
     mode: mode ?? this.mode,
@@ -481,6 +498,7 @@ class AudioProcessingSettings {
     balance: balance ?? this.balance,
     enhancementEnabled: enhancementEnabled ?? this.enhancementEnabled,
     enhancementIntensity: enhancementIntensity ?? this.enhancementIntensity,
+    spatialMode: spatialMode ?? this.spatialMode,
   );
 
   Map<String, dynamic> toHostMap() => <String, dynamic>{
@@ -494,6 +512,7 @@ class AudioProcessingSettings {
     'balance': balance,
     'enhancementEnabled': enhancementEnabled,
     'enhancementIntensity': enhancementIntensity,
+    'spatialMode': spatialMode.name,
   };
 
   static AudioProcessingSettings fromPrefs(SharedPreferences prefs) {
@@ -540,6 +559,14 @@ class AudioProcessingSettings {
           (prefs.getDouble(AudioProcessingNotifier._intensityKey) ?? 0.5)
               .clamp(0.0, 1.0)
               .toDouble(),
+      spatialMode: switch (prefs.getString(
+        AudioProcessingNotifier._spatialModeKey,
+      )) {
+        'app' => SpatialAudioMode.app,
+        'samsung' || 'system' => SpatialAudioMode.system,
+        'airpods' => SpatialAudioMode.airpods,
+        _ => SpatialAudioMode.off,
+      },
     );
   }
 
@@ -556,6 +583,7 @@ class AudioProcessingSettings {
       other.balance == balance &&
       other.enhancementEnabled == enhancementEnabled &&
       other.enhancementIntensity == enhancementIntensity &&
+      other.spatialMode == spatialMode &&
       _listEquals(other.bandsDb, bandsDb);
 
   static bool _listEquals(List<double> a, List<double> b) {
@@ -579,6 +607,7 @@ class AudioProcessingSettings {
     balance,
     enhancementEnabled,
     enhancementIntensity,
+    spatialMode,
   );
 }
 
@@ -596,6 +625,7 @@ class AudioProcessingNotifier extends Notifier<AudioProcessingSettings> {
   static const _balanceKey = 'equalizer_balance_v1';
   static const _enhancementKey = 'audio_enhancement_enabled_v1';
   static const _intensityKey = 'audio_enhancement_intensity_v1';
+  static const _spatialModeKey = 'spatial_audio_mode_v1';
 
   final AudioProcessingSettings initial;
   Timer? _saveTimer;
@@ -655,6 +685,7 @@ class AudioProcessingNotifier extends Notifier<AudioProcessingSettings> {
     await prefs.setDouble(_balanceKey, state.balance);
     await prefs.setBool(_enhancementKey, state.enhancementEnabled);
     await prefs.setDouble(_intensityKey, state.enhancementIntensity);
+    await prefs.setString(_spatialModeKey, state.spatialMode.name);
   }
 
   void _update(AudioProcessingSettings next, {bool immediate = false}) {
@@ -758,6 +789,9 @@ class AudioProcessingNotifier extends Notifier<AudioProcessingSettings> {
 
   void setEnhancementEnabled(bool enabled) =>
       _update(state.copyWith(enhancementEnabled: enabled), immediate: true);
+
+  void setSpatialMode(SpatialAudioMode mode) =>
+      _update(state.copyWith(spatialMode: mode), immediate: true);
 
   void setEnhancementIntensity(double intensity) => _update(
     state.copyWith(
