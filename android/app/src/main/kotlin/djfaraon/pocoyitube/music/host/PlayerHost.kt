@@ -352,6 +352,8 @@ class PlayerHost(
                         // competir con su arranque.
                         if (elapsed >= 3_000L) break
                     } else {
+                        // 1.0.10+110 crash Moto G85: ExoPlayer solo
+                        // se toca en main; esta corrutina corre en IO.
                         val readyWithBuffer = withContext(Dispatchers.Main) {
                             val player = playerManager.player
                             val aheadMs = runCatching {
@@ -486,6 +488,16 @@ class PlayerHost(
                 )
             }
         }
+    }
+
+    /**
+     * Pausa explícita (1.0.13+126, temporizador): con sesión
+     * restaurada sin resolver no hay nada sonando; la sesión se
+     * conserva para que play siga reanudando en su posición.
+     */
+    fun pausePlayback() {
+        if (restoredPending != null) return
+        playerManager.pausePlayback()
     }
 
     fun playStream(
