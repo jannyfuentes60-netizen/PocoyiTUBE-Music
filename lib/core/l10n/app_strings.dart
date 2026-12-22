@@ -548,6 +548,44 @@ class AppStrings {
   );
   String get enhancementIntensity => _t('Intensidad', 'Intensity');
   String get enhancementBadge => _t('Mejora DSP', 'DSP enhance');
+  String get spatialAudio =>
+      _t('Dolby Atmos / Audio espacial', 'Dolby Atmos / Spatial audio');
+  String get spatialOff => _t('Apagado', 'Off');
+  String get spatialApp => 'PocoyiTUBE';
+  String get spatialSystem => _t('Sistema', 'System');
+  String get spatialAirPods => 'AirPods';
+  String get spatialAudioNoteIos => _t(
+    'PocoyiTUBE: efecto espacial propio (ensanchado y cross-feed). AirPods: sin efecto propio; usa el audio espacial de tus AirPods compatibles cuando está activado en iOS. Ninguno convierte una canción normal en una mezcla Dolby Atmos.',
+    'PocoyiTUBE: built-in spatial effect (widening and cross-feed). AirPods: no built-in effect; uses spatial audio from compatible AirPods when it is on in iOS. Neither turns a normal song into a Dolby Atmos mix.',
+  );
+  String get spatialAirPodsOn => _t(
+    'Audio espacial de AirPods activo en la salida actual.',
+    'AirPods spatial audio is active on the current output.',
+  );
+  String get spatialAirPodsMissing => _t(
+    'No se detectó audio espacial de AirPods.',
+    'No AirPods spatial audio detected.',
+  );
+  String get spatialAudioNote => _t(
+    'PocoyiTUBE: efecto espacial propio (ensanchado y cross-feed) en cualquier teléfono. Sistema: sin efecto propio, suena el Dolby Atmos del celular (Samsung, Motorola u otro) si lo trae y está activado en Ajustes de sonido. Ninguno convierte una canción normal en una mezcla Dolby Atmos.',
+    'PocoyiTUBE: built-in spatial effect (widening and cross-feed) on any phone. System: no built-in effect; the phone Dolby Atmos (Samsung, Motorola, or other) plays if it has it and it is on in Sound settings. Neither turns a normal song into a Dolby Atmos mix.',
+  );
+  String get spatialSystemDetected =>
+      _t('Dolby Atmos del celular detectado.', 'Phone Dolby Atmos detected.');
+  String get spatialSystemOn => _t(
+    'Dolby Atmos del celular detectado y activado.',
+    'Phone Dolby Atmos detected and on.',
+  );
+  String get spatialSystemOff => _t(
+    'Dolby Atmos del celular detectado, pero parece apagado en el sistema.',
+    'Phone Dolby Atmos detected, but it looks off in the system.',
+  );
+  String get spatialSystemMissing => _t(
+    'No se detectó Dolby Atmos en este celular; usa el modo PocoyiTUBE.',
+    'No Dolby Atmos detected on this phone; use PocoyiTUBE mode.',
+  );
+  String get openSoundSettings =>
+      _t('Abrir ajustes de sonido', 'Open sound settings');
   String get castProcessingNote => _t(
     'En Cast, el receptor reproduce sin este procesamiento.',
     'On Cast, the receiver plays without this processing.',
