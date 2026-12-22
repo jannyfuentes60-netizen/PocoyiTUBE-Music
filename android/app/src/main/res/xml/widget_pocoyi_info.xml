@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget 4x1 redimensionable. Sin actualización periódica: el
+     estado lo empuja la app al cambiar de canción o de play/pausa
+     (PocoyiWidgetSync), no un reloj del sistema. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_pocoyi"
+    android:maxResizeHeight="160dp"
+    android:maxResizeWidth="420dp"
+    android:minHeight="72dp"
+    android:minResizeHeight="64dp"
+    android:minResizeWidth="180dp"
+    android:minWidth="250dp"
+    android:previewImage="@mipmap/ic_launcher"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="1"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />
