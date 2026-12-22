@@ -5,7 +5,7 @@ import 'package:pocoyitube_music/core/stats/wrapped_stats.dart';
 
 void main() {
   test('+124 prueba: Wrapped en Biblioteca, no en Ajustes', () {
-    expect(File('pubspec.yaml').readAsStringSync(), contains('1.0.13+124'));
+    expect(File('pubspec.yaml').readAsStringSync(), contains('1.0.13+125'));
     final settings = File('lib/features/settings/settings_screen.dart')
         .readAsStringSync();
     expect(settings, isNot(contains('Tu Wrapped')));

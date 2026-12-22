@@ -11,7 +11,7 @@ import 'package:pocoyitube_music/widgets/pocoyi_icon.dart';
 
 void main() {
   test('+120 pubspec y navegación Material real', () {
-    expect(File('pubspec.yaml').readAsStringSync(), contains('1.0.13+124'));
+    expect(File('pubspec.yaml').readAsStringSync(), contains('1.0.13+125'));
     final app = File('lib/app.dart').readAsStringSync();
     expect(app, contains('NavigationBar('));
     expect(app, contains('Icons.library_music'));

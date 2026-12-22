@@ -91,6 +91,11 @@ class FakeEngine implements WindowsPlayerEngine {
   @override
   Future<void> setRate(double rate) async => rateValue = rate;
 
+  bool spatialValue = false;
+
+  @override
+  Future<void> setSpatialAudio(bool enabled) async => spatialValue = enabled;
+
   @override
   Future<void> dispose() async {}
 }
@@ -112,8 +117,9 @@ class FakeInnerTube implements WindowsInnertubeClient {
   Future<List<RadioMix>> getRadioMixes() async => const <RadioMix>[];
 
   @override
-  Future<List<MediaItem>> getRadioTracks(MediaItem item) async =>
-      <MediaItem>[song('radiotrack1')];
+  Future<List<MediaItem>> getRadioTracks(MediaItem item) async => <MediaItem>[
+    song('radiotrack1'),
+  ];
 
   @override
   Future<CategorizedSearchResults> searchCategorized(
