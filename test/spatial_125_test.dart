@@ -117,9 +117,9 @@ void main() {
   test('selector en Ajustes → Ecualizador con tres modos', () {
     final screen = File('lib/features/player/equalizer_screen.dart')
         .readAsStringSync();
-    expect(screen, contains('context.s.spatialAudio'));
+    expect(screen, contains('AppStrings.of(context).spatialAudio'));
     expect(screen, contains('SpatialAudioMode.airpods'));
-    expect(screen, contains('context.s.spatialAirPods'));
+    expect(screen, contains('AppStrings.of(context).spatialAirPods'));
     expect(screen, contains('spatialAudioNoteIos'));
     expect(screen, contains('spatialAirPodsMissing'));
     expect(screen, contains('getDolbyAtmosStatus'));
