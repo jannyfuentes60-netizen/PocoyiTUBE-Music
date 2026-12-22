@@ -102,7 +102,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                 )
               : const NeverScrollableScrollPhysics(),
           slivers: <Widget>[
-            BitChordSettingsHeaderSliver(title: context.s.equalizer),
+            BitChordSettingsHeaderSliver(title: AppStrings.of(context).equalizer),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               sliver: SliverList.list(
@@ -122,7 +122,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                           const SizedBox(width: 14),
                           Expanded(
                             child: Text(
-                              context.s.equalizer,
+                              AppStrings.of(context).equalizer,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w600,
@@ -143,7 +143,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
                     child: Text(
-                      context.s.equalizerSubtitle,
+                      AppStrings.of(context).equalizerSubtitle,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
                         height: 1.3,
@@ -152,8 +152,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                   ),
                   MornyeSegmentedControl(
                     labels: <String>[
-                      context.s.equalizerDynamic,
-                      context.s.equalizerManual,
+                      AppStrings.of(context).equalizerDynamic,
+                      AppStrings.of(context).equalizerManual,
                     ],
                     selectedIndex: settings.mode == EqualizerMode.dynamic
                         ? 0
@@ -186,7 +186,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                         ? _dynamicSection(context, settings)
                         : _manualSection(context, settings),
                   ),
-                  _sectionHeader(context, context.s.balance),
+                  _sectionHeader(context, AppStrings.of(context).balance),
                   _GlassCard(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -199,7 +199,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                               min: -1,
                               max: 1,
                               centerFill: true,
-                              semanticLabel: context.s.balance,
+                              semanticLabel: AppStrings.of(context).balance,
                               onChanged: notifier.setBalance,
                               onChangeEnd: () => unawaited(notifier.commit()),
                             ),
@@ -208,7 +208,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                           Row(
                             children: <Widget>[
                               Text(
-                                context.s.balanceLeft,
+                                AppStrings.of(context).balanceLeft,
                                 style: _smallStyle(context),
                               ),
                               Expanded(
@@ -222,7 +222,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                 ),
                               ),
                               Text(
-                                context.s.balanceRight,
+                                AppStrings.of(context).balanceRight,
                                 style: _smallStyle(context),
                               ),
                             ],
@@ -232,7 +232,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                     ),
                   ),
                   if (settings.mode == EqualizerMode.manual) ...<Widget>[
-                    _sectionHeader(context, context.s.preamp),
+                    _sectionHeader(context, AppStrings.of(context).preamp),
                     _GlassCard(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -245,7 +245,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                 max: 6,
                                 centerValue: 0,
                                 centerFill: true,
-                                semanticLabel: context.s.preamp,
+                                semanticLabel: AppStrings.of(context).preamp,
                                 onChanged: (value) =>
                                     notifier.setPreamp(_snapDb(value)),
                                 onChangeEnd: () => unawaited(notifier.commit()),
@@ -273,7 +273,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ),
                     ),
                   ],
-                  _sectionHeader(context, context.s.audioEnhancement),
+                  _sectionHeader(context, AppStrings.of(context).audioEnhancement),
                   _GlassCard(
                     child: Column(
                       children: <Widget>[
@@ -291,7 +291,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Text(
-                                  context.s.audioEnhancement,
+                                  AppStrings.of(context).audioEnhancement,
                                   style: theme.textTheme.titleMedium?.copyWith(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w600,
@@ -317,7 +317,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                 children: <Widget>[
                                   Expanded(
                                     child: Text(
-                                      context.s.enhancementIntensity,
+                                      AppStrings.of(context).enhancementIntensity,
                                       style: theme.textTheme.bodyLarge,
                                     ),
                                   ),
@@ -336,7 +336,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                   value: settings.enhancementIntensity,
                                   min: 0,
                                   max: 1,
-                                  semanticLabel: context.s.enhancementIntensity,
+                                  semanticLabel: AppStrings.of(context).enhancementIntensity,
                                   onChanged: notifier.setEnhancementIntensity,
                                   onChangeEnd: () =>
                                       unawaited(notifier.commit()),
@@ -348,7 +348,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ],
                     ),
                   ),
-                  _sectionHeader(context, context.s.spatialAudio),
+                  _sectionHeader(context, AppStrings.of(context).spatialAudio),
                   _GlassCard(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -375,11 +375,11 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                               );
                               return MornyeSegmentedControl(
                                 labels: <String>[
-                                  context.s.spatialOff,
-                                  context.s.spatialApp,
+                                  AppStrings.of(context).spatialOff,
+                                  AppStrings.of(context).spatialApp,
                                   Platform.isIOS
-                                      ? context.s.spatialAirPods
-                                      : context.s.spatialSystem,
+                                      ? AppStrings.of(context).spatialAirPods
+                                      : AppStrings.of(context).spatialSystem,
                                 ],
                                 selectedIndex: selected < 0 ? 0 : selected,
                                 samplesBackdrop: false,
@@ -401,15 +401,15 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                   ? ''
                                   : Platform.isIOS
                                   ? (status.airPodsSpatial
-                                        ? context.s.spatialAirPodsOn
-                                        : context.s.spatialAirPodsMissing)
+                                        ? AppStrings.of(context).spatialAirPodsOn
+                                        : AppStrings.of(context).spatialAirPodsMissing)
                                   : !status.systemAtmos
-                                  ? context.s.spatialSystemMissing
+                                  ? AppStrings.of(context).spatialSystemMissing
                                   : status.systemEnabled == true
-                                  ? context.s.spatialSystemOn
+                                  ? AppStrings.of(context).spatialSystemOn
                                   : status.systemEnabled == false
-                                  ? context.s.spatialSystemOff
-                                  : context.s.spatialSystemDetected;
+                                  ? AppStrings.of(context).spatialSystemOff
+                                  : AppStrings.of(context).spatialSystemDetected;
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: <Widget>[
@@ -428,7 +428,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                       onPressed: () => ref
                                           .read(hostChannelProvider)
                                           .openSoundSettings(),
-                                      child: Text(context.s.openSoundSettings),
+                                      child: Text(AppStrings.of(context).openSoundSettings),
                                     ),
                                   ],
                                 ],
@@ -443,8 +443,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                     padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
                     child: Text(
                       Platform.isIOS
-                          ? context.s.spatialAudioNoteIos
-                          : context.s.spatialAudioNote,
+                          ? AppStrings.of(context).spatialAudioNoteIos
+                          : AppStrings.of(context).spatialAudioNote,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
                         height: 1.3,
@@ -454,8 +454,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
                     child: Text(
-                      '${context.s.audioEnhancementSubtitle} '
-                      '${context.s.castProcessingNote}',
+                      '${AppStrings.of(context).audioEnhancementSubtitle} '
+                      '${AppStrings.of(context).castProcessingNote}',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
                         height: 1.3,
@@ -502,7 +502,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                     const SizedBox(width: 14),
                     Expanded(
                       child: Text(
-                        context.s.preset,
+                        AppStrings.of(context).preset,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
@@ -510,7 +510,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ),
                     ),
                     Text(
-                      context.s.equalizerPresetName(settings.presetId),
+                      AppStrings.of(context).equalizerPresetName(settings.presetId),
                       style: theme.textTheme.bodyLarge?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -527,7 +527,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
             ),
           ),
         ),
-        _sectionHeader(context, context.s.bands),
+        _sectionHeader(context, AppStrings.of(context).bands),
         _GlassCard(
           child: Column(
             children: <Widget>[
@@ -581,7 +581,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Center(
                       child: Text(
-                        context.s.resetAllBands,
+                        AppStrings.of(context).resetAllBands,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
@@ -597,7 +597,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
           child: Text(
-            context.s.manualBandNote,
+            AppStrings.of(context).manualBandNote,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
               height: 1.3,
@@ -619,7 +619,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
       key: const ValueKey<String>('dynamic'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _sectionHeader(context, context.s.tone),
+        _sectionHeader(context, AppStrings.of(context).tone),
         _GlassCard(
           child: Column(
             children: <Widget>[
@@ -663,14 +663,14 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
               const SettingsRowDivider(indent: 16),
               _choiceRow(
                 context,
-                label: context.s.broad,
+                label: AppStrings.of(context).broad,
                 selected: settings.width == EqualizerWidth.broad,
                 onTap: () => notifier.setWidth(EqualizerWidth.broad),
               ),
               const SettingsRowDivider(indent: 16),
               _choiceRow(
                 context,
-                label: context.s.focused,
+                label: AppStrings.of(context).focused,
                 selected: settings.width == EqualizerWidth.focused,
                 onTap: () => notifier.setWidth(EqualizerWidth.focused),
                 last: true,
@@ -681,9 +681,9 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
           child: Text(
-            '${context.s.toneNote} '
-            '${context.s.warmthBrightness}: ${_signedTone(settings.toneX)} · '
-            '${context.s.mids}: ${_signedTone(settings.toneY)}.',
+            '${AppStrings.of(context).toneNote} '
+            '${AppStrings.of(context).warmthBrightness}: ${_signedTone(settings.toneX)} · '
+            '${AppStrings.of(context).mids}: ${_signedTone(settings.toneY)}.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
               height: 1.3,
@@ -782,11 +782,11 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
       );
 
   String _balanceLabel(BuildContext context, double balance) {
-    if (balance.abs() < 0.02) return context.s.balanceCenter;
+    if (balance.abs() < 0.02) return AppStrings.of(context).balanceCenter;
     final percent = (balance.abs() * 100).round();
     return balance < 0
-        ? '${context.s.balanceLeft} $percent%'
-        : '${context.s.balanceRight} $percent%';
+        ? '${AppStrings.of(context).balanceLeft} $percent%'
+        : '${AppStrings.of(context).balanceRight} $percent%';
   }
 
   static String _signedTone(double value) {
@@ -823,7 +823,7 @@ class _EqualizerPresetsScreen extends ConsumerWidget {
             parent: AlwaysScrollableScrollPhysics(),
           ),
           slivers: <Widget>[
-            BitChordSettingsHeaderSliver(title: context.s.preset),
+            BitChordSettingsHeaderSliver(title: AppStrings.of(context).preset),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               sliver: SliverList.list(
@@ -839,7 +839,7 @@ class _EqualizerPresetsScreen extends ConsumerWidget {
                           if (i > 0) const SettingsRowDivider(indent: 16),
                           _presetRow(
                             context,
-                            label: context.s.equalizerPresetName(
+                            label: AppStrings.of(context).equalizerPresetName(
                               AudioProcessingSettings.presets[i].id,
                             ),
                             selected:
@@ -857,7 +857,7 @@ class _EqualizerPresetsScreen extends ConsumerWidget {
                           const SettingsRowDivider(indent: 16),
                           _presetRow(
                             context,
-                            label: context.s.equalizerPresetName('custom'),
+                            label: AppStrings.of(context).equalizerPresetName('custom'),
                             selected: true,
                             onTap: () => Navigator.of(context).maybePop(),
                           ),
@@ -1116,8 +1116,8 @@ class _TonePad extends StatelessWidget {
 
         return Semantics(
           label:
-              '${context.s.warmthBrightness} ${_EqualizerScreenState._signedTone(x)}, '
-              '${context.s.mids} ${_EqualizerScreenState._signedTone(y)}',
+              '${AppStrings.of(context).warmthBrightness} ${_EqualizerScreenState._signedTone(x)}, '
+              '${AppStrings.of(context).mids} ${_EqualizerScreenState._signedTone(y)}',
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapDown: (details) => update(details.localPosition),
