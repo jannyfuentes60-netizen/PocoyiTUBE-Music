@@ -301,6 +301,11 @@ class CastSink(context: Context) : RemoteSink {
         val metadata = MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(track.channel)
+            .setAlbumTitle(track.albumTitle)
+            .setArtworkUri(
+                track.thumbnailUrl.takeIf { it.isNotBlank() }
+                    ?.let { android.net.Uri.parse(it) }
+            )
             .build()
         player.setMediaItem(
             ExoMediaItem.Builder().setUri(url).setMediaMetadata(metadata).build()
@@ -347,7 +352,7 @@ class AudioOutputManager(private val context: Context) {
         .addControlCategory(MediaControlIntent.CATEGORY_LIVE_AUDIO)
         .addControlCategory(
             CastMediaControlIntent.categoryForCast(
-                CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID
+                castReceiverApplicationId(context)
             )
         )
         .build()
@@ -503,7 +508,7 @@ class AudioOutputManager(private val context: Context) {
 
     private fun isCastRoute(route: MediaRouter.RouteInfo): Boolean {
         val castCategory = CastMediaControlIntent.categoryForCast(
-            CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID
+            castReceiverApplicationId(context)
         )
         return route.matchesSelector(
             MediaRouteSelector.Builder().addControlCategory(castCategory).build()
@@ -577,7 +582,7 @@ class AudioOutputManager(private val context: Context) {
 class PocoyiCastOptionsProvider : OptionsProvider {
     override fun getCastOptions(context: Context): CastOptions {
         return CastOptions.Builder()
-            .setReceiverApplicationId(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID)
+            .setReceiverApplicationId(castReceiverApplicationId(context))
             // mediaSessionEnabled NO es de CastOptions.Builder: vive en
             // CastMediaOptions (la app ya tiene su propia MediaSession, la
             // del Cast SDK no debe crear otra).
@@ -590,4 +595,21 @@ class PocoyiCastOptionsProvider : OptionsProvider {
     }
 
     override fun getAdditionalSessionProviders(context: Context): List<SessionProvider>? = null
+}
+
+/** ID del receptor Cast propio (diseño PocoyiTUBE en la tele).
+ * Vacío = receptor genérico de Google. Se guarda cuando el usuario
+ * registra el receptor (cast-receiver/) en Cast SDK Developer
+ * Console y pega su ID; sin registro no hay ID propio posible. */
+fun castReceiverApplicationId(context: Context): String {
+    val saved = context.getSharedPreferences("pocoyitube_cast", Context.MODE_PRIVATE)
+        .getString("receiver_app_id", "")?.trim().orEmpty()
+    return saved.ifBlank {
+        CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID
+    }
+}
+
+fun setCastReceiverApplicationId(context: Context, appId: String) {
+    context.getSharedPreferences("pocoyitube_cast", Context.MODE_PRIVATE)
+        .edit().putString("receiver_app_id", appId.trim()).apply()
 }
