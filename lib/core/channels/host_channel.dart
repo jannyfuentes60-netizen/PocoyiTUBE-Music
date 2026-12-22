@@ -562,6 +562,12 @@ class HostChannel {
   Future<void> stopDjVoice() => _call<void>('stopDjVoice');
 
   Future<void> togglePlay() => _call<void>('togglePlay');
+
+  /// Pausa explícita (1.0.13+126, temporizador): pausa si suena y
+  /// no hace nada si ya estaba en pausa. Nunca reanuda, a
+  /// diferencia de [togglePlay], y no limpia la cola como
+  /// [stopPlayback].
+  Future<void> pausePlayback() => _call<void>('pausePlayback');
   Future<void> seekTo(int ms) =>
       _call<void>('seekTo', <String, dynamic>{'ms': ms});
   Future<void> next() => _call<void>('next');
