@@ -137,10 +137,8 @@ class WindowsInnertubeAdapter implements WindowsInnertubeClient {
     List<String> videoIds = const <String>[],
   }) => _client.createAccountPlaylist(title, videoIds: videoIds);
 
-  Future<void> addToAccountPlaylist(
-    String playlistId,
-    List<String> videoIds,
-  ) => _client.addToAccountPlaylist(playlistId, videoIds);
+  Future<void> addToAccountPlaylist(String playlistId, List<String> videoIds) =>
+      _client.addToAccountPlaylist(playlistId, videoIds);
 
   @override
   Future<List<HomeSection>> getHomeSections() => _client.getHomeSections();
@@ -232,6 +230,10 @@ abstract interface class WindowsPlayerEngine {
   /// Volumen 0..1 (como el contrato de la app).
   Future<void> setVolume(double volume);
   Future<void> setRate(double rate);
+
+  /// Audio espacial propio (1.0.13+125): true = cross-feed +
+  /// ensanchado en libmpv; false = sin filtro (apagado/sistema).
+  Future<void> setSpatialAudio(bool enabled);
   Future<void> dispose();
 }
 
@@ -1620,18 +1622,17 @@ abstract final class IosSessionChannel {
     final map = await _map(method, args);
     if (map == null) {
       return const YouTubeAccount(
-        error: 'El inicio de sesión de iPhone no respondió. '
+        error:
+            'El inicio de sesión de iPhone no respondió. '
             'Cierra y vuelve a abrir la app.',
       );
     }
     return YouTubeAccount.fromJson(map);
   }
 
-  static Future<YouTubeAccount> youtubeAccount() =>
-      _account('youtubeAccount');
+  static Future<YouTubeAccount> youtubeAccount() => _account('youtubeAccount');
 
-  static Future<YouTubeAccount> captureYouTube() =>
-      _account('youtubeCapture');
+  static Future<YouTubeAccount> captureYouTube() => _account('youtubeCapture');
 
   static Future<YouTubeAccount> saveYouTubeCookie(String cookie) =>
       _account('youtubeSaveCookie', <String, dynamic>{'cookie': cookie});
@@ -1755,13 +1756,57 @@ class WindowsHost extends HostChannel {
   @override
   bool get isConnected => true;
 
+  bool _spatialAppEnabled = false;
+
+  /// iPhone/Windows (1.0.13+125): el modo propio suena con el
+  /// filtro de libmpv; apagado y sistema no meten filtro propio
+  /// (en iPhone el audio espacial del sistema es de Apple y no
+  /// se detecta desde aquí). El EQ sigue siendo de Android.
+  @override
+  Future<void> setAudioProcessing(Map<String, dynamic> settings) async {
+    _spatialAppEnabled = settings['spatialMode'] == 'app';
+    await _engine?.setSpatialAudio(_spatialAppEnabled);
+    if (Platform.isIOS) {
+      // AirPods: sin filtro propio; iOS aplica el audio espacial
+      // de los AirPods compatibles (sesión multicanal nativa).
+      try {
+        await _iosRemoteChannel.invokeMethod<void>(
+          'setAirPodsSpatial',
+          settings['spatialMode'] == 'airpods',
+        );
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Future<DolbyAtmosStatus> getDolbyAtmosStatus() async {
+    if (!Platform.isIOS) {
+      return const DolbyAtmosStatus(manufacturer: 'Windows');
+    }
+    try {
+      final active = await _iosRemoteChannel.invokeMethod<bool>(
+        'getAirPodsSpatialStatus',
+      );
+      return DolbyAtmosStatus(
+        manufacturer: 'Apple',
+        airPodsSpatial: active ?? false,
+      );
+    } catch (_) {
+      return const DolbyAtmosStatus(manufacturer: 'Apple');
+    }
+  }
+
+  @override
+  Future<void> openSoundSettings() async {}
+
   // ---- Cuenta YouTube + Discord (iPhone: WKWebView + Keychain) ----
 
   @override
   Future<YouTubeAccount> getYouTubeAccount() async {
     if (!Platform.isIOS) {
       return const YouTubeAccount(
-        error: 'En esta computadora todavía no hay inicio de sesión '
+        error:
+            'En esta computadora todavía no hay inicio de sesión '
             'de YouTube; la música suena sin cuenta.',
       );
     }
@@ -1815,7 +1860,8 @@ class WindowsHost extends HostChannel {
     lastError = null;
     final client = _innertube;
     if (client is! WindowsInnertubeAdapter) {
-      lastError = 'Conecta tu cuenta de YouTube en Ajustes > '
+      lastError =
+          'Conecta tu cuenta de YouTube en Ajustes > '
           'Cuenta y integraciones';
       return null;
     }
@@ -1836,7 +1882,8 @@ class WindowsHost extends HostChannel {
     lastError = null;
     final client = _innertube;
     if (client is! WindowsInnertubeAdapter) {
-      lastError = 'Conecta tu cuenta de YouTube en Ajustes > '
+      lastError =
+          'Conecta tu cuenta de YouTube en Ajustes > '
           'Cuenta y integraciones';
       return null;
     }
@@ -1857,7 +1904,8 @@ class WindowsHost extends HostChannel {
     lastError = null;
     final client = _innertube;
     if (client is! WindowsInnertubeAdapter) {
-      lastError = 'Conecta tu cuenta de YouTube en Ajustes > '
+      lastError =
+          'Conecta tu cuenta de YouTube en Ajustes > '
           'Cuenta y integraciones';
       return false;
     }
@@ -2967,6 +3015,9 @@ class WindowsHost extends HostChannel {
     if (existing != null) return existing;
     final engine = _engineOverride ?? _MediaKitEngine();
     _engine = engine;
+    if (_spatialAppEnabled) {
+      unawaited(engine.setSpatialAudio(true));
+    }
     _engineSubs.addAll(<StreamSubscription<dynamic>>[
       engine.playingStream.listen((_) => _emitPlayer()),
       engine.bufferingStream.listen((_) => _emitPlayer()),
@@ -4966,6 +5017,20 @@ class _MediaKitEngine implements WindowsPlayerEngine {
 
   @override
   Future<void> setRate(double rate) => _player.setRate(rate);
+
+  @override
+  Future<void> setSpatialAudio(bool enabled) async {
+    final platform = _player.platform;
+    if (platform is! mk.NativePlayer) return;
+    // crossfeed + extrastereo de ffmpeg vía lavfi de mpv: el
+    // mismo efecto propio que Android (ensanchado + cross-feed).
+    await platform.setProperty(
+      'af',
+      enabled
+          ? 'lavfi=[crossfeed=strength=0.18:range=0.5,extrastereo=m=2.2:c=0]'
+          : '',
+    );
+  }
 
   @override
   Future<void> dispose() => _player.dispose();
