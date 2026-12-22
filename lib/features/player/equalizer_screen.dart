@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
@@ -6,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/channels/host_channel.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/mornye_motion.dart';
 import '../../widgets/bottom_clearance.dart';
@@ -281,7 +284,10 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                           ),
                           child: Row(
                             children: <Widget>[
-                              const PocoyiIcon(CupertinoIcons.waveform, size: 24),
+                              const PocoyiIcon(
+                                CupertinoIcons.waveform,
+                                size: 24,
+                              ),
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Text(
@@ -340,6 +346,109 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  _sectionHeader(context, context.s.spatialAudio),
+                  _GlassCard(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Builder(
+                            builder: (context) {
+                              // iPhone: solo propio o AirPods, sin
+                              // modo Sistema ni aviso de no detectado.
+                              final modes = Platform.isIOS
+                                  ? const <SpatialAudioMode>[
+                                      SpatialAudioMode.off,
+                                      SpatialAudioMode.app,
+                                      SpatialAudioMode.airpods,
+                                    ]
+                                  : const <SpatialAudioMode>[
+                                      SpatialAudioMode.off,
+                                      SpatialAudioMode.app,
+                                      SpatialAudioMode.system,
+                                    ];
+                              final selected = modes.indexOf(
+                                settings.spatialMode,
+                              );
+                              return MornyeSegmentedControl(
+                                labels: <String>[
+                                  context.s.spatialOff,
+                                  context.s.spatialApp,
+                                  Platform.isIOS
+                                      ? context.s.spatialAirPods
+                                      : context.s.spatialSystem,
+                                ],
+                                selectedIndex: selected < 0 ? 0 : selected,
+                                samplesBackdrop: false,
+                                onChanged: (index) {
+                                  HapticFeedback.selectionClick();
+                                  notifier.setSpatialMode(modes[index]);
+                                },
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          FutureBuilder<DolbyAtmosStatus>(
+                            future: ref
+                                .read(hostChannelProvider)
+                                .getDolbyAtmosStatus(),
+                            builder: (context, snapshot) {
+                              final status = snapshot.data;
+                              final text = status == null
+                                  ? ''
+                                  : Platform.isIOS
+                                  ? (status.airPodsSpatial
+                                        ? context.s.spatialAirPodsOn
+                                        : context.s.spatialAirPodsMissing)
+                                  : !status.systemAtmos
+                                  ? context.s.spatialSystemMissing
+                                  : status.systemEnabled == true
+                                  ? context.s.spatialSystemOn
+                                  : status.systemEnabled == false
+                                  ? context.s.spatialSystemOff
+                                  : context.s.spatialSystemDetected;
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  if (text.isNotEmpty)
+                                    Text(
+                                      Platform.isIOS ||
+                                              status!.manufacturer.isEmpty
+                                          ? text
+                                          : '$text (${status.manufacturer})',
+                                      style: _smallStyle(context),
+                                    ),
+                                  if (settings.spatialMode ==
+                                      SpatialAudioMode.system) ...<Widget>[
+                                    const SizedBox(height: 10),
+                                    TextButton(
+                                      onPressed: () => ref
+                                          .read(hostChannelProvider)
+                                          .openSoundSettings(),
+                                      child: Text(context.s.openSoundSettings),
+                                    ),
+                                  ],
+                                ],
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                    child: Text(
+                      Platform.isIOS
+                          ? context.s.spatialAudioNoteIos
+                          : context.s.spatialAudioNote,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        height: 1.3,
+                      ),
                     ),
                   ),
                   Padding(
