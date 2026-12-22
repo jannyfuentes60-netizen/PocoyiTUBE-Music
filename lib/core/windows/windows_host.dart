@@ -3608,6 +3608,17 @@ class WindowsHost extends HostChannel {
     _emitPlayer();
   }
 
+  /// Pausa explícita (1.0.13+126, temporizador): solo pausa, no
+  /// reanuda ni limpia la cola. Con sesión restaurada sin resolver
+  /// no hay nada sonando y la posición guardada se conserva.
+  @override
+  Future<void> pausePlayback() async {
+    if (_currentItem == null || _restoredPositionMs != null) return;
+    final engine = _resolveEngine();
+    if (engine.playing) await engine.pause();
+    _emitPlayer();
+  }
+
   @override
   Future<void> seekTo(int ms) async {
     if (_currentItem == null) return;
