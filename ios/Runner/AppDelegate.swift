@@ -50,6 +50,31 @@ import WebKit
       binaryMessenger: engineBridge.applicationRegistrar.messenger())
     remoteChannel = channel
     channel.setMethodCallHandler { call, result in
+      // Audio espacial AirPods (1.0.13+125): sin efecto propio.
+      // Se declara contenido multicanal y ruta long-form para
+      // que iOS aplique el audio espacial de AirPods compatibles
+      // cuando el usuario lo tiene activado; apagado se retira.
+      if call.method == "setAirPodsSpatial" {
+        let enabled = call.arguments as? Bool ?? false
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(
+          .playback, mode: .default, policy: .longFormAudio)
+        if #available(iOS 15.0, *) {
+          try? session.setSupportsMultichannelContent(enabled)
+        }
+        try? session.setActive(true)
+        result(nil)
+        return
+      }
+      if call.method == "getAirPodsSpatialStatus" {
+        if #available(iOS 15.0, *) {
+          let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+          result(outputs.contains { $0.isSpatialAudioEnabled })
+        } else {
+          result(false)
+        }
+        return
+      }
       if call.method == "nowPlaying", let args = call.arguments as? [String: Any] {
         var info: [String: Any] = [:]
         info[MPMediaItemPropertyTitle] = args["title"] as? String ?? ""
