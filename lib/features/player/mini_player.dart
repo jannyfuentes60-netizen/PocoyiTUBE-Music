@@ -13,6 +13,7 @@ import '../../widgets/mornye_glass_press.dart';
 import '../../widgets/song_row.dart';
 import '../dj/dj_session.dart';
 import 'mixing_cover.dart';
+import 'sleep_timer_sheet.dart';
 import '../../widgets/pocoyi_icon.dart';
 
 /// La pastilla del mini reproductor (Mornye `mini_player.dart`).
@@ -181,6 +182,10 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                 ],
               ),
             ),
+            // 1.0.13+126: cuenta regresiva del temporizador solo
+            // mientras está activo (apagado no ocupa ni un píxel);
+            // en compacto se esconde para no apretar la pastilla.
+            if (!widget.compact) const SleepTimerChip(),
             if (material)
               IconButton.filledTonal(
                 icon: PocoyiIcon(isPlaying ? Icons.pause : Icons.play_arrow),

@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/models/media.dart';
 import '../../core/models/navigation_args.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/player/sleep_timer.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/material_expressive_theme.dart';
@@ -26,6 +27,7 @@ import 'mixing_cover.dart';
 import 'audio_info_sheet.dart';
 import 'audio_output_sheet.dart';
 import 'equalizer_screen.dart';
+import 'sleep_timer_sheet.dart';
 import 'synced_lyrics_view.dart';
 import 'thin_slider.dart';
 import 'up_next_sheet.dart';
@@ -177,9 +179,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   double _seekValue = 0;
   bool _showVolume = true;
 
-  Timer? _sleepTimer;
-  int? _sleepMinutes;
-
   /// Controles visibles (auto-ocultado a los 5 s en letra/cola, Mornye).
   bool _controlsVisible = true;
   Timer? _idleTimer;
@@ -226,7 +225,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _pageController.dispose();
     _dragAnim.dispose();
     _pageProgress.dispose();
-    _sleepTimer?.cancel();
     _idleTimer?.cancel();
     super.dispose();
   }
@@ -354,21 +352,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (!mounted) return;
       setState(() => _controlsVisible = false);
     });
-  }
-
-  void _setSleepTimer(int? minutes) {
-    _sleepTimer?.cancel();
-    setState(() => _sleepMinutes = minutes);
-    if (minutes == null) return;
-    _sleepTimer = Timer(Duration(minutes: minutes), () {
-      ref.read(hostChannelProvider).stopPlayback();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(context.s.timerStopped)));
-      setState(() => _sleepMinutes = null);
-    });
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(context.s.timerSet(minutes))));
   }
 
   @override
@@ -1663,6 +1646,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                                   speed: player.playbackSpeed,
                                                 ),
                                               ],
+                                              // 1.0.13+126: cuenta
+                                              // regresiva del
+                                              // temporizador, solo
+                                              // mientras está activo;
+                                              // tocarla lo cambia o
+                                              // cancela. Apagado no
+                                              // deja ningún letrero.
+                                              SleepTimerChip(
+                                                onPlayer: true,
+                                                withLeadingGap:
+                                                    qualityLabel.isNotEmpty ||
+                                                    player.radioActive ||
+                                                    showTempoBadge,
+                                              ),
                                             ],
                                           ),
                                         ),
@@ -2097,8 +2094,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           MornyeMenuAction(
             icon: CupertinoIcons.moon_zzz,
             label: context.s.sleepTimer,
-            subtitle: _sleepMinutes == null ? null : '$_sleepMinutes min',
-            onPressed: () => _showSleepMenu(context),
+            // 1.0.13+126: cuenta regresiva real si está activo.
+            subtitle: () {
+              final sleep = ref.read(sleepTimerProvider);
+              if (!sleep.isActive) return null;
+              return sleep.remainingLabel ?? context.s.timerEndOfTrack;
+            }(),
+            onPressed: () => showSleepTimerSheet(context, ref),
           ),
         ],
       ],
@@ -2161,31 +2163,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               onTap: () {
                 Navigator.of(context).pop();
                 host.setPlaybackSpeed(speed);
-              },
-            ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showSleepMenu(BuildContext context) async {
-    const options = <int?>[null, 15, 30, 60];
-    await showMornyeSheet<void>(
-      context,
-      glassEnabled: ref.read(glassActuallyEnabledProvider),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (final minutes in options)
-            MornyeMenuRow(
-              icon: CupertinoIcons.moon_zzz,
-              label: minutes == null
-                  ? context.s.timerOff
-                  : context.s.minutes(minutes),
-              selected: _sleepMinutes == minutes,
-              onTap: () {
-                Navigator.of(context).pop();
-                _setSleepTimer(minutes);
               },
             ),
         ],
