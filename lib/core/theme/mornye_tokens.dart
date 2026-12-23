@@ -364,7 +364,6 @@ abstract final class PocoyiTheme {
   );
 }
 
-
 /// Radios Mornye (§6.4).
 abstract final class MornyeRadii {
   static const double panel = 34;
@@ -473,7 +472,9 @@ abstract final class MornyeBarSizes {
   static const double iconSize = 26;
   static const double labelSize = 11.5;
   static const double minItemHeight = 56;
-  static const double compactCircle = 54;
+  // +128: igual que el alto del mini reproductor (52), para que
+  // los círculos laterales queden alineados con él, no enormes.
+  static const double compactCircle = 52;
   static const double playerRowHeight = 52;
 
   /// Hueco entre la pastilla del reproductor y la barra de pestañas
