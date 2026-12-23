@@ -1010,40 +1010,51 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
         bottomNavigationBar: Consumer(
           builder: (context, ref, _) => Offstage(
             offstage: ref.watch(transitionEditorOpenProvider),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  child: MiniPlayer(),
+            // +128 horizontal: igual que la de vidrio, más chiquita
+            // y centrada abajo, sin estirarse a todo el ancho.
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: MornyeBarSizes.maxWidth,
                 ),
-                NavigationBar(
-                  selectedIndex: widget.navigationShell.currentIndex,
-                  onDestinationSelected: _goBranch,
-                  destinations: <NavigationDestination>[
-                    NavigationDestination(
-                      icon: const Icon(Icons.home_outlined),
-                      selectedIcon: const Icon(Icons.home),
-                      label: context.s.home,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: MiniPlayer(),
                     ),
-                    NavigationDestination(
-                      icon: const Icon(Icons.radio_outlined),
-                      selectedIcon: const Icon(Icons.radio),
-                      label: context.s.radio,
-                    ),
-                    NavigationDestination(
-                      icon: const Icon(Icons.library_music_outlined),
-                      selectedIcon: const Icon(Icons.library_music),
-                      label: context.s.library,
-                    ),
-                    NavigationDestination(
-                      icon: const Icon(Icons.search),
-                      selectedIcon: const Icon(Icons.search),
-                      label: context.s.search,
+                    NavigationBar(
+                      selectedIndex: widget.navigationShell.currentIndex,
+                      onDestinationSelected: _goBranch,
+                      destinations: <NavigationDestination>[
+                        NavigationDestination(
+                          icon: const Icon(Icons.home_outlined),
+                          selectedIcon: const Icon(Icons.home),
+                          label: context.s.home,
+                        ),
+                        NavigationDestination(
+                          icon: const Icon(Icons.radio_outlined),
+                          selectedIcon: const Icon(Icons.radio),
+                          label: context.s.radio,
+                        ),
+                        NavigationDestination(
+                          icon: const Icon(Icons.library_music_outlined),
+                          selectedIcon: const Icon(Icons.library_music),
+                          label: context.s.library,
+                        ),
+                        NavigationDestination(
+                          icon: const Icon(Icons.search),
+                          selectedIcon: const Icon(Icons.search),
+                          label: context.s.search,
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -1157,7 +1168,7 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
                             selectedIndex: widget.navigationShell.currentIndex,
                             onSelected: _goBranch,
                             onHome: () => _goBranch(0),
-                            onSearch: () => _goBranch(2),
+                            onSearch: () => _goBranch(3),
                             // Bolita de la sección actual en compacto:
                             // expandir el menú completo sin cambiar de
                             // sección; al deslizar se encoge otra vez.
