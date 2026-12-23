@@ -174,7 +174,7 @@ void main() {
     await tester.pumpWidget(_app());
     await tester.pump();
     await tester.pumpWidget(_app(collapsed: true));
-    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pump(const Duration(milliseconds: 420)); // +130 spring más suave
     final midPlayer = tester.getRect(find.byType(MiniPlayer));
     final midLead = tester.getRect(
       find.byKey(const ValueKey('mornye-compact-leading')),

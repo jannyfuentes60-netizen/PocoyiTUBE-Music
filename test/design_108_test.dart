@@ -77,16 +77,18 @@ void main() {
     expect(phases.icon, 1);
     expect(phases.base, closeTo(0.5, 0.001));
 
-    // Plegando: iconos viajan primero, base quieta.
-    var bar = mornyeBarMorphPhases(0.18, 1);
+    // +130 plegando: fases solapadas, sin pausa a mitad. En 0.29
+    // los iconos van a la mitad y la base ya empezó a moverse.
+    var bar = mornyeBarMorphPhases(0.29, 1);
     expect(bar.icon, closeTo(0.5, 0.001));
-    expect(bar.base, 0);
+    expect(bar.base, greaterThan(0));
+    expect(bar.base, lessThan(0.1));
     // Expandiendo desde compacto: iconos vuelven primero y la base
     // sigue compacta hasta que terminan.
-    bar = mornyeBarMorphPhases(0.82, 0);
+    bar = mornyeBarMorphPhases(0.79, 0);
     expect(bar.icon, closeTo(0.5, 0.001));
     expect(bar.base, 1);
-    bar = mornyeBarMorphPhases(0.64, 0);
+    bar = mornyeBarMorphPhases(0.58, 0);
     expect(bar.icon, 0);
     expect(bar.base, 1);
   });

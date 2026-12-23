@@ -70,7 +70,7 @@ void main() {
     }
     prev = phases.advance(0.68);
     expect(prev.icon, 1);
-    expect(prev.base, closeTo(0.5, 0.05));
+    expect(prev.base, closeTo(0.68, 0.05)); // +130 solape
     // Revertir desde ahí: continuo, sin teletransporte, y los
     // iconos se retiran antes de que la base se abra.
     final atReverse = prev;
