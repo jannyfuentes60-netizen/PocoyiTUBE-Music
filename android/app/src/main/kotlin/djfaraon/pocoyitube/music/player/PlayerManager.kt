@@ -8,6 +8,8 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.database.ContentObserver
+import android.provider.Settings
 import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -330,6 +332,33 @@ class PlayerManager(private val context: Context) {
     // volumen con duckFactor sin tocar el volumen del usuario.
     private val audioManager: AudioManager? =
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    // +132: el slider manda sobre el volumen del celular
+    // (STREAM_MUSIC), no un volumen interno. Cambios externos
+    // (botones físicos, ajustes) se reflejan en el estado y
+    // volumen 0 pausa.
+    private fun systemVolumeFraction(): Float {
+        val am = audioManager ?: return 1f
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (max <= 0) return 1f
+        return am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+    }
+    private val volumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            val fraction = systemVolumeFraction()
+            _state.update { it.copy(volume = fraction) }
+            if (fraction <= 0f && player.playWhenReady) {
+                runCatching { player.pause() }
+                runCatching { mixPlayerInstance?.pause() }
+            }
+        }
+    }
+    init {
+        _state.update { it.copy(volume = systemVolumeFraction()) }
+        runCatching {
+            context.contentResolver.registerContentObserver(
+                Settings.System.CONTENT_URI, true, volumeObserver)
+        }
+    }
     private var audioFocusRequest: AudioFocusRequest? = null
     private var focusHeld = false
     private var resumeOnFocusGain = false
@@ -354,7 +383,7 @@ class PlayerManager(private val context: Context) {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 duckFactor = 0.2f
                 if (!autoMixActive) {
-                    runCatching { player.volume = _state.value.volume * duckFactor }
+                    runCatching { player.volume = duckFactor }
                 }
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
@@ -362,7 +391,7 @@ class PlayerManager(private val context: Context) {
                 if (duckFactor != 1f) {
                     duckFactor = 1f
                     if (!autoMixActive) {
-                        runCatching { player.volume = _state.value.volume }
+                        runCatching { player.volume = 1f }
                     }
                 }
                 if (resumeOnFocusGain) {
@@ -1912,12 +1941,25 @@ class PlayerManager(private val context: Context) {
 
     fun setVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
-        _state.update { it.copy(volume = clamped) }
-        if (isCasting) {
-            remoteSink?.setVolume(clamped)
-            return
+        val am = audioManager
+        if (am != null) {
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            val index = kotlin.math.round(clamped * max).toInt().coerceIn(0, max)
+            runCatching {
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0)
+            }
+            _state.update { it.copy(volume = systemVolumeFraction()) }
+        } else {
+            _state.update { it.copy(volume = clamped) }
         }
-        if (!autoMixActive) player.volume = clamped * duckFactor
+        if (isCasting) remoteSink?.setVolume(clamped)
+        // Volumen interno siempre pleno (manda el del celular);
+        // solo el ducking de foco lo baja.
+        if (!autoMixActive) player.volume = duckFactor
+        if (clamped <= 0f && player.playWhenReady) {
+            runCatching { player.pause() }
+            runCatching { mixPlayerInstance?.pause() }
+        }
     }
 
     fun toggleLike() {
@@ -2312,7 +2354,7 @@ class PlayerManager(private val context: Context) {
         val current = state.current ?: return
         autoMixForKey = analysisKey(current) + ">" + analysisKey(next)
         autoMixActive = true
-        val userVolume = state.volume
+        val userVolume = 1f // +132 manda volumen celular
         val userSpeed = state.playbackSpeed
         // Beatmatch: la entrante suena al BPM de la saliente, con
         // pitch corregido (sin ardilla) y tope ±8% como un DJ.
@@ -2437,7 +2479,7 @@ class PlayerManager(private val context: Context) {
                     runCatching { player.seekTo(loopStartPos) }
                     loopsDone++
                 }
-                val volume = _state.value.volume
+                val volume = 1f
                 val (outGain, inGain) = if (custom != null) {
                     AutoMixCurves.gains(custom.curve, t)
                 } else {
@@ -2508,7 +2550,7 @@ class PlayerManager(private val context: Context) {
                 val f = i.toFloat() / steps.toFloat()
                 outGain = fromOut + (toOut - fromOut) * f
                 inGain = fromIn + (toIn - fromIn) * f
-                val volume = _state.value.volume * duckFactor
+                val volume = duckFactor
                 player.volume = volume * outGain
                 incoming.volume = volume * inGain
                 elapsedMs += 25L
@@ -2697,7 +2739,7 @@ class PlayerManager(private val context: Context) {
             )
             runCatching {
                 player.setPauseAtEndOfMediaItems(false)
-                player.volume = _state.value.volume * duckFactor
+                player.volume = duckFactor
                 player.playbackParameters = PlaybackParameters(matchedSpeed, 1f)
                 player.seekTo(nextIndex, 0L)
                 player.prepare()
@@ -2727,7 +2769,7 @@ class PlayerManager(private val context: Context) {
         // ya fundido a cero por la curva, así que pararlo no corta
         // nada audible.
         runCatching {
-            incoming.volume = _state.value.volume * duckFactor
+            incoming.volume = duckFactor
             incoming.repeatMode = outgoing.repeatMode
         }
         // Intercambio: listener y sesión al nuevo principal ANTES
@@ -2754,7 +2796,7 @@ class PlayerManager(private val context: Context) {
             outgoing.stop()
             outgoing.clearMediaItems()
             outgoing.setPauseAtEndOfMediaItems(false)
-            outgoing.volume = _state.value.volume * duckFactor
+            outgoing.volume = duckFactor
         }
         AppLog.logAction(
             context,
@@ -2872,7 +2914,7 @@ class PlayerManager(private val context: Context) {
         }
         runCatching { player.setPauseAtEndOfMediaItems(false) }
         if (restoreVolume) {
-            runCatching { player.volume = _state.value.volume * duckFactor }
+            runCatching { player.volume = duckFactor }
         }
         autoMixActive = false
         autoMixForKey = null
