@@ -305,8 +305,10 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   Widget? _cachedMorphTree;
   double? _cachedMorphAmount;
   bool? _cachedMorphHasPlayer;
+  double? _cachedMorphWidth;
   Widget? _cachedTabStack;
   double? _cachedTabBase;
+  double? _cachedTabWidth;
   String? _cachedLabelText;
   TextStyle? _cachedLabelStyle;
   TextDirection? _cachedLabelDirection;
@@ -475,7 +477,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
         nativeOnIos: true,
         blurEnabled: blurEnabled,
         tintOpacity: MornyeTheme.navigationOpacity(context),
-        radius: 27,
+        radius: _compactSize / 2,
         child: const SizedBox.expand(),
       ),
     );
@@ -589,7 +591,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                           // Biblioteca es el círculo izquierdo, su
                           // insignia también viaja y esta se desvanece
                           // con el primer plano.
-                          if (index == 1) libraryBadge(top: -7, end: -11),
+                          if (index == 2) libraryBadge(top: -7, end: -11),
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -659,7 +661,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                 ),
                 // Compacto: la insignia viaja con el círculo de
                 // Biblioteca cuando es el botón izquierdo.
-                if (leading && index == 1) libraryBadge(top: -7, end: -11),
+                if (leading && index == 2) libraryBadge(top: -7, end: -11),
               ],
             ),
           ),
@@ -704,11 +706,20 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             math.max(MornyeBarSizes.tabBarHeight, 39 + labelHeight) / 2 +
             (labelHeight + 2) / 2;
         const tabInset = 6.0;
+        // +128 horizontal: la barra no se estira a todo el ancho.
+        // En landscape queda más chiquita, centrada y pegada abajo
+        // (máximo MornyeBarSizes.maxWidth); en vertical no cambia.
+        // El ancho entra en las claves de caché del morph y del
+        // vidrio: sin eso, al girar el vidrio conservaba el ancho
+        // vertical (320) y más de media barra quedaba sin vidrio,
+        // con los iconos móviles en coordenadas verticales.
+        final barWidth = math.min(
+          constraints.maxWidth,
+          MornyeBarSizes.maxWidth,
+        );
         double fullIconStart(int index) =>
             tabInset +
-            (constraints.maxWidth - tabInset * 2) /
-                destinations.length *
-                (index + 0.5);
+            (barWidth - tabInset * 2) / destinations.length * (index + 0.5);
         return AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
@@ -728,8 +739,13 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             // cada tick (el wobble anima en su propio builder).
             if (_cachedMorphTree != null &&
                 _cachedMorphAmount == amount &&
-                _cachedMorphHasPlayer == hasPlayer) {
-              return _cachedMorphTree!;
+                _cachedMorphHasPlayer == hasPlayer &&
+                _cachedMorphWidth == barWidth) {
+              return Align(
+                alignment: Alignment.bottomCenter,
+                heightFactor: 1,
+                child: SizedBox(width: barWidth, child: _cachedMorphTree),
+              );
             }
             final phases = _phases.advance(amount);
             final iconAmount = phases.icon;
@@ -754,7 +770,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
               final index = leading ? leadingIndex : destinations.length - 1;
               final origin = fullIconStart(index);
               final offset =
-                  ((leading ? origin : constraints.maxWidth - origin) - 27) *
+                  ((leading ? origin : barWidth - origin) - _compactSize / 2) *
                   (1 - iconAmount);
               const size = _compactSize;
               const shown = true;
@@ -774,7 +790,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                 child: Transform.translate(
                   offset: Offset(
                     leading ? offset : -offset,
-                    -(fullIconBottom - 27) * (1 - iconAmount),
+                    -(fullIconBottom - _compactSize / 2) * (1 - iconAmount),
                   ),
                   child: IgnorePointer(
                     ignoring: iconAmount < 0.5,
@@ -815,17 +831,25 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                                         (base == 0 || base == 1) &&
                                         (f - c).abs() < 0.004 &&
                                         _controller.velocity.abs() < 0.08;
+                                    // +128: wobble acotado. Sin tope, el
+                                    // overshoot + estiramiento por
+                                    // velocidad hacía los círculos
+                                    // enormes y ovalados junto al mini
+                                    // reproductor.
                                     final grown = settled
                                         ? math.pow(base, 0.6).toDouble()
-                                        : (math.pow(base, 0.6) *
-                                                      (1 + (f - c).abs() * 2) *
+                                        : ((math.pow(base, 0.6) *
+                                                              (1 +
+                                                                  (f - c).abs() *
+                                                                      2))
+                                                          .clamp(0.0, 1.02) *
                                                       512)
                                                   .round() /
                                               512;
                                     final stretch = settled
                                         ? 0.0
                                         : ((_controller.velocity.abs() * 0.045)
-                                                          .clamp(0.0, 0.28) *
+                                                          .clamp(0.0, 0.08) *
                                                       512)
                                                   .round() /
                                               512;
@@ -882,7 +906,9 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             // iconos (base = 0) y tras el snap (base = 1) la
             // geometría no cambia y no se reconstruye el vidrio.
             Widget tabStack() {
-              if (_cachedTabStack != null && _cachedTabBase == baseAmount) {
+              if (_cachedTabStack != null &&
+                  _cachedTabBase == baseAmount &&
+                  _cachedTabWidth == barWidth) {
                 return _cachedTabStack!;
               }
               final built = Stack(
@@ -890,11 +916,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                   Align(
                     alignment: AlignmentDirectional.bottomStart,
                     child: SizedBox(
-                      width: lerpDouble(
-                        constraints.maxWidth,
-                        _compactSize,
-                        baseAmount,
-                      ),
+                      width: lerpDouble(barWidth, _compactSize, baseAmount),
                       height: lerpDouble(
                         MornyeBarSizes.tabBarHeight,
                         _compactSize,
@@ -904,7 +926,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                         nativeOnIos: true,
                         blurEnabled: blurEnabled,
                         tintOpacity: MornyeTheme.navigationOpacity(context),
-                        radius: lerpDouble(33, 27, baseAmount)!,
+                        radius: lerpDouble(33, _compactSize / 2, baseAmount)!,
                         child: const SizedBox.expand(),
                       ),
                     ),
@@ -914,6 +936,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
               );
               _cachedTabStack = built;
               _cachedTabBase = baseAmount;
+              _cachedTabWidth = barWidth;
               return built;
             }
 
@@ -969,18 +992,16 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                               child: Row(
                                 children: [
                                   SizedBox(
-                                    width: 62 * baseAmount,
+                                    width: (_compactSize + 8) * baseAmount,
                                     height: hasPlayer
-                                        ? MornyeBarSizes.playerRowHeight +
-                                              2 * baseAmount
+                                        ? MornyeBarSizes.playerRowHeight
                                         : MornyeBarSizes.compactCircle,
                                   ),
                                   Expanded(child: player),
                                   SizedBox(
-                                    width: 62 * baseAmount,
+                                    width: (_compactSize + 8) * baseAmount,
                                     height: hasPlayer
-                                        ? MornyeBarSizes.playerRowHeight +
-                                              2 * baseAmount
+                                        ? MornyeBarSizes.playerRowHeight
                                         : MornyeBarSizes.compactCircle,
                                   ),
                                 ],
@@ -998,7 +1019,13 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             _cachedMorphTree = tree;
             _cachedMorphAmount = amount;
             _cachedMorphHasPlayer = hasPlayer;
-            return tree;
+            _cachedMorphWidth = barWidth;
+            // Centrada y pegada abajo, sin estirarse en horizontal.
+            return Align(
+              alignment: Alignment.bottomCenter,
+              heightFactor: 1,
+              child: SizedBox(width: barWidth, child: tree),
+            );
           },
         );
       },
