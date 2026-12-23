@@ -32,6 +32,7 @@ import 'synced_lyrics_view.dart';
 import 'thin_slider.dart';
 import 'up_next_sheet.dart';
 import '../../widgets/pocoyi_icon.dart';
+import '../../widgets/pocoyi_pressable.dart';
 
 /// Fade sin capa en los extremos: en 1 pinta directo y en 0 el panel
 /// queda Offstage (conserva estado/scroll, no pinta ni rasteriza).
@@ -136,6 +137,16 @@ enum PlayerPanel { cover, lyrics, queue }
   return (lyrics: 1 - (p - 1).clamp(0.0, 1.0), queue: (p - 1).clamp(0.0, 1.0));
 }
 
+/// Capa del cuerpo apaisado (+133): opacidad y desplazamiento
+/// horizontal según el progreso continuo 0=controles, 1=letra,
+/// 2=a continuación. Entrar y salir usan el MISMO recorrido al
+/// revés: la capa que entra viene de la derecha desvaneciéndose
+/// y la que sale se va a la izquierda, sin intercambio seco.
+({double opacity, double dx}) landscapePanelLayer(double progress, int index) {
+  final distance = (index - progress).clamp(-1.0, 1.0);
+  return (opacity: 1 - distance.abs(), dx: distance * 28);
+}
+
 class PlayerScreen extends ConsumerStatefulWidget {
   const PlayerScreen({super.key});
 
@@ -144,7 +155,7 @@ class PlayerScreen extends ConsumerStatefulWidget {
 }
 
 class _PlayerScreenState extends ConsumerState<PlayerScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   // El panel motion se construye una sola vez: el getter
   // `_panelMotion` corre la simulación de asentamiento
   // del spring en cada acceso, y el cover lo lee en cada fotograma
@@ -153,6 +164,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   late final PageController _pageController;
   late final AnimationController _dragAnim;
+
+  /// Progreso continuo del panel apaisado (+133): 0 controles,
+  /// 1 letra, 2 a continuación. Cada botón anima este valor con
+  /// el panel motion y salir es el mismo viaje al revés.
+  late final AnimationController _landscapePanelAnim;
+
+  /// Salida de audio abierta: su botón también se enciende con
+  /// transición mientras la hoja está arriba (+133).
+  bool _outputSheetOpen = false;
 
   /// El botón ⋯ vuelve a su sitio cuando el menú se cierra (Mornye
   /// `MornyeMenuReturn`: se comprime a 0.78 y rebota en 420 ms).
@@ -196,6 +216,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     super.initState();
     _pageController = PageController();
     _dragAnim = AnimationController.unbounded(vsync: this);
+    _landscapePanelAnim = AnimationController(
+      vsync: this,
+      lowerBound: 0,
+      upperBound: 2,
+      value: _page,
+    );
     _pageController.addListener(() {
       final page = _pageController.page;
       if (page == null) return;
@@ -224,6 +250,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void dispose() {
     _pageController.dispose();
     _dragAnim.dispose();
+    _landscapePanelAnim.dispose();
     _pageProgress.dispose();
     _idleTimer?.cancel();
     super.dispose();
@@ -238,7 +265,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // pero la portada visible. No corre durante un arrastre o una
     // animación de página en curso.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_pageController.hasClients) return;
+      if (!mounted) return;
+      // Al girar a apaisado la capa derecha ya nace en su panel,
+      // sin reproducir la transición de entrada (+133).
+      if (MediaQuery.orientationOf(context) == Orientation.landscape &&
+          !_landscapePanelAnim.isAnimating) {
+        _landscapePanelAnim.value = _page;
+      }
+      if (!_pageController.hasClients) return;
       if (_pageController.position.isScrollingNotifier.value) return;
       final target = _page.round();
       if ((_pageController.page?.round() ?? 0) != target) {
@@ -320,14 +354,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return;
     }
     // Apaisado: no hay PageView montado (el controlador no tiene
-    // clientes y `animateToPage` tiraría); la pestaña cambia directo
-    // por estado — el cuerpo apaisado hace crossfade con `_page`.
+    // clientes y `animateToPage` tiraría). +133: el destino se
+    // fija ya (botón activo desde el toque) y el progreso
+    // continuo viaja con el panel motion; salir del menú es el
+    // mismo viaje al revés, interrumpible a mitad.
     setState(() {
       _page = panel.index.toDouble();
       if (panel == PlayerPanel.lyrics) _lyricsMounted = true;
       if (panel == PlayerPanel.queue) _queueMounted = true;
       _pageProgress.value = _page;
     });
+    _landscapePanelAnim.animateTo(
+      panel.index.toDouble(),
+      duration: motion.duration,
+      curve: motion.curve,
+    );
     _resetIdleTimer();
   }
 
@@ -1144,7 +1185,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         final coverSize = (leftWidth - 40)
             .clamp(0.0, constraints.maxHeight - 110)
             .clamp(0.0, 340.0);
-        final panelOpen = _page >= 0.5;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -1180,38 +1220,33 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   ),
                   const SizedBox(height: 12),
                   // +132: salida / letra / a continuación bajo la
-                  // portada en horizontal.
+                  // portada en horizontal. +133: cada botón se
+                  // enciende/apaga con transición (fondo + escala),
+                  // también al salir de su menú.
                   Row(
                     key: const ValueKey('landscape-panel-buttons'),
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
-                      IconButton(
+                      _LandscapePanelButton(
                         tooltip: context.s.audioOutput,
-                        color: Colors.white,
-                        icon: const PocoyiIcon(
-                          Icons.speaker_group_outlined,
-                          size: 27,
-                        ),
-                        onPressed: () {
+                        icon: Icons.speaker_group_outlined,
+                        active: _outputSheetOpen,
+                        onPressed: () async {
                           HapticFeedback.lightImpact();
-                          showAudioOutputSheet(context, ref);
+                          setState(() => _outputSheetOpen = true);
+                          await showAudioOutputSheet(context, ref);
+                          if (mounted) {
+                            setState(() => _outputSheetOpen = false);
+                          }
                         },
                       ),
                       const SizedBox(width: 24),
-                      IconButton(
+                      _LandscapePanelButton(
                         tooltip: _activePanel == 1
                             ? context.s.backToPlayer
                             : context.s.lyrics,
-                        color: Colors.white,
-                        style: IconButton.styleFrom(
-                          backgroundColor: _activePanel == 1
-                              ? Colors.white.withValues(alpha: 0.16)
-                              : Colors.transparent,
-                        ),
-                        icon: const PocoyiIcon(
-                          CupertinoIcons.quote_bubble,
-                          size: 27,
-                        ),
+                        icon: CupertinoIcons.quote_bubble,
+                        active: _activePanel == 1,
                         onPressed: () => _goToPage(
                           _activePanel == 1
                               ? PlayerPanel.cover
@@ -1219,18 +1254,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         ),
                       ),
                       const SizedBox(width: 24),
-                      IconButton(
+                      _LandscapePanelButton(
                         tooltip: context.s.upNext,
-                        color: Colors.white,
-                        style: IconButton.styleFrom(
-                          backgroundColor: _activePanel == 2
-                              ? Colors.white.withValues(alpha: 0.16)
-                              : Colors.transparent,
-                        ),
-                        icon: const PocoyiIcon(
-                          CupertinoIcons.list_bullet,
-                          size: 27,
-                        ),
+                        icon: CupertinoIcons.list_bullet,
+                        active: _activePanel == 2,
                         onPressed: () => _goToPage(
                           _activePanel == 2
                               ? PlayerPanel.cover
@@ -1247,60 +1274,86 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 padding: const EdgeInsets.fromLTRB(4, 0, 20, 8),
                 // +132 como BitChord: en letra/a continuación la
                 // derecha completa es el panel, sin nombre ni
-                // controles de la canción. Al salir vuelven.
-                child: panelOpen
-                    ? Stack(
-                        key: const ValueKey('landscape-player-panel'),
-                        children: <Widget>[
-                          _fadePanel(
-                            opacity: _page < 1.5 ? 1.0 : 0.0,
-                            child: IgnorePointer(
-                              ignoring: _page >= 1.5,
-                              child: RepaintBoundary(
-                                child: SyncedLyricsView(
-                                  videoId: player.videoId,
-                                  title: player.title ?? '',
-                                  artist: player.channel ?? '',
-                                  durationMs: player.durationMs,
-                                  visible: _page < 1.5,
-                                ),
-                              ),
+                // controles de la canción. +133: las tres capas
+                // viven montadas y se cruzan con fade+slide según
+                // el progreso continuo; entrar y salir es el mismo
+                // recorrido al revés y la letra no se remonta (su
+                // scroll no salta al reabrir).
+                child: AnimatedBuilder(
+                  animation: _landscapePanelAnim,
+                  builder: (context, _) {
+                    final progress = _landscapePanelAnim.value;
+                    Widget layer(int index, Widget child) {
+                      final spec = landscapePanelLayer(progress, index);
+                      return Positioned.fill(
+                        child: IgnorePointer(
+                          ignoring: _activePanel != index,
+                          child: _fadePanel(
+                            opacity: spec.opacity,
+                            child: Transform.translate(
+                              offset: Offset(spec.dx, 0),
+                              child: child,
                             ),
                           ),
-                          _fadePanel(
-                            opacity: _page >= 1.5 ? 1.0 : 0.0,
-                            child: IgnorePointer(
-                              ignoring: _page < 1.5,
-                              child: RepaintBoundary(
-                                child: UpNextPage(
-                                  player: player,
+                        ),
+                      );
+                    }
+
+                    return Stack(
+                      key: const ValueKey('landscape-player-panel'),
+                      children: <Widget>[
+                        layer(
+                          0,
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: <Widget>[
+                              _buildHeader(player: player, progress: 1),
+                              const SizedBox(height: 16),
+                              KeyedSubtree(
+                                key: const ValueKey(
+                                  'landscape-player-controls',
+                                ),
+                                child: _buildBottomClusterLive(
                                   compact: true,
-                                  onPlayAt: (index) => ref
-                                      .read(hostChannelProvider)
-                                      .playAt(index),
+                                  hidePanelRow: true,
+                                  lyrics: lyrics,
                                 ),
                               ),
-                            ),
+                            ],
                           ),
-                        ],
-                      )
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          _buildHeader(player: player, progress: 1),
-                          const SizedBox(height: 16),
-                          KeyedSubtree(
-                            key: const ValueKey(
-                              'landscape-player-controls',
-                            ),
-                            child: _buildBottomClusterLive(
-                              compact: true,
-                              hidePanelRow: true,
-                              lyrics: lyrics,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                        layer(
+                          1,
+                          !_lyricsMounted
+                              ? const SizedBox.shrink()
+                              : RepaintBoundary(
+                                  child: SyncedLyricsView(
+                                    videoId: player.videoId,
+                                    title: player.title ?? '',
+                                    artist: player.channel ?? '',
+                                    durationMs: player.durationMs,
+                                    visible: _activePanel == 1,
+                                  ),
+                                ),
+                        ),
+                        layer(
+                          2,
+                          !_queueMounted
+                              ? const SizedBox.shrink()
+                              : RepaintBoundary(
+                                  child: UpNextPage(
+                                    player: player,
+                                    compact: true,
+                                    onPlayAt: (index) => ref
+                                        .read(hostChannelProvider)
+                                        .playAt(index),
+                                  ),
+                                ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ],
@@ -2952,4 +3005,55 @@ class _MenuReturnState extends State<_MenuReturn>
   @override
   Widget build(BuildContext context) =>
       ScaleTransition(scale: _scale, child: widget.child);
+}
+
+/// Botón de panel apaisado (+133): el fondo activo y la escala
+/// del icono se animan con el panel motion al entrar Y al salir
+/// del menú, igual para salida, letra y a continuación.
+class _LandscapePanelButton extends StatelessWidget {
+  const _LandscapePanelButton({
+    required this.tooltip,
+    required this.icon,
+    required this.active,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final bool active;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = _PlayerScreenState._panelMotion;
+    return Tooltip(
+      message: tooltip,
+      child: PocoyiPressable(
+        onTap: onPressed,
+        pressedScale: 0.92,
+        borderRadius: BorderRadius.circular(24),
+        semanticLabel: tooltip,
+        child: AnimatedContainer(
+          duration: motion.duration,
+          curve: motion.curve,
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: active
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.transparent,
+          ),
+          child: Center(
+            child: AnimatedScale(
+              scale: active ? 1.1 : 1.0,
+              duration: motion.duration,
+              curve: motion.curve,
+              child: PocoyiIcon(icon, size: 27, color: Colors.white),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

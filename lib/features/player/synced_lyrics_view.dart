@@ -226,6 +226,12 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   // watchdog, para no reiniciar la animación a cada reporte.
   int _scrollAnimTarget = -1;
   DateTime? _lastWatchdogAt;
+
+  /// +133 anti-convulsión: destino lejano/que retrocede en
+  /// confirmación y su timer. Si el host oscila de vuelta antes
+  /// de confirmarse, el salto nunca se ejecuta.
+  int _pendingStableTarget = -1;
+  Timer? _stableTargetTimer;
   int? _lastPositionMs;
   Size? _viewportSize;
 
@@ -280,7 +286,13 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         oldWidget.durationMs != widget.durationMs) {
       _resetForSong();
     } else if (!oldWidget.visible && widget.visible) {
-      _forceToActive(immediate: true);
+      // +133: reabrir no recentra de golpe si la activa ya está
+      // en pantalla (ese brinco era la convulsión al entrar en
+      // horizontal); solo se corrige si quedó fuera o hay un
+      // forzado pendiente.
+      if (_pendingForce || !_isRowOnScreen(_targetRow)) {
+        _forceToActive(immediate: true);
+      }
     }
   }
 
@@ -290,6 +302,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _lineBoundaryTimer?.cancel();
     _returnTimer?.cancel();
     _optionsTimer?.cancel();
+    _stableTargetTimer?.cancel();
     _scrollController.dispose();
     _clock.dispose();
     super.dispose();
@@ -298,6 +311,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   void _resetForSong() {
     _lineBoundaryTimer?.cancel();
     _returnTimer?.cancel();
+    _stableTargetTimer?.cancel();
+    _pendingStableTarget = -1;
     _scrollGeneration++;
     _lines = const <LyricLine>[];
     _lastResult = null;
@@ -592,6 +607,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _hasStarted = false;
     _userScrolling = false;
     _returnTimer?.cancel();
+    _stableTargetTimer?.cancel();
+    _pendingStableTarget = -1;
     _pendingForce = true;
     _scrollGeneration++;
     _lineBoundaryTimer?.cancel();
@@ -639,7 +656,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       return;
     }
     _pendingForce = false;
-    _scrollToIndex(target, immediate: immediate);
+    _scrollToIndex(target, immediate: immediate, force: force);
   }
 
   /// Watchdog de visibilidad (1.0.8+84): si la fila destino no está
@@ -671,8 +688,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     if (rowContext == null) return false;
     final rowBox = rowContext.findRenderObject();
     if (rowBox is! RenderBox || !rowBox.hasSize) return false;
-    final scrollBox =
-        Scrollable.of(rowContext).context.findRenderObject();
+    final scrollBox = Scrollable.of(rowContext).context.findRenderObject();
     if (scrollBox is! RenderBox || !scrollBox.hasSize) return false;
     final rowTop = rowBox.localToGlobal(Offset.zero).dy;
     final rowBottom = rowTop + rowBox.size.height;
@@ -681,12 +697,42 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     return rowBottom > viewTop && rowTop < viewBottom;
   }
 
-  void _scrollToIndex(int target, {bool immediate = false}) {
+  void _scrollToIndex(
+    int target, {
+    bool immediate = false,
+    bool force = false,
+  }) {
     if (target < 0 || target >= _rowKeys.length) return;
     if (!_scrollController.hasClients) {
       _pendingForce = true;
       return;
     }
+    // +133 anti-convulsión: destino que retrocede o salta más de
+    // 3 filas sin ser seek (force/immediate) se confirma solo si
+    // sigue vigente 900 ms después; si el host oscila de vuelta
+    // (buffering/deck al arrancar, video en horizontal) el salto
+    // nunca pasa y la letra se queda quieta.
+    if (!force &&
+        !immediate &&
+        lyricScrollNeedsStability(
+          lastRow: _lastScrolledIndex,
+          targetRow: target,
+        )) {
+      if (_pendingStableTarget != target) {
+        _pendingStableTarget = target;
+        _stableTargetTimer?.cancel();
+        _stableTargetTimer = Timer(const Duration(milliseconds: 900), () {
+          if (!mounted || _pendingStableTarget != target) return;
+          _pendingStableTarget = -1;
+          if (_targetRow == target && widget.visible && !_userScrolling) {
+            _scrollToIndex(target, force: true);
+          }
+        });
+      }
+      return;
+    }
+    _stableTargetTimer?.cancel();
+    _pendingStableTarget = -1;
     // 1.0.9+100: ya no se espera a que la activa llegue al borde
     // para saltar centrándola de golpe (eso era el brinco que se
     // veía convulsionando): cada foco nuevo se centra suave. Solo
@@ -800,8 +846,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       // corta y sin rebote (el spring de panel reiniciado por
       // línea rápida se veía a tirones en el A07).
       final rowBox = context.findRenderObject();
-      final scrollBox =
-          Scrollable.of(context).context.findRenderObject();
+      final scrollBox = Scrollable.of(context).context.findRenderObject();
       if (rowBox is RenderBox &&
           rowBox.hasSize &&
           scrollBox is RenderBox &&
@@ -809,10 +854,11 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         final rowCenter =
             rowBox.localToGlobal(Offset.zero).dy + rowBox.size.height / 2;
         final viewCenter =
-            scrollBox.localToGlobal(Offset.zero).dy +
-            scrollBox.size.height / 2;
-        final destination = (controller.offset + rowCenter - viewCenter)
-            .clamp(0.0, controller.position.maxScrollExtent);
+            scrollBox.localToGlobal(Offset.zero).dy + scrollBox.size.height / 2;
+        final destination = (controller.offset + rowCenter - viewCenter).clamp(
+          0.0,
+          controller.position.maxScrollExtent,
+        );
         if ((destination - controller.offset).abs() < 1.0) {
           _programmaticScroll = false;
           _scrollAnimTarget = -1;
@@ -998,8 +1044,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         // hasta que suena o la posición > 0.
         // 1.0.9+100: sin apagar la activa por buffering/carga una
         // vez que la rola ya empezó (ver listener).
-        final activeSet =
-            !hasTiming || (!_hasStarted && !hasPosition)
+        final activeSet = !hasTiming || (!_hasStarted && !hasPosition)
             ? const <int>{}
             : _activeSet;
         // Fase 3.11: filas para mostrar. Si el resultado es nuevo y

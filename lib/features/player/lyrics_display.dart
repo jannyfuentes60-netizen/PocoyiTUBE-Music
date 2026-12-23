@@ -416,3 +416,17 @@ LyricLine splitLyricParens(LyricLine line) {
     backgroundWords: cleanBackgroundWords(line.backgroundWords),
   );
 }
+
+/// ¿El destino del auto-scroll necesita confirmarse antes de
+/// saltar? (+133, video en horizontal: la letra convulsionaba
+/// entre la cuenta regresiva y unas líneas más abajo). Sonando,
+/// la posición solo avanza: un destino que RETROCEDE o que salta
+/// más de 3 filas de golpe no es la siguiente línea, es un
+/// reporte oscilante del host (buffering/deck al arrancar) o un
+/// seek. El seek entra por force/immediate y no pasa por aquí;
+/// el resto se confirma si el mismo destino sigue vigente un
+/// momento después, y si oscila de vuelta nunca se ejecuta.
+bool lyricScrollNeedsStability({required int lastRow, required int targetRow}) {
+  if (lastRow < 0 || targetRow < 0) return false;
+  return targetRow < lastRow || targetRow - lastRow > 3;
+}
