@@ -1142,27 +1142,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       builder: (context, constraints) {
         final leftWidth = constraints.maxWidth * 0.42;
         final coverSize = (leftWidth - 40)
-            .clamp(0.0, constraints.maxHeight - 24)
+            .clamp(0.0, constraints.maxHeight - 110)
             .clamp(0.0, 340.0);
+        final panelOpen = _page >= 0.5;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             SizedBox(
               width: leftWidth,
-              child: Center(
-                child: Hero(
-                  tag: 'now-playing-artwork',
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(
-                      end: player.isPlaying
-                          ? 1.0
-                          : MornyePlayer.coverPausedScale,
-                    ),
-                    duration: _panelMotion.duration,
-                    curve: _panelMotion.curve,
-                    builder: (context, scale, child) {
-                      return Transform.scale(scale: scale, child: child);
-                    },
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Hero(
+                    tag: 'now-playing-artwork',
                     child: RepaintBoundary(
                       child: SizedBox(
                         key: const ValueKey('landscape-player-artwork'),
@@ -1186,36 +1178,91 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  // +132: salida / letra / a continuación bajo la
+                  // portada en horizontal.
+                  Row(
+                    key: const ValueKey('landscape-panel-buttons'),
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      IconButton(
+                        tooltip: context.s.audioOutput,
+                        color: Colors.white,
+                        icon: const PocoyiIcon(
+                          Icons.speaker_group_outlined,
+                          size: 27,
+                        ),
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          showAudioOutputSheet(context, ref);
+                        },
+                      ),
+                      const SizedBox(width: 24),
+                      IconButton(
+                        tooltip: _activePanel == 1
+                            ? context.s.backToPlayer
+                            : context.s.lyrics,
+                        color: Colors.white,
+                        style: IconButton.styleFrom(
+                          backgroundColor: _activePanel == 1
+                              ? Colors.white.withValues(alpha: 0.16)
+                              : Colors.transparent,
+                        ),
+                        icon: const PocoyiIcon(
+                          CupertinoIcons.quote_bubble,
+                          size: 27,
+                        ),
+                        onPressed: () => _goToPage(
+                          _activePanel == 1
+                              ? PlayerPanel.cover
+                              : PlayerPanel.lyrics,
+                        ),
+                      ),
+                      const SizedBox(width: 24),
+                      IconButton(
+                        tooltip: context.s.upNext,
+                        color: Colors.white,
+                        style: IconButton.styleFrom(
+                          backgroundColor: _activePanel == 2
+                              ? Colors.white.withValues(alpha: 0.16)
+                              : Colors.transparent,
+                        ),
+                        icon: const PocoyiIcon(
+                          CupertinoIcons.list_bullet,
+                          size: 27,
+                        ),
+                        onPressed: () => _goToPage(
+                          _activePanel == 2
+                              ? PlayerPanel.cover
+                              : PlayerPanel.queue,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(4, 0, 20, 8),
-                child: Column(
-                  children: <Widget>[
-                    // Header compacto y sin tira de letra: en
-                    // apaisado cada dp cuenta para que el panel
-                    // de letra/cola tenga alto real.
-                    _buildHeader(player: player, progress: 1),
-                    // Letra/cola en el hueco entre header y
-                    // controles; en portada queda libre y los
-                    // controles no se mueven al cambiar de página.
-                    Expanded(
-                      key: const ValueKey('landscape-player-panel'),
-                      child: Stack(
+                // +132 como BitChord: en letra/a continuación la
+                // derecha completa es el panel, sin nombre ni
+                // controles de la canción. Al salir vuelven.
+                child: panelOpen
+                    ? Stack(
+                        key: const ValueKey('landscape-player-panel'),
                         children: <Widget>[
                           _fadePanel(
-                            opacity: _page >= 0.5 && _page < 1.5 ? 1.0 : 0.0,
+                            opacity: _page < 1.5 ? 1.0 : 0.0,
                             child: IgnorePointer(
-                              ignoring: _page < 0.5 || _page >= 1.5,
+                              ignoring: _page >= 1.5,
                               child: RepaintBoundary(
                                 child: SyncedLyricsView(
                                   videoId: player.videoId,
                                   title: player.title ?? '',
                                   artist: player.channel ?? '',
                                   durationMs: player.durationMs,
-                                  visible: _page >= 0.5 && _page < 1.5,
+                                  visible: _page < 1.5,
                                 ),
                               ),
                             ),
@@ -1236,17 +1283,24 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                             ),
                           ),
                         ],
+                      )
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          _buildHeader(player: player, progress: 1),
+                          const SizedBox(height: 16),
+                          KeyedSubtree(
+                            key: const ValueKey(
+                              'landscape-player-controls',
+                            ),
+                            child: _buildBottomClusterLive(
+                              compact: true,
+                              hidePanelRow: true,
+                              lyrics: lyrics,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    KeyedSubtree(
-                      key: const ValueKey('landscape-player-controls'),
-                      child: _buildBottomClusterLive(
-                        compact: true,
-                        lyrics: lyrics,
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
           ],
@@ -1445,6 +1499,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Widget _buildBottomClusterLive({
     bool desktop = false,
     bool compact = false,
+    bool hidePanelRow = false,
     LyricsResult? lyrics,
   }) {
     return Consumer(
@@ -1470,6 +1525,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           player: ref.read(playerStateProvider),
           desktop: desktop,
           compact: compact,
+          hidePanelRow: hidePanelRow,
           lyrics: lyrics,
         );
       },
@@ -1480,6 +1536,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     required PlayerState player,
     bool desktop = false,
     bool compact = false,
+    bool hidePanelRow = false,
     LyricsResult? lyrics,
   }) {
     final host = ref.read(hostChannelProvider);
@@ -1750,7 +1807,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 ),
                 child: MornyeVolumeSlider(
                   value: player.volume.clamp(0.0, 1.0),
-                  onChanged: (value) => host.setVolume(value),
+                  onChanged: (value) {
+                    host.setVolume(value);
+                    if (value <= 0 && player.isPlaying) {
+                      host.pausePlayback();
+                    }
+                  },
                 ),
               ),
               const SizedBox(height: 4),
@@ -1758,7 +1820,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               const SizedBox(height: 8),
             // Fila inferior 72% del ancho: [letra] [salida] [cola].
             // En PC no va: letra/cola son el panel derecho fijo.
-            if (!desktop)
+            if (!desktop && !hidePanelRow)
               FractionallySizedBox(
                 widthFactor: MornyePlayer.bottomRowWidthFactor,
                 child: Row(
