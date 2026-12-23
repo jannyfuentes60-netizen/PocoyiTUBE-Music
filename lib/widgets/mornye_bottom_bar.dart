@@ -130,15 +130,21 @@ double _smootherStep(double t) {
 ) {
   final a = amount.clamp(0.0, 1.0);
   if (target >= 0.5) {
+    // +130: fases SOLAPADAS al minimizar. Antes iconos (0-0.36) y
+    // base (0.36-1) iban en fila: en 0.36 los iconos paraban en
+    // seco (derivada 0 del smootherstep) y la base arrancaba
+    // desde cero, un tirón visible. Ahora los iconos viajan en
+    // 0-0.58 y la base empieza a estrecharse en 0.22, así el
+    // movimiento nunca se detiene a mitad del morph.
     return (
-      icon: _smootherStep((a / 0.36).clamp(0.0, 1.0)),
-      base: _smootherStep(((a - 0.36) / 0.64).clamp(0.0, 1.0)),
+      icon: _smootherStep((a / 0.58).clamp(0.0, 1.0)),
+      base: _smootherStep(((a - 0.22) / 0.78).clamp(0.0, 1.0)),
     );
   }
   final progress = 1 - a;
   return (
-    icon: 1 - _smootherStep((progress / 0.36).clamp(0.0, 1.0)),
-    base: 1 - _smootherStep(((progress - 0.36) / 0.64).clamp(0.0, 1.0)),
+    icon: 1 - _smootherStep((progress / 0.42).clamp(0.0, 1.0)),
+    base: 1 - _smootherStep(((progress - 0.42) / 0.58).clamp(0.0, 1.0)),
   );
 }
 
@@ -182,17 +188,20 @@ class MornyeBarPhaseIntegrator {
     var delta = a - _lastAmount;
     _lastAmount = a;
     if (delta > 0) {
-      final toIcon = math.min(delta, (1 - _iconRaw) * 0.36);
-      _iconRaw += toIcon / 0.36;
-      delta -= toIcon;
-      if (delta > 0) _baseRaw = (_baseRaw + delta / 0.64).clamp(0.0, 1.0);
+      // +130 solape: iconos en ventana 0.58 y la base avanza en
+      // paralelo desde amount 0.22 (ventana 0.78), sin esperar a
+      // que los iconos terminen. El max() evita salto si se
+      // revirtió a mitad y se vuelve a plegar.
+      _iconRaw = (_iconRaw + delta / 0.58).clamp(0.0, 1.0);
+      final baseTarget = ((a - 0.22) / 0.78).clamp(0.0, 1.0);
+      if (baseTarget > _baseRaw) _baseRaw = baseTarget;
     } else if (delta < 0) {
       var magnitude = -delta;
-      final fromIcon = math.min(magnitude, _iconRaw * 0.36);
-      _iconRaw -= fromIcon / 0.36;
+      final fromIcon = math.min(magnitude, _iconRaw * 0.42);
+      _iconRaw -= fromIcon / 0.42;
       magnitude -= fromIcon;
       if (magnitude > 0) {
-        _baseRaw = (_baseRaw - magnitude / 0.64).clamp(0.0, 1.0);
+        _baseRaw = (_baseRaw - magnitude / 0.58).clamp(0.0, 1.0);
       }
     }
     _iconRaw = _iconRaw.clamp(0.0, 1.0);
@@ -210,13 +219,12 @@ class _TabOpacity extends Animatable<double> {
 
   @override
   double transform(double t) {
+    // +130 cámara lenta: etiquetas e iconos de la píldora se
+    // desvanecen en el primer 30% (antes seguían visibles mientras
+    // los iconos viajeros los cruzaban: acomodo feo). Al expandir
+    // el camino se retraza y reaparecen solo al final.
     final c = t.clamp(0.0, 1.0);
-    final a = c > 0.995
-        ? 1.0
-        : c < 0.005
-        ? 0.0
-        : c;
-    return 1 - phases.advance(a).icon;
+    return 1 - _smootherStep((c / 0.3).clamp(0.0, 1.0));
   }
 }
 
@@ -373,7 +381,11 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     _target = target;
     _controller.animateWith(
       MornyeMotion.spring(
-        spring: MornyeSprings.glassMorph,
+        // +130: minimizar más suave (spring largo, poco rebote);
+        // expandir conserva el glassMorph de siempre.
+        spring: target == 1
+            ? MornyeSprings.glassMorphCollapse
+            : MornyeSprings.glassMorph,
         from: _controller.value,
         to: target,
         velocity: _controller.velocity,
@@ -809,9 +821,13 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                 width: size,
                 height: size,
                 child: Transform.translate(
+                  // +130: vertical atada a la BASE (igual que el
+                  // mini reproductor que sube), no a los iconos:
+                  // si no, el círculo viajaba a otra altura que el
+                  // reproductor y se cruzaban en cámara lenta.
                   offset: Offset(
                     leading ? offset : -offset,
-                    -(fullIconBottom - _compactSize / 2) * (1 - iconAmount),
+                    -(fullIconBottom - _compactSize / 2) * (1 - baseAmount),
                   ),
                   child: IgnorePointer(
                     ignoring: iconAmount < 0.5,
@@ -869,8 +885,8 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                                               512;
                                     final stretch = settled
                                         ? 0.0
-                                        : ((_controller.velocity.abs() * 0.045)
-                                                          .clamp(0.0, 0.08) *
+                                        : ((_controller.velocity.abs() * 0.03)
+                                                          .clamp(0.0, 0.05) *
                                                       512)
                                                   .round() /
                                               512;
