@@ -460,6 +460,8 @@ abstract final class MornyeSprings {
   static const landing = MornyeSpring(500, 0.22);
   static const glassPress = MornyeSpring(300, 0.25);
   static const glassMorph = MornyeSpring(480, 0.22);
+  // +130: minimizar la barra más suave que expandir.
+  static const glassMorphCollapse = MornyeSpring(640, 0.10);
   static const effectsFast = MornyeSpring(150, 0);
   static const effects = MornyeSpring(250, 0);
 }
