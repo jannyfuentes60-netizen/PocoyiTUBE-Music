@@ -10,6 +10,7 @@ import 'package:pocoyitube_music/core/models/media.dart';
 import 'package:pocoyitube_music/core/providers/providers.dart';
 import 'package:pocoyitube_music/core/theme/mornye_tokens.dart';
 import 'package:pocoyitube_music/widgets/mornye_bottom_bar.dart';
+import 'package:pocoyitube_music/widgets/pocoyi_icon.dart';
 
 class _FakeHost extends HostChannel {
   @override
@@ -64,6 +65,11 @@ void main() {
                       activeIcon: CupertinoIcons.house_fill,
                     ),
                     (
+                      label: 'Radio',
+                      icon: CupertinoIcons.antenna_radiowaves_left_right,
+                      activeIcon: CupertinoIcons.antenna_radiowaves_left_right,
+                    ),
+                    (
                       label: 'Biblioteca',
                       icon: CupertinoIcons.square_stack,
                       activeIcon: CupertinoIcons.square_stack,
@@ -96,7 +102,9 @@ void main() {
       if (button.color != MornyeRed.redDark) continue;
       final icons = find.descendant(
         of: find.byWidget(button),
-        matching: find.byIcon(icon),
+        matching: find.byWidgetPredicate(
+          (w) => w is PocoyiIcon && w.icon == icon,
+        ),
       );
       if (icons.evaluate().isNotEmpty) return true;
     }
@@ -106,7 +114,7 @@ void main() {
   testWidgets('compacto en Biblioteca: Biblioteca seleccionada, '
       'insignia visible y tap expande sin cambiar de sección', (tester) async {
     final actions = <String>[];
-    await tester.pumpWidget(bar(selectedIndex: 1, onAction: actions.add));
+    await tester.pumpWidget(bar(selectedIndex: 2, onAction: actions.add));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
@@ -125,11 +133,16 @@ void main() {
   testWidgets('compacto en Buscar: izquierda Inicio, derecha Buscar '
       'seleccionada; tap en Buscar expande y en Inicio navega', (tester) async {
     final actions = <String>[];
-    await tester.pumpWidget(bar(selectedIndex: 2, onAction: actions.add));
+    await tester.pumpWidget(bar(selectedIndex: 3, onAction: actions.add));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byIcon(CupertinoIcons.house), findsWidgets);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is PocoyiIcon && w.icon == CupertinoIcons.house,
+      ),
+      findsWidgets,
+    );
     expect(hasSelectedIcon(tester, CupertinoIcons.search), isTrue);
     expect(hasSelectedIcon(tester, CupertinoIcons.house), isFalse);
 
