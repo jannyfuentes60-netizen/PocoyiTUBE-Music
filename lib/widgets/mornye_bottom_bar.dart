@@ -170,6 +170,15 @@ class MornyeBarPhaseIntegrator {
 
   ({double icon, double base}) advance(double amount) {
     final a = amount.clamp(0.0, 1.0);
+    // +129: en los extremos el estado es exacto. Sin esto, revertir
+    // el scroll a mitad del morph dejaba la base sin llegar a 1 y el
+    // círculo izquierdo quedaba más arriba que el mini reproductor.
+    if (a == 0 || a == 1) {
+      _lastAmount = a;
+      _iconRaw = a;
+      _baseRaw = a;
+      return (icon: icon, base: base);
+    }
     var delta = a - _lastAmount;
     _lastAmount = a;
     if (delta > 0) {
@@ -200,7 +209,15 @@ class _TabOpacity extends Animatable<double> {
   final MornyeBarPhaseIntegrator phases;
 
   @override
-  double transform(double t) => 1 - phases.advance(t).icon;
+  double transform(double t) {
+    final c = t.clamp(0.0, 1.0);
+    final a = c > 0.995
+        ? 1.0
+        : c < 0.005
+        ? 0.0
+        : c;
+    return 1 - phases.advance(a).icon;
+  }
 }
 
 /// Barra inferior de Mornye (`mornye_bottom_bar.dart`, head 70418916).
@@ -306,6 +323,8 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   double? _cachedMorphAmount;
   bool? _cachedMorphHasPlayer;
   double? _cachedMorphWidth;
+  double? _cachedMorphIcon;
+  double? _cachedMorphBase;
   Widget? _cachedTabStack;
   double? _cachedTabBase;
   double? _cachedTabWidth;
@@ -740,7 +759,9 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             if (_cachedMorphTree != null &&
                 _cachedMorphAmount == amount &&
                 _cachedMorphHasPlayer == hasPlayer &&
-                _cachedMorphWidth == barWidth) {
+                _cachedMorphWidth == barWidth &&
+                _cachedMorphIcon == _phases.icon &&
+                _cachedMorphBase == _phases.base) {
               return Align(
                 alignment: Alignment.bottomCenter,
                 heightFactor: 1,
@@ -961,14 +982,24 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                           // suelta sus capas de fondo solo tras el
                           // último frame visible del pliegue.
                           offstage: baseAmount == 1,
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            heightFactor: 1 - baseAmount,
-                            child: IgnorePointer(
-                              ignoring: baseAmount > 0.5,
-                              child: ExcludeSemantics(
-                                excluding: baseAmount > 0.5,
-                                child: tabStack(),
+                          // +129: OverflowBox alineado abajo en vez de
+                          // Align(heightFactor): aquel centraba el
+                          // desbordamiento y el vidrio izquierdo
+                          // quedaba ~11 dp arriba del mini reproductor
+                          // durante el morph (capturas +128, también
+                          // iOS: es el mismo widget compartido).
+                          child: SizedBox(
+                            height:
+                                MornyeBarSizes.tabBarHeight * (1 - baseAmount),
+                            child: OverflowBox(
+                              maxHeight: MornyeBarSizes.tabBarHeight,
+                              alignment: Alignment.bottomCenter,
+                              child: IgnorePointer(
+                                ignoring: baseAmount > 0.5,
+                                child: ExcludeSemantics(
+                                  excluding: baseAmount > 0.5,
+                                  child: tabStack(),
+                                ),
                               ),
                             ),
                           ),
@@ -1020,6 +1051,8 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             _cachedMorphAmount = amount;
             _cachedMorphHasPlayer = hasPlayer;
             _cachedMorphWidth = barWidth;
+            _cachedMorphIcon = iconAmount;
+            _cachedMorphBase = baseAmount;
             // Centrada y pegada abajo, sin estirarse en horizontal.
             return Align(
               alignment: Alignment.bottomCenter,
