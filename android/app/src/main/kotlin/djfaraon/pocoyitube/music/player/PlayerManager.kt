@@ -2184,6 +2184,12 @@ class PlayerManager(private val context: Context) {
             fadeMs = (fadeEnd - mixStartMs).coerceIn(4_000L, 20_000L)
             mixStartMs = fadeEnd - fadeMs
         }
+        if (smart && custom == null && fadeStart <= 0L) {
+            // +131: entrar en frase (8 compases), no en cualquier beat.
+            mixStartMs = AutoMixPlanner.phraseAlign(
+                mixStartMs, currentAnalysis, position
+            )
+        }
         if (custom != null) mixStartMs += custom.exitOffsetMs
         // Análisis tardío: si el punto ya pasó, la mezcla se
         // comprime a lo que queda hasta el fin del fade/final.
@@ -2217,38 +2223,7 @@ class PlayerManager(private val context: Context) {
         next: AutoMixAnalysis?
     ): Long {
         if (current == null || next == null) return 8_000L
-        val distance = if (autoMixHarmonic) {
-            AutoMixAnalyzer.camelotDistance(current, next)
-        } else {
-            1
-        }
-        val bpmDiff = if (current.bpm > 0 && next.bpm > 0) {
-            kotlin.math.abs(current.bpm - next.bpm) /
-                maxOf(current.bpm, next.bpm)
-        } else {
-            0.1
-        }
-        var seconds = when {
-            distance > 2 -> 4.0
-            bpmDiff > 0.12 -> 6.0
-            distance <= 1 && bpmDiff <= 0.04 -> 12.0
-            distance <= 1 -> 10.0
-            else -> 8.0
-        }
-        if (current.bpm > 0 && current.confidence > 0.15) {
-            val phraseSeconds = 16.0 * 60.0 / current.bpm
-            // Frase completa si cabe en el rango; si no, media frase.
-            seconds = when {
-                phraseSeconds in 4.0..14.0 &&
-                    kotlin.math.abs(phraseSeconds - seconds) <= 3.0 ->
-                    phraseSeconds
-                phraseSeconds / 2 in 4.0..14.0 &&
-                    kotlin.math.abs(phraseSeconds / 2 - seconds) <= 2.0 ->
-                    phraseSeconds / 2
-                else -> seconds
-            }
-        }
-        return (seconds * 1000).toLong().coerceIn(4_000L, 14_000L)
+        return AutoMixPlanner.fadeMs(current, next, autoMixHarmonic)
     }
 
     private fun scheduleAnalysis(current: PlayerTrack, next: PlayerTrack) {
@@ -2346,8 +2321,9 @@ class PlayerManager(private val context: Context) {
             currentAnalysis.bpm > 0 && nextAnalysis.bpm > 0 &&
             currentAnalysis.confidence > 0.15 && nextAnalysis.confidence > 0.15
         ) {
-            val ratio = (currentAnalysis.bpm / nextAnalysis.bpm)
-                .coerceIn(0.92, 1.08)
+            val ratio = AutoMixPlanner.tempoRatio(
+                currentAnalysis.bpm, nextAnalysis.bpm
+            )
             matchedSpeed = (userSpeed * ratio).toFloat()
         }
         if (custom != null && custom.tempoPercent != 0.0) {

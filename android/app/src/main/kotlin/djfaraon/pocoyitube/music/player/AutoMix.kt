@@ -713,3 +713,77 @@ object AutoMixCurves {
         }
     }
 }
+
+/**
+ * Planificador DJ profesional (+131), inspirado en mezcla por
+ * frases/downbeats, Camelot y half/double-time de la literatura
+ * MIR/DJ: no mezcla en cualquier beat, mezcla en frase; no fuerza
+ * tempo si la relación es mitad/doble; duración en compases según
+ * compatibilidad. Puro y sin audio: si no hay confianza, no toca.
+ */
+object AutoMixPlanner {
+    /** Ratio entrante->saliente con half/double-time, tope ±8%. */
+    fun tempoRatio(currentBpm: Double, nextBpm: Double): Double {
+        if (currentBpm <= 0 || nextBpm <= 0) return 1.0
+        val candidates = listOf(
+            currentBpm / nextBpm,
+            currentBpm / (nextBpm * 2.0),
+            currentBpm / (nextBpm / 2.0)
+        )
+        val best = candidates.minByOrNull { kotlin.math.abs(it - 1.0) } ?: 1.0
+        return best.coerceIn(0.92, 1.08)
+    }
+
+    /** Diferencia efectiva de BPM tras half/double (0..1). */
+    fun bpmDiff(currentBpm: Double, nextBpm: Double): Double {
+        if (currentBpm <= 0 || nextBpm <= 0) return 0.1
+        val folded = listOf(nextBpm, nextBpm * 2.0, nextBpm / 2.0)
+            .minByOrNull { kotlin.math.abs(it - currentBpm) } ?: nextBpm
+        return kotlin.math.abs(currentBpm - folded) /
+            max(currentBpm, folded)
+    }
+
+    /**
+     * Duración en compases: compatible = 8 compases (32 beats),
+     * media = 4 compases, choque/lejos = 2 compases. Acotada
+     * 4-16 s para no comerse la canción en BPM lentos.
+     */
+    fun fadeMs(current: AutoMixAnalysis, next: AutoMixAnalysis, harmonic: Boolean): Long {
+        val distance = if (harmonic) {
+            AutoMixAnalyzer.camelotDistance(current, next)
+        } else 1
+        val diff = bpmDiff(current.bpm, next.bpm)
+        val beats = when {
+            distance > 2 || diff > 0.12 -> 8.0
+            distance <= 1 && diff <= 0.04 -> 32.0
+            distance <= 1 && diff <= 0.08 -> 16.0
+            else -> 12.0
+        }
+        if (current.bpm <= 0) return 8_000L
+        return (beats * 60_000.0 / current.bpm).toLong()
+            .coerceIn(4_000L, 16_000L)
+    }
+
+    /**
+     * Alinea el inicio a frase de 8 compases (32 beats) sobre la
+     * rejilla de la saliente, moviéndolo solo hacia atrás y como
+     * máximo una frase; nunca lo deja antes de [earliestMs].
+     */
+    fun phraseAlign(
+        desiredMs: Long,
+        analysis: AutoMixAnalysis?,
+        earliestMs: Long
+    ): Long {
+        if (analysis == null || analysis.bpm <= 0 ||
+            analysis.confidence <= 0.15
+        ) return desiredMs
+        val phraseMs = (32.0 * 60_000.0 / analysis.bpm).toLong()
+        if (phraseMs <= 0) return desiredMs
+        val phase = ((analysis.beatPhaseMs % phraseMs) + phraseMs) % phraseMs
+        val k = (desiredMs - phase) / phraseMs
+        val aligned = phase + k * phraseMs
+        return if (aligned >= earliestMs &&
+            desiredMs - aligned <= phraseMs
+        ) aligned else desiredMs
+    }
+}
