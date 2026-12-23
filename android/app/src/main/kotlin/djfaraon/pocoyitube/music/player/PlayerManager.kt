@@ -352,8 +352,7 @@ class PlayerManager(private val context: Context) {
             }
         }
     }
-    init {
-        _state.update { it.copy(volume = systemVolumeFraction()) }
+    private val _state = MutableStateFlow(PlayerState(volume = systemVolumeFraction())); val state: StateFlow<PlayerState> = _state.asStateFlow(); init {
         runCatching {
             context.contentResolver.registerContentObserver(
                 Settings.System.CONTENT_URI, true, volumeObserver)
@@ -460,8 +459,8 @@ class PlayerManager(private val context: Context) {
         }
     }
 
-    private val _state = MutableStateFlow(PlayerState())
-    val state: StateFlow<PlayerState> = _state.asStateFlow()
+
+    
 
     // La posición va en su propio flujo (v1.8): el ticker la actualiza
     // cada 500 ms y SOLO el slider/la hora del reproductor la leen. Si
