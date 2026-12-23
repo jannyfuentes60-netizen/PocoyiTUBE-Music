@@ -96,10 +96,17 @@ void main() {
     expect(find.text('Rola de prueba'), findsWidgets);
 
     // Portada cuadrada en la columna izquierda, sin tarjeta chica
-    // flotante arriba: ocupa casi todo el alto disponible.
+    // flotante arriba. Desde +132 comparte columna con los
+    // botones salida/letra/a continuación bajo ella.
     final artworkSize = tester.getSize(artwork);
     expect(artworkSize.width, artworkSize.height);
-    expect(artworkSize.height, greaterThan(250));
+    expect(artworkSize.height, greaterThan(200));
+    final panelButtons = find.byKey(const ValueKey('landscape-panel-buttons'));
+    expect(panelButtons, findsOneWidget);
+    expect(
+      tester.getTopLeft(panelButtons).dy,
+      greaterThanOrEqualTo(tester.getRect(artwork).bottom),
+    );
     expect(tester.getTopLeft(artwork).dx, lessThan(100));
 
     // Controles en la columna derecha, no a todo el ancho sobre la

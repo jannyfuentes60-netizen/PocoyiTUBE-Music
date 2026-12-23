@@ -14,7 +14,7 @@ void main() {
     ).readAsStringSync();
     expect(dart, contains('landscape-panel-buttons'));
     expect(dart, contains('hidePanelRow: true'));
-    expect(dart, contains('panelOpen'));
+    expect(dart, contains('landscapePanelLayer'));
     expect(dart, contains('host.pausePlayback()'));
   });
 }
