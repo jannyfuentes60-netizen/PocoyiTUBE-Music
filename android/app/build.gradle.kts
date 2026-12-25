@@ -172,6 +172,12 @@ dependencies {
     // 1.7.0.
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
+    // +134: video con audio de verdad. Sin dash/hls, el manifiesto
+    // que devuelve el resolve de video no se podía reproducir y
+    // el video quedaba mudo; sin ui no hay PlayerView (superficie).
+    implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
     // Fase 3.11 (pre-buffer): CacheDataSource/SimpleCache para el
     // primer pedazo de la siguiente rola (ver PlayerManager) y
