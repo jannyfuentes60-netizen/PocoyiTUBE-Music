@@ -500,6 +500,64 @@ class PlayerHost(
         playerManager.pausePlayback()
     }
 
+    /**
+     * +134: convierte la pista que suena a video oficial o de
+     * vuelta a canción, en el mismo segundo y sin perder la cola.
+     * Resuelve el destino (video con audio o audio) y reemplaza
+     * solo la pista actual; si el resolve falla, la que suena no
+     * se toca.
+     */
+    fun switchCurrentTrack(
+        item: MediaItem,
+        isVideo: Boolean,
+        positionMs: Long,
+        onDone: (Boolean, String?) -> Unit,
+    ) {
+        val current = playerManager.state.value.current
+        if (current == null) {
+            onDone(false, "No hay canción sonando")
+            return
+        }
+        scope.launch {
+            val result = resolveForPlayback(
+                item, isVideo, playerManager.startupBitrateTier(),
+                label = if (isVideo) "video" else "canción",
+            )
+            val url = result.url
+            if (url == null) {
+                onDone(
+                    false,
+                    result.error?.message ?: "No se pudo cargar el video",
+                )
+                return@launch
+            }
+            // Si mientras resolvía cambió la canción, no pisarla.
+            if (playerManager.state.value.current?.videoId != current.videoId) {
+                onDone(false, "La canción cambió")
+                return@launch
+            }
+            currentFormatInfo = result.formatInfo
+            val ok = playerManager.replaceCurrentTrack(
+                url = url,
+                title = item.title,
+                channel = item.channel,
+                thumbnail = item.thumbnailUrl,
+                isVideo = isVideo,
+                videoId = item.id,
+                positionMs = positionMs,
+                explicit = item.explicit,
+                artistBrowseId = item.artistBrowseId,
+                albumBrowseId = item.albumBrowseId,
+                albumTitle = item.albumTitle,
+                artists = item.artists,
+            )
+            if (ok && result.formatInfo == null) {
+                scheduleLosslessBackground(item, isVideo, "actual")
+            }
+            onDone(ok, if (ok) null else "No se pudo convertir")
+        }
+    }
+
     fun playStream(
         item: MediaItem,
         isVideo: Boolean,
