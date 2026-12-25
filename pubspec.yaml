@@ -1,4 +1,5 @@
 name: pocoyitube_music
+# redisparo iOS +134
 # 1.0.8+81 de prueba: sin karaoke; diseño un pelín más grande y
 # scroll/animaciones optimizados para gama baja sin quitar vidrio.
 description: "PocoyiTUBE Music — reproductor y descargador de YouTube Music con liquid glass estilo Mornye (Flutter + motor nativo Kotlin)."
