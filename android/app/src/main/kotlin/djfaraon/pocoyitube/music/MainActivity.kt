@@ -54,6 +54,8 @@ import djfaraon.pocoyitube.music.host.DiscordLoginView
 import djfaraon.pocoyitube.music.host.DiscordLoginViewFactory
 import djfaraon.pocoyitube.music.host.YouTubeLoginView
 import djfaraon.pocoyitube.music.host.YouTubeLoginViewFactory
+import djfaraon.pocoyitube.music.host.VideoSurfaceView
+import djfaraon.pocoyitube.music.host.VideoSurfaceViewFactory
 import djfaraon.pocoyitube.music.host.ytmSearchResultToMap
 import djfaraon.pocoyitube.music.model.AudioFormatOption
 import djfaraon.pocoyitube.music.model.DownloadConfig
@@ -391,6 +393,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "setHomeLayout" -> setHomeLayout(call, result)
                 // Reproductor (fase 3): PlayerManager + PlayerHost.
                 "playStream" -> playStream(call, result)
+                "switchCurrentTrack" -> switchCurrentTrack(call, result)
                 "playNext" -> playNext(call, result)
                 "stopRadio" -> runPlayerOp(result) { playerHost().stopRadio() }
                 "retryRadio" -> runPlayerOp(result) { playerHost().retryRadio() }
@@ -570,6 +573,11 @@ class MainActivity : FlutterFragmentActivity() {
         flutterEngine.platformViewsController.registry.registerViewFactory(
             DiscordLoginView.VIEW_TYPE,
             DiscordLoginViewFactory()
+        )
+        // +134: superficie de video del reproductor (PlayerView).
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            VideoSurfaceView.VIEW_TYPE,
+            VideoSurfaceViewFactory { container().playerManager }
         )
         registerPlayerStateEventChannel(flutterEngine)
         registerDownloadsEventChannel(flutterEngine)
@@ -1506,6 +1514,30 @@ class MainActivity : FlutterFragmentActivity() {
         playerHost().playStream(media, isVideo, queueContext, fromSearch, orderedCollection, radio, radioTitle) { ok, message ->
             if (ok) result.success(true)
             else result.error("PLAY_FAILED", message ?: "No se pudo cargar la canción", null)
+        }
+    }
+
+    // +134: convertir la pista actual a video/canción en el
+    // mismo segundo, conservando la cola.
+    private fun switchCurrentTrack(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
+        val args = callArgs(call)
+        val media = mediaFromJson(args)
+        val isVideo = args["isVideo"] as? Boolean ?: false
+        val positionMs = (args["positionMs"] as? Number)?.toLong() ?: 0L
+        if (media.browseId != null) {
+            result.error("BROWSE", "Es una lista, no una canción", null)
+            return
+        }
+        playerHost().switchCurrentTrack(media, isVideo, positionMs) { ok, message ->
+            if (ok) result.success(true)
+            else result.error(
+                "SWITCH_FAILED",
+                message ?: "No se pudo convertir",
+                null
+            )
         }
     }
 
