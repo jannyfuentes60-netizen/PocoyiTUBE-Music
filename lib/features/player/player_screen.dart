@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +32,7 @@ import 'audio_output_sheet.dart';
 import 'equalizer_screen.dart';
 import 'sleep_timer_sheet.dart';
 import 'synced_lyrics_view.dart';
+import 'video_mode.dart';
 import 'thin_slider.dart';
 import 'up_next_sheet.dart';
 import '../../widgets/pocoyi_icon.dart';
@@ -173,6 +177,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// Salida de audio abierta: su botón también se enciende con
   /// transición mientras la hoja está arriba (+133).
   bool _outputSheetOpen = false;
+
+  /// +134: modo video. La pista actual se convierte a su video
+  /// oficial/visualizer oficial (o de vuelta a la canción) en el
+  /// mismo segundo; [_songBeforeVideo] guarda la canción original
+  /// para volver a ella, no a una copia.
+  bool _videoMode = false;
+  bool _switchingVideo = false;
+  MediaItem? _songBeforeVideo;
+  String _videoModeTrackId = '';
 
   /// El botón ⋯ vuelve a su sitio cuando el menú se cierra (Mornye
   /// `MornyeMenuReturn`: se comprime a 0.78 y rebota en 420 ms).
@@ -372,6 +385,108 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _resetIdleTimer();
   }
 
+  /// Superficie de video Android (PlayerView nativa enganchada al
+  /// mismo ExoPlayer que suena: video con su audio). En iPhone/PC
+  /// el stream ya va con audio y se queda la portada.
+  Widget _videoSurface({double radius = 16}) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return const SizedBox.expand();
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: const ColoredBox(
+        color: Colors.black,
+        child: AndroidView(viewType: 'djfaraon.pocoyitube.music/video_surface'),
+      ),
+    );
+  }
+
+  Future<void> _toggleVideoMode() async {
+    if (_switchingVideo) return;
+    final player = ref.read(playerStateProvider);
+    if (!looksLikeYoutubeVideoId(player.videoId)) return;
+    final host = ref.read(hostChannelProvider);
+    final positionMs = player.positionMs;
+    final strings = context.s;
+    void snack(String message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+
+    setState(() => _switchingVideo = true);
+    try {
+      if (_videoMode) {
+        // De vuelta a la canción original, mismo segundo.
+        final song =
+            _songBeforeVideo ??
+            _currentItem(player).copyWith(isVideo: false, kind: 'song');
+        final ok = await host.switchCurrentTrack(
+          song,
+          isVideo: false,
+          positionMs: switchPositionMs(
+            positionMs: positionMs,
+            targetDurationMs: song.durationMs ?? 0,
+          ),
+        );
+        if (!mounted) return;
+        if (ok) {
+          setState(() {
+            _videoMode = false;
+            _songBeforeVideo = null;
+          });
+        } else {
+          snack(strings.officialVideoNotFound);
+        }
+        return;
+      }
+      if (player.isVideo) {
+        // Ya es un video (p. ej. desde Buscar → Videos): solo se
+        // muestra, sin re-resolver ni perder el segundo.
+        setState(() => _videoMode = true);
+        return;
+      }
+      final song = _currentItem(player);
+      snack(strings.searchingOfficialVideo);
+      MediaItem? official;
+      for (final query in <String>[
+        '${song.channel} ${song.title} official video',
+        '${song.channel} ${song.title} visualizer',
+      ]) {
+        final results = await host.searchYtmusicCategorized(query, limit: 40);
+        official = pickOfficialVideo(song, results.videos);
+        if (official != null) break;
+      }
+      if (!mounted) return;
+      if (official == null) {
+        snack(strings.officialVideoNotFound);
+        return;
+      }
+      final ok = await host.switchCurrentTrack(
+        official,
+        isVideo: true,
+        positionMs: switchPositionMs(
+          positionMs: positionMs,
+          targetDurationMs: official.durationMs ?? 0,
+        ),
+      );
+      if (!mounted) return;
+      if (ok) {
+        setState(() {
+          _songBeforeVideo = song;
+          _videoMode = true;
+        });
+        _goToPage(PlayerPanel.cover);
+      } else {
+        snack(strings.officialVideoNotFound);
+      }
+    } catch (_) {
+      snack(strings.officialVideoNotFound);
+    } finally {
+      if (mounted) setState(() => _switchingVideo = false);
+    }
+  }
+
   String _formatDuration(int ms) {
     final totalSeconds = ms ~/ 1000;
     final minutes = totalSeconds ~/ 60;
@@ -421,6 +536,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       ),
     );
     final realPlayer = ref.read(playerStateProvider);
+    // +134: un video picado en Buscar se ve como video al abrir;
+    // al cambiar de pista el modo se reevalúa (una canción nueva
+    // no hereda el video de la anterior).
+    if (realPlayer.videoId != _videoModeTrackId) {
+      _videoModeTrackId = realPlayer.videoId;
+      if (!_switchingVideo) {
+        _videoMode = realPlayer.isVideo;
+        if (!realPlayer.isVideo) _songBeforeVideo = null;
+      }
+    }
     // +114 DJ Pocoyin IA en el reproductor NORMAL: mientras habla
     // es la pista actual (título DJ Pocoyin IA, guion como artista)
     // y la bola verde pulsa en el lugar de la portada; al terminar
@@ -771,6 +896,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     ],
                   ),
                 ),
+                // +134: video oficial en el sitio de la portada
+                // (16:9 centrado en su rect), con su audio. Al
+                // abrir letra/cola se recoge con el morph.
+                if (_videoMode && player.isVideo && p < 0.5)
+                  Positioned(
+                    left: fullRect.left,
+                    width: fullRect.width,
+                    top:
+                        fullRect.top +
+                        (fullRect.height - fullRect.width * 9 / 16) / 2,
+                    height: fullRect.width * 9 / 16,
+                    child: IgnorePointer(child: _videoSurface()),
+                  ),
                 // Panel de letra / cola (debajo del header compacto).
                 // Las dos páginas viven montadas y hacen crossfade con
                 // el progreso: cambiar de letra a cola no desmonta la
@@ -1198,23 +1336,33 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     child: RepaintBoundary(
                       child: SizedBox(
                         key: const ValueKey('landscape-player-artwork'),
-                        width: coverSize,
-                        height: coverSize,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            isMaterialExpressive(context)
-                                ? 28
-                                : MornyePlayer.coverRadius,
-                          ),
-                          child: Container(
-                            color: PocoyiColors.darkSurfaceVariant,
-                            child: MixingCoverImage(
-                              url: player.thumbnailUrl,
-                              videoId: player.videoId,
-                              iconSize: 96,
-                            ),
-                          ),
-                        ),
+                        width: _videoMode && player.isVideo
+                            ? leftWidth - 40
+                            : coverSize,
+                        height: _videoMode && player.isVideo
+                            ? (leftWidth - 40) * 9 / 16
+                            : coverSize,
+                        child: _videoMode && player.isVideo
+                            ? _videoSurface(
+                                radius: isMaterialExpressive(context)
+                                    ? 28
+                                    : MornyePlayer.coverRadius,
+                              )
+                            : ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  isMaterialExpressive(context)
+                                      ? 28
+                                      : MornyePlayer.coverRadius,
+                                ),
+                                child: Container(
+                                  color: PocoyiColors.darkSurfaceVariant,
+                                  child: MixingCoverImage(
+                                    url: player.thumbnailUrl,
+                                    videoId: player.videoId,
+                                    iconSize: 96,
+                                  ),
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -1263,6 +1411,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               ? PlayerPanel.cover
                               : PlayerPanel.queue,
                         ),
+                      ),
+                      const SizedBox(width: 24),
+                      // +134: convertir a video oficial / volver a
+                      // la canción, mismo segundo.
+                      _LandscapePanelButton(
+                        tooltip: _videoMode
+                            ? context.s.backToSong
+                            : context.s.watchVideo,
+                        icon: _videoMode
+                            ? CupertinoIcons.music_note
+                            : CupertinoIcons.play_rectangle,
+                        active: _videoMode,
+                        onPressed: () => unawaited(_toggleVideoMode()),
                       ),
                     ],
                   ),
@@ -1915,6 +2076,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         HapticFeedback.lightImpact();
                         showAudioOutputSheet(context, ref);
                       },
+                    ),
+                    // +134: convertir a video oficial / volver a
+                    // la canción, mismo segundo.
+                    IconButton(
+                      tooltip: _videoMode
+                          ? context.s.backToSong
+                          : context.s.watchVideo,
+                      color: Colors.white,
+                      style: IconButton.styleFrom(
+                        backgroundColor: _videoMode
+                            ? Colors.white.withValues(alpha: 0.16)
+                            : Colors.transparent,
+                      ),
+                      icon: PocoyiIcon(
+                        _videoMode
+                            ? CupertinoIcons.music_note
+                            : CupertinoIcons.play_rectangle,
+                        size: 27,
+                      ),
+                      onPressed: () => unawaited(_toggleVideoMode()),
                     ),
                     IconButton(
                       tooltip: context.s.upNext,
