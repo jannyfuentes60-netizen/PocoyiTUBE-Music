@@ -156,8 +156,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     // +117: guardar el host fuera de dispose; usar ref ahí truena
     // (widget ya desmontado, visto en el test de sugerencias).
     final host = ref.read(hostChannelProvider);
-    _cancelPrebuffer =
-        () => unawaited(host.prebufferVisible(const <MediaItem>[]));
+    _cancelPrebuffer = () =>
+        unawaited(host.prebufferVisible(const <MediaItem>[]));
   }
 
   @override
@@ -257,12 +257,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return _artistsCache;
   }
 
-  void _open(MediaItem item, {String? heroTag, double? heroFromRadius}) {
+  void _open(
+    MediaItem item, {
+    List<MediaItem>? queue,
+    String? heroTag,
+    double? heroFromRadius,
+  }) {
     openMediaItem(
       context,
       ref,
       item,
-      queue: _songs,
+      // +134: la cola es la lista que se está viendo (Videos trae
+      // videos); antes siempre era _songs y un video picado
+      // quedaba fuera de su propia cola.
+      queue: queue ?? _songs,
       fromSearch: true,
       heroTag: heroTag,
       heroFromRadius: heroFromRadius,
@@ -289,7 +297,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               key: ValueKey('search-song-${item.id}-$index'),
               item: item,
               queue: items,
-              onTap: () => _open(item),
+              onTap: () => _open(item, queue: items),
               onDownload: (downloadItem) =>
                   showDownloadSheet(context, ref, track: downloadItem),
             );
@@ -306,8 +314,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         return SongRow(
           key: ValueKey('search-song-${item.id}-$index'),
           item: item,
-          queue: _songs,
-          onTap: () => _open(item),
+          queue: items,
+          onTap: () => _open(item, queue: items),
           onDownload: (downloadItem) =>
               showDownloadSheet(context, ref, track: downloadItem),
         );
@@ -760,7 +768,10 @@ class _RecentsCard extends StatelessWidget {
                             ),
                           ),
                           IconButton(
-                            icon: const PocoyiIcon(CupertinoIcons.xmark, size: 16),
+                            icon: const PocoyiIcon(
+                              CupertinoIcons.xmark,
+                              size: 16,
+                            ),
                             color: theme.colorScheme.onSurfaceVariant,
                             tooltip: context.s.removeRecent,
                             onPressed: () {
@@ -858,7 +869,11 @@ class _SearchEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            PocoyiIcon(icon, size: 52, color: theme.colorScheme.onSurfaceVariant),
+            PocoyiIcon(
+              icon,
+              size: 52,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
             const SizedBox(height: 16),
             Text(
               title,
