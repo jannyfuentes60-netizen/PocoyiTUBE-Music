@@ -37,6 +37,8 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
+import java.lang.ref.WeakReference
 import djfaraon.pocoyitube.music.data.ytdlp.VISIONOS_USER_AGENT
 import djfaraon.pocoyitube.music.data.ytdlp.streamClientHeaders
 import djfaraon.pocoyitube.music.util.AppLog
@@ -248,6 +250,26 @@ class PlayerManager(private val context: Context) {
     // la sesión multimedia apunte al nuevo (MediaSession.setPlayer).
     var onActiveDeckChanged: ((ExoPlayer) -> Unit)? = null
 
+    // +134: superficie de video (PlayerView de la UI). Se engancha
+    // al deck ACTIVO; al entregar AutoMix se re-engancha al nuevo
+    // principal para que el video no se quede en el deck saliente.
+    private var videoSurface: WeakReference<PlayerView>? = null
+
+    fun attachVideoSurface(view: PlayerView?) {
+        videoSurface = view?.let { WeakReference(it) }
+        runCatching { view?.player = player }
+    }
+
+    fun detachVideoSurface(view: PlayerView) {
+        if (videoSurface?.get() === view) videoSurface = null
+        runCatching { if (view.player === player) view.player = null }
+    }
+
+    private fun reattachVideoSurface() {
+        val view = videoSurface?.get() ?: return
+        runCatching { view.player = player }
+    }
+
     private fun buildDeck(dspProcessor: PocoyiAudioProcessor): ExoPlayer {
         // Cadena por defecto de Media3 (silencio + Sonic para
         // tempo/pitch) con nuestro procesador delante: el tempo de
@@ -352,7 +374,8 @@ class PlayerManager(private val context: Context) {
             }
         }
     }
-    private val _state = MutableStateFlow(PlayerState(volume = systemVolumeFraction())); val state: StateFlow<PlayerState> = _state.asStateFlow(); init {
+    init {
+        _state.update { it.copy(volume = systemVolumeFraction()) }
         runCatching {
             context.contentResolver.registerContentObserver(
                 Settings.System.CONTENT_URI, true, volumeObserver)
@@ -459,8 +482,8 @@ class PlayerManager(private val context: Context) {
         }
     }
 
-
-    
+    private val _state = MutableStateFlow(PlayerState())
+    val state: StateFlow<PlayerState> = _state.asStateFlow()
 
     // La posición va en su propio flujo (v1.8): el ticker la actualiza
     // cada 500 ms y SOLO el slider/la hora del reproductor la leen. Si
@@ -1403,6 +1426,70 @@ class PlayerManager(private val context: Context) {
      * sin retroceso. La que suena jamás se cambia por esta vía
      * (quedó en caché para la próxima reproducción/repeat).
      */
+    /**
+     * +134: convierte la pista que suena a video o de vuelta a
+     * canción, en el mismo segundo y conservando el resto de la
+     * cola. La URL ya viene resuelta por PlayerHost; aquí solo se
+     * reemplaza el MediaItem actual y se busca la posición.
+     */
+    fun replaceCurrentTrack(
+        url: String,
+        title: String,
+        channel: String,
+        thumbnail: String,
+        isVideo: Boolean,
+        videoId: String,
+        positionMs: Long,
+        explicit: Boolean = false,
+        artistBrowseId: String? = null,
+        albumBrowseId: String? = null,
+        albumTitle: String? = null,
+        artists: List<ArtistRef> = emptyList(),
+    ): Boolean {
+        val state = _state.value
+        val index = state.currentIndex
+        if (index !in state.queue.indices || url.isBlank()) return false
+        cancelAutoMix(restoreVolume = true)
+        val wasPlaying = player.playWhenReady
+        val track = PlayerTrack(
+            title = title,
+            channel = channel,
+            thumbnailUrl = thumbnail,
+            uri = url,
+            isVideo = isVideo,
+            videoId = videoId,
+            explicit = explicit,
+            artistBrowseId = artistBrowseId,
+            albumBrowseId = albumBrowseId,
+            albumTitle = albumTitle,
+            artists = artists,
+        )
+        val queue = state.queue.toMutableList().also { it[index] = track }
+        originalQueue = queue
+        _state.update {
+            it.copy(queue = queue, current = track, isLoadingStream = false)
+        }
+        _positionMs.value = positionMs
+        activeDspProcessor.setTrackKey(analysisKey(track))
+        if (isCasting) {
+            loadRemote(track, positionMs)
+            return true
+        }
+        runCatching {
+            player.replaceMediaItem(index, track.toMediaItem(index.toString()))
+            player.seekTo(index, positionMs)
+            player.prepare()
+            if (wasPlaying) player.play() else player.pause()
+        }
+        reattachVideoSurface()
+        AppLog.logAction(
+            context,
+            "player convertir a ${if (isVideo) "video" else "canción"}: " +
+                "$title en ${positionMs}ms"
+        )
+        return true
+    }
+
     fun replaceQueuedTrackWithLossless(
         videoId: String,
         url: String,
@@ -2778,6 +2865,7 @@ class PlayerManager(private val context: Context) {
         outgoing.removeListener(playerListener)
         player = incoming
         mixPlayerInstance = outgoing
+        reattachVideoSurface()
         // El procesador viaja con su deck: el entrante sigue con
         // su perfil y el saliente queda standby limpio.
         val incomingProcessor = standbyDspProcessor
