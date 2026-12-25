@@ -1097,6 +1097,14 @@ class AppStrings {
   String get latestRelease => _t('Último lanzamiento', 'Latest release');
   String get viewAll => _t('Ver todo', 'See all');
   String get videos => _t('Videos', 'Videos');
+  String get watchVideo => _t('Ver video', 'Watch video');
+  String get backToSong => _t('Volver a la canción', 'Back to song');
+  String get searchingOfficialVideo =>
+      _t('Buscando el video oficial…', 'Finding the official video…');
+  String get officialVideoNotFound => _t(
+    'No se encontró el video oficial de esta canción',
+    'No official video found for this song',
+  );
   String get single => _t('Sencillo', 'Single');
   String get playlist => _t('Lista de reproducción', 'Playlist');
   String get monthlyListenersFallback =>
