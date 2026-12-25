@@ -1575,29 +1575,47 @@ abstract final class InnerTubeParser {
         '${audio.length} de audio con URL, $cipherCount con cipher',
       );
     }
-    // Video: progresivo ≤720 con audio (mimeType con mp4a) y URL.
-    // Ojo: el Kotlin compara `width in 1..720`, se espeja tal cual.
+    // +134 video con audio: progresivo ≤720p CON pista de audio
+    // (mimeType con mp4a). Antes se comparaba el ANCHO contra 720
+    // (un 720p mide 1280 de ancho): casi nunca había progresivo y
+    // se caía al manifiesto DASH/HLS, que sin soporte en el motor
+    // dejaba el video mudo. Ahora manda el ALTO.
     final videoFormats = formats.where((format) {
       final mime = _asString(format['mimeType']);
-      final width = _asInt(format['width']);
+      final height = _asInt(format['height']);
       return mime.startsWith('video/') &&
           _nonBlank(format['url']) != null &&
-          width >= 1 &&
-          width <= 720 &&
+          height >= 1 &&
+          height <= 720 &&
           mime.contains('mp4a');
     }).toList();
     if (videoFormats.isNotEmpty) {
       final best = videoFormats.reduce(
-        (a, b) => _asInt(a['width']) >= _asInt(b['width']) ? a : b,
+        (a, b) => _asInt(a['height']) >= _asInt(b['height']) ? a : b,
       );
       return PlayerUrl(_asString(best['url']));
     }
     final manifest =
         _nonBlank(streamingData['dashManifestUrl']) ??
         _nonBlank(streamingData['hlsManifestUrl']);
-    return manifest == null
+    if (manifest != null) return PlayerUrl(manifest);
+    // Sin progresivo ni manifiesto: al menos el audio suena (nunca
+    // un video mudo); la portada sigue en pantalla.
+    final audio = formats.where(
+      (format) =>
+          _asString(format['mimeType']).startsWith('audio/') &&
+          _nonBlank(format['url']) != null,
+    );
+    final audioUrl = audio.isEmpty
+        ? null
+        : _nonBlank(
+            audio.reduce(
+              (a, b) => _asInt(a['bitrate']) >= _asInt(b['bitrate']) ? a : b,
+            )['url'],
+          );
+    return audioUrl == null
         ? PlayerNoUrl('OK sin video progresivo (${formats.length} formatos)')
-        : PlayerUrl(manifest);
+        : PlayerUrl(audioUrl);
   }
 
   /// Solo los motivos que prueban que la rola no se puede
@@ -1814,17 +1832,17 @@ class InnerTubeClient {
     this.authHeadersProvider,
     this.onAuthRejected,
   }) : _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              connectTimeout: const Duration(seconds: 15),
-              receiveTimeout: const Duration(seconds: 15),
-              // El estado HTTP se revisa a mano, como en el Kotlin:
-              // un 4xx de youtubei es un fallo del método, no una
-              // excepción de Dio que haya que desenvolver.
-              validateStatus: (_) => true,
-            ),
-          );
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 15),
+               receiveTimeout: const Duration(seconds: 15),
+               // El estado HTTP se revisa a mano, como en el Kotlin:
+               // un 4xx de youtubei es un fallo del método, no una
+               // excepción de Dio que haya que desenvolver.
+               validateStatus: (_) => true,
+             ),
+           );
 
   final Dio _dio;
   final String hl;
@@ -1925,9 +1943,7 @@ class InnerTubeClient {
     bool authenticated = true,
   }) async {
     try {
-      final auth = authenticated
-          ? await authHeadersProvider?.call()
-          : null;
+      final auth = authenticated ? await authHeadersProvider?.call() : null;
       final response = await _dio.post<dynamic>(
         'https://music.youtube.com/youtubei/v1/$endpoint?key=$_youtubeiKey',
         data: body,
@@ -1940,9 +1956,7 @@ class InnerTubeClient {
       );
       return (
         status: response.statusCode ?? 0,
-        root: response.statusCode == 200
-            ? _decodeJsonMap(response.data)
-            : null,
+        root: response.statusCode == 200 ? _decodeJsonMap(response.data) : null,
       );
     } on DioException {
       return (status: 0, root: null);
@@ -1958,11 +1972,7 @@ class InnerTubeClient {
     JsonMap body, {
     CancelToken? cancelToken,
   }) async {
-    final first = await _postMusicRaw(
-      endpoint,
-      body,
-      cancelToken: cancelToken,
-    );
+    final first = await _postMusicRaw(endpoint, body, cancelToken: cancelToken);
     if (first.root != null) return first.root;
     if (first.status == 400 || first.status == 401 || first.status == 403) {
       await onAuthRejected?.call();

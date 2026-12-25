@@ -3188,6 +3188,38 @@ class WindowsHost extends HostChannel {
     await _openTrack(0, generation: generation, isVideo: isVideo);
   }
 
+  /// +134: convierte la pista actual a video/canción en el mismo
+  /// segundo, conservando el resto de la cola.
+  @override
+  Future<bool> switchCurrentTrack(
+    MediaItem media, {
+    required bool isVideo,
+    required int positionMs,
+  }) async {
+    await _ensureState();
+    if (_currentIndex < 0 || _currentIndex >= _queue.length) return false;
+    final wasPlaying = _engine?.playing ?? false;
+    final target = media.copyWith(
+      isVideo: isVideo,
+      kind: isVideo ? 'video' : 'song',
+    );
+    _queue = <MediaItem>[
+      ..._queue.sublist(0, _currentIndex),
+      target,
+      ..._queue.sublist(_currentIndex + 1),
+    ];
+    if (!_shuffle) _originalQueue = List<MediaItem>.of(_queue);
+    final generation = ++_playGeneration;
+    await _openTrack(
+      _currentIndex,
+      generation: generation,
+      isVideo: isVideo,
+      startAt: Duration(milliseconds: positionMs),
+      autoplay: wasPlaying,
+    );
+    return _playbackError == null;
+  }
+
   @override
   Future<bool> playNext(MediaItem media) async {
     await _ensureState();
@@ -3274,6 +3306,7 @@ class WindowsHost extends HostChannel {
     required int generation,
     bool? isVideo,
     Duration startAt = Duration.zero,
+    bool autoplay = true,
   }) async {
     if (index < 0 || index >= _queue.length) return;
     _currentIndex = index;
@@ -3338,7 +3371,13 @@ class WindowsHost extends HostChannel {
       await engine.setVolume(_volume);
       await engine.setRate(_speed);
       if (startAt > Duration.zero) await engine.seek(startAt);
-      await engine.play();
+      // +134: convertir a video/canción en pausa se queda en
+      // pausa, en el mismo segundo.
+      if (autoplay) {
+        await engine.play();
+      } else {
+        await engine.pause();
+      }
       _isLoadingStream = false;
       unawaited(
         logLine(
