@@ -364,6 +364,12 @@ class PlayerManager(private val context: Context) {
         if (max <= 0) return 1f
         return am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
     }
+    // +134: _state/state ANTES del init y del volumeObserver que lo
+    // usan (Kotlin inicializa en orden textual; regresión de +132:
+    // el init tocaba _state declarado ~100 líneas abajo y no
+    // compilaba). Nace ya con el volumen del sistema.
+    private val _state = MutableStateFlow(PlayerState(volume = systemVolumeFraction()))
+    val state: StateFlow<PlayerState> = _state.asStateFlow()
     private val volumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
             val fraction = systemVolumeFraction()
@@ -375,7 +381,6 @@ class PlayerManager(private val context: Context) {
         }
     }
     init {
-        _state.update { it.copy(volume = systemVolumeFraction()) }
         runCatching {
             context.contentResolver.registerContentObserver(
                 Settings.System.CONTENT_URI, true, volumeObserver)
@@ -481,9 +486,6 @@ class PlayerManager(private val context: Context) {
             }
         }
     }
-
-    private val _state = MutableStateFlow(PlayerState())
-    val state: StateFlow<PlayerState> = _state.asStateFlow()
 
     // La posición va en su propio flujo (v1.8): el ticker la actualiza
     // cada 500 ms y SOLO el slider/la hora del reproductor la leen. Si
