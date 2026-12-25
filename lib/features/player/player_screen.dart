@@ -449,10 +449,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final song = _currentItem(player);
       snack(strings.searchingOfficialVideo);
       MediaItem? official;
-      for (final query in <String>[
+      // +135: consultas de la simple a la específica; con solo
+      // «official video» videos reales no salían en Videos.
+      final firstArtist = song.artists.isNotEmpty
+          ? song.artists.first.name
+          : song.channel.split(',').first.trim();
+      final queries = <String>{
+        '${song.channel} ${song.title}',
+        '${song.title} ${song.channel} video oficial',
         '${song.channel} ${song.title} official video',
+        '$firstArtist ${song.title} official video',
         '${song.channel} ${song.title} visualizer',
-      ]) {
+        '${song.title} visualizer oficial',
+      };
+      for (final query in queries) {
         final results = await host.searchYtmusicCategorized(query, limit: 40);
         official = pickOfficialVideo(song, results.videos);
         if (official != null) break;
@@ -645,7 +655,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                             // detrás de los controles y rompía el
                             // acomodo; la portada nítida vive en su
                             // columna.
-                            sharpOpacity: isDesktopPlatform || isLandscape
+                            // +135: en video, fondo desenfocado sin
+                            // portada nítida atrás del video.
+                            sharpOpacity:
+                                isDesktopPlatform ||
+                                    isLandscape ||
+                                    (_videoMode && player.isVideo)
                                 ? 0
                                 : 1 - progress.clamp(0.0, 1.0) * 0.9,
                             nextThumbnailUrl: mix.$1 ? mix.$2 : null,
@@ -1412,19 +1427,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               : PlayerPanel.queue,
                         ),
                       ),
-                      const SizedBox(width: 24),
-                      // +134: convertir a video oficial / volver a
-                      // la canción, mismo segundo.
-                      _LandscapePanelButton(
-                        tooltip: _videoMode
-                            ? context.s.backToSong
-                            : context.s.watchVideo,
-                        icon: _videoMode
-                            ? CupertinoIcons.music_note
-                            : CupertinoIcons.play_rectangle,
-                        active: _videoMode,
-                        onPressed: () => unawaited(_toggleVideoMode()),
-                      ),
                     ],
                   ),
                 ],
@@ -2077,26 +2079,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         showAudioOutputSheet(context, ref);
                       },
                     ),
-                    // +134: convertir a video oficial / volver a
-                    // la canción, mismo segundo.
-                    IconButton(
-                      tooltip: _videoMode
-                          ? context.s.backToSong
-                          : context.s.watchVideo,
-                      color: Colors.white,
-                      style: IconButton.styleFrom(
-                        backgroundColor: _videoMode
-                            ? Colors.white.withValues(alpha: 0.16)
-                            : Colors.transparent,
-                      ),
-                      icon: PocoyiIcon(
-                        _videoMode
-                            ? CupertinoIcons.music_note
-                            : CupertinoIcons.play_rectangle,
-                        size: 27,
-                      ),
-                      onPressed: () => unawaited(_toggleVideoMode()),
-                    ),
                     IconButton(
                       tooltip: context.s.upNext,
                       color: Colors.white,
@@ -2257,6 +2239,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       ],
       groups: <List<MornyeMenuAction>>[
         <MornyeMenuAction>[
+          // +135: convertir va en el menú ⋯, no en la fila
+          // inferior (orden de Linejaque).
+          MornyeMenuAction(
+            icon: _videoMode
+                ? CupertinoIcons.music_note
+                : CupertinoIcons.play_rectangle,
+            label: _videoMode ? context.s.backToSong : context.s.watchVideo,
+            selected: _videoMode,
+            onPressed: () => unawaited(_toggleVideoMode()),
+          ),
           MornyeMenuAction(
             icon: CupertinoIcons.antenna_radiowaves_left_right,
             label: player.radioActive
