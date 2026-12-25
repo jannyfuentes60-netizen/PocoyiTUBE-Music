@@ -4150,26 +4150,43 @@ class YoutubeDlRepository(
                 AppLog.logAction(context, "${client.tag} stream: sin audio con URL (${elapsed}ms)")
                 return PlayerOutcome.NoUrl
             } else {
-                // Video: progresivo ≤720p con audio (mimeType con mp4a) y URL.
+                // +134 video CON audio: progresivo ≤720p con pista
+                // de audio (mimeType con mp4a). Antes se comparaba
+                // el ANCHO contra 720 (un 720p mide 1280 de ancho):
+                // casi nunca había progresivo y se caía al
+                // manifiesto DASH/HLS, que sin media3-dash/hls no
+                // se reproducía y el video quedaba mudo. Ahora
+                // manda el ALTO y el manifiesto sí se reproduce.
                 val video = formats.filter {
                     val mime = it.optString("mimeType")
                     mime.startsWith("video/") && it.optString("url").isNotBlank() &&
-                        it.optInt("width", 0) in 1..720 && mime.contains("mp4a")
-                }.maxByOrNull { it.optInt("width") }
+                        it.optInt("height", 0) in 1..720 && mime.contains("mp4a")
+                }.maxByOrNull { it.optInt("height") }
                 val videoUrl = video?.optString("url")
                 if (!videoUrl.isNullOrBlank()) {
                     AppLog.logAction(
                         context,
-                        "${client.tag} video: ${video.optInt("width")}p en ${elapsed}ms"
+                        "${client.tag} video: ${video.optInt("height")}p con audio en ${elapsed}ms"
                     )
                     return PlayerOutcome.Url(videoUrl)
                 }
-                // Sin progresivo: manifest DASH o HLS (ExoPlayer los reproduce).
+                // Sin progresivo: manifest DASH o HLS (video+audio
+                // adaptativo; media3-dash/hls desde +134).
                 val manifest = sd.optString("dashManifestUrl").takeIf { it.isNotBlank() }
                     ?: sd.optString("hlsManifestUrl").takeIf { it.isNotBlank() }
                 if (manifest != null) {
                     AppLog.logAction(context, "${client.tag} video: manifest en ${elapsed}ms")
                     return PlayerOutcome.Url(manifest)
+                }
+                // Sin progresivo ni manifiesto: al menos el audio
+                // suena; nunca un video mudo.
+                val audioFallback = formats.filter {
+                    it.optString("mimeType").startsWith("audio/") &&
+                        it.optString("url").isNotBlank()
+                }.maxByOrNull { it.optInt("bitrate") }?.optString("url")
+                if (!audioFallback.isNullOrBlank()) {
+                    AppLog.logAction(context, "${client.tag} video: solo audio (sin progresivo) en ${elapsed}ms")
+                    return PlayerOutcome.Url(audioFallback)
                 }
                 AppLog.logAction(context, "${client.tag} video: sin formato con URL (${elapsed}ms)")
                 return PlayerOutcome.NoUrl
