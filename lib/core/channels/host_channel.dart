@@ -536,6 +536,30 @@ class HostChannel {
     return result ?? false;
   }
 
+  /// +134: convierte la pista que suena a video (o de vuelta a
+  /// canción) conservando cola y posición en el mismo segundo.
+  /// [media] es el destino ya elegido (video oficial o la canción
+  /// original); [isVideo] manda el tipo de stream a resolver.
+  Future<bool> switchCurrentTrack(
+    MediaItem media, {
+    required bool isVideo,
+    required int positionMs,
+  }) async {
+    final result =
+        await _call<bool>('switchCurrentTrack', <String, dynamic>{
+          ...media.toJson(),
+          'isVideo': isVideo,
+          'positionMs': positionMs,
+        }).timeout(
+          const Duration(seconds: 30),
+          onTimeout: () {
+            lastError = 'YouTube Music tardó demasiado en responder';
+            return null;
+          },
+        );
+    return result ?? false;
+  }
+
   /// Sale de la radio: la cola que ya está sigue sonando y el
   /// autoplay normal retoma el relleno.
   Future<void> stopRadio() => _call<void>('stopRadio');
