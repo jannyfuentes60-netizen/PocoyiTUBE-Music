@@ -19,20 +19,52 @@ import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../../widgets/material_refresh.dart';
+import '../../widgets/material_shapes.dart';
 import '../../widgets/pocoyi_icon.dart';
 
-/// +137 Biblioteca Material agrupada: en Material cada fila de
-/// lista va dentro de la tarjeta agrupada de radio grande
-/// (primera/última redondean, divisor con sangría); en vidrio la
-/// fila va tal cual, sin caja. La lista sigue perezosa.
+/// +139 Biblioteca Material, lista conectada de Mornye 5.6.1:
+/// cada fila es su propia superficie tranquila separada por 2 dp,
+/// esquinas externas de tarjeta (20) e internas cerradas (4), sin
+/// divisor ni borde. En vidrio la fila va tal cual, sin caja. La
+/// lista sigue perezosa (el extent suma los 2 dp en Material).
 Widget _maybeGrouped(
   BuildContext context, {
   required int index,
   required int count,
   required Widget child,
-}) => isMaterialExpressive(context)
-    ? MaterialGroupedRow(index: index, count: count, child: child)
-    : child;
+}) {
+  if (!isMaterialExpressive(context)) return child;
+  final scheme = Theme.of(context).colorScheme;
+  final dark = scheme.brightness == Brightness.dark;
+  const outer = Radius.circular(20);
+  const inner = Radius.circular(4);
+  return Padding(
+    padding: EdgeInsets.fromLTRB(16, index == 0 ? 0 : 2, 16, 0),
+    child: Material(
+      color: Color.alphaBlend(
+        (dark ? Colors.white : Colors.black).withValues(
+          alpha: dark ? 0.05 : 0.04,
+        ),
+        scheme.surface,
+      ),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: index == 0 ? outer : inner,
+          bottom: index >= count - 1 ? outer : inner,
+        ),
+      ),
+      child: child,
+    ),
+  );
+}
+
+/// Etiqueta corta según el idioma de la app (español neutro).
+String _label(BuildContext context, String es, String en) =>
+    Localizations.localeOf(context).languageCode == 'en' ? en : es;
+
+/// Una estadística de cabecera de Biblioteca.
+typedef _LibraryStatData = ({IconData icon, String value, String label});
 
 class _LibraryPageScaffold extends StatelessWidget {
   const _LibraryPageScaffold({
@@ -42,6 +74,7 @@ class _LibraryPageScaffold extends StatelessWidget {
     this.onFilter,
     this.filterActive = false,
     this.filterSliver,
+    this.stats = const <_LibraryStatData>[],
   });
 
   final String title;
@@ -53,6 +86,10 @@ class _LibraryPageScaffold extends StatelessWidget {
   final VoidCallback? onFilter;
   final bool filterActive;
   final Widget? filterSliver;
+
+  /// +139 Material: estadísticas reales de la página como fact
+  /// tiles tranquilos bajo la cabecera. En vidrio no se pintan.
+  final List<_LibraryStatData> stats;
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +109,27 @@ class _LibraryPageScaffold extends StatelessWidget {
           ?filterSliver,
           // +137 Material: aire antes de la primera tarjeta
           // agrupada; en vidrio la lista va pegada como siempre.
-          if (isMaterialExpressive(context))
+          if (isMaterialExpressive(context) && stats.isNotEmpty)
+            SliverToBoxAdapter(
+              child: MaterialEntrance(
+                index: 0,
+                id: 'library-stats-$title',
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                  child: Row(
+                    children: <Widget>[
+                      for (var i = 0; i < stats.length; i++)
+                        _LibraryStat(
+                          data: stats[i],
+                          first: i == 0,
+                          last: i == stats.length - 1,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else if (isMaterialExpressive(context))
             const SliverToBoxAdapter(child: SizedBox(height: 10)),
           ...children,
           const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
@@ -95,23 +152,20 @@ class _EmptyLibrary extends StatelessWidget {
     final content = Column(
       children: <Widget>[
         if (material)
-          Container(
-            width: 76,
-            height: 76,
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(36),
-                topRight: Radius.circular(16),
-                bottomLeft: Radius.circular(16),
-                bottomRight: Radius.circular(36),
+          Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              MaterialShape(
+                kind: MaterialShapeKind.scallop,
+                color: scheme.primaryContainer.withValues(alpha: 0.65),
+                size: 84,
               ),
-            ),
-            child: Icon(
-              Icons.library_music,
-              size: 36,
-              color: scheme.onPrimaryContainer,
-            ),
+              Icon(
+                Icons.library_music,
+                size: 34,
+                color: scheme.onPrimaryContainer,
+              ),
+            ],
           )
         else
           PocoyiIcon(
@@ -142,10 +196,14 @@ class _EmptyLibrary extends StatelessWidget {
     if (material) {
       return Padding(
         padding: const EdgeInsets.only(top: 16),
-        child: MaterialGroupedBox(
-          radius: 32,
-          padding: const EdgeInsets.all(28),
-          child: content,
+        child: MaterialEntrance(
+          index: 1,
+          id: 'library-empty-$title',
+          child: MaterialGroupedBox(
+            radius: 20,
+            padding: const EdgeInsets.all(28),
+            child: content,
+          ),
         ),
       );
     }
@@ -247,24 +305,28 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
     await _loadAccount();
   }
 
-  Widget _sectionHeader(String title) => Builder(
+  Widget _sectionHeader(String title, {int entranceIndex = 1}) => Builder(
     builder: (context) {
       final material = isMaterialExpressive(context);
-      return Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          material ? 22 : 18,
-          20,
-          material ? 12 : 6,
-        ),
-        child: Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: material ? 21 : 18,
-              fontWeight: FontWeight.w700,
-              letterSpacing: material ? -0.2 : 0,
+      return MaterialEntrance(
+        index: entranceIndex,
+        id: 'library-section-$title',
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            material ? 22 : 18,
+            20,
+            material ? 12 : 6,
+          ),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: material ? 21 : 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: material ? -0.2 : 0,
+              ),
             ),
           ),
         ),
@@ -291,6 +353,24 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
     final material = isMaterialExpressive(context);
     return _LibraryPageScaffold(
       title: context.s.myPlaylists,
+      stats: <_LibraryStatData>[
+        (
+          icon: Icons.cloud_outlined,
+          value: _loadingAccount ? '…' : '${_accountPlaylists?.length ?? 0}',
+          label: _label(context, 'En tu cuenta', 'In your account'),
+        ),
+        (
+          icon: Icons.library_music_outlined,
+          value: '${library.playlists.length}',
+          label: _label(context, 'Locales', 'Local'),
+        ),
+        (
+          icon: Icons.queue_music,
+          value:
+              '${library.playlists.fold<int>(0, (sum, playlist) => sum + playlist.tracks.length)}',
+          label: context.s.songs,
+        ),
+      ],
       onFilter: toggleListFilter,
       filterActive: filterOpen,
       filterSliver: listFilterSliver(),
@@ -366,7 +446,8 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
           )
         else
           SliverFixedExtentList.builder(
-            itemExtent: SongRow.height,
+            itemExtent:
+                SongRow.height + (isMaterialExpressive(context) ? 2 : 0),
             addAutomaticKeepAlives: false,
             itemCount: visibleAccount.length,
             itemBuilder: (context, index) {
@@ -447,7 +528,9 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
             ),
           ),
         ),
-        SliverToBoxAdapter(child: _sectionHeader(context.s.playlistsLocal)),
+        SliverToBoxAdapter(
+          child: _sectionHeader(context.s.playlistsLocal, entranceIndex: 2),
+        ),
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
@@ -496,7 +579,8 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
           )
         else
           SliverFixedExtentList.builder(
-            itemExtent: SongRow.height,
+            itemExtent:
+                SongRow.height + (isMaterialExpressive(context) ? 2 : 0),
             addAutomaticKeepAlives: false,
             itemCount: visibleLocal.length,
             itemBuilder: (context, index) {
@@ -522,11 +606,9 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
                           width: 56,
                           height: 56,
                           decoration: BoxDecoration(
-                            color: material
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHigh,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHigh,
                             borderRadius: BorderRadius.circular(
                               material ? 18 : 10,
                             ),
@@ -536,9 +618,7 @@ class _UserPlaylistsPageState extends ConsumerState<UserPlaylistsPage>
                                 ? Icons.library_music
                                 : CupertinoIcons.music_note_list,
                             color: material
-                                ? Theme.of(context)
-                                      .colorScheme
-                                      .onPrimaryContainer
+                                ? Theme.of(context).colorScheme.onSurfaceVariant
                                 : null,
                           ),
                         )
@@ -673,11 +753,36 @@ class _RecommendedPickerState extends State<_RecommendedPicker> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '${context.s.recommendedSongs} • ${widget.playlistName}',
-                ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      '${context.s.recommendedSongs} • ${widget.playlistName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (material)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${_selected.length}',
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
             Expanded(
@@ -687,7 +792,7 @@ class _RecommendedPickerState extends State<_RecommendedPicker> {
                   top: material ? 4 : 0,
                   bottom: material ? 12 : 0,
                 ),
-                itemExtent: 72,
+                itemExtent: material ? 74 : 72,
                 itemCount: widget.songs.length,
                 itemBuilder: (context, index) {
                   final song = widget.songs[index];
@@ -800,6 +905,24 @@ class _SavedItemsPageState extends ConsumerState<SavedItemsPage>
     final songQueue = items.where((e) => e.browseId == null).toList();
     return _LibraryPageScaffold(
       title: wishlist ? context.s.wishlist : context.s.favorites,
+      stats: <_LibraryStatData>[
+        (
+          icon: wishlist ? Icons.favorite_border : Icons.star_border,
+          value: '${items.length}',
+          label: wishlist ? context.s.wishlist : context.s.favorites,
+        ),
+        (
+          icon: Icons.music_note_outlined,
+          value: '${items.where((item) => item.browseId == null).length}',
+          label: context.s.songs,
+        ),
+        (
+          icon: Icons.people_outline,
+          value:
+              '${items.map((item) => item.channel.trim().toLowerCase()).where((channel) => channel.isNotEmpty).toSet().length}',
+          label: context.s.artists,
+        ),
+      ],
       onFilter: toggleListFilter,
       filterActive: filterOpen,
       filterSliver: listFilterSliver(),
@@ -820,7 +943,8 @@ class _SavedItemsPageState extends ConsumerState<SavedItemsPage>
           )
         else
           SliverFixedExtentList.builder(
-            itemExtent: SongRow.height,
+            itemExtent:
+                SongRow.height + (isMaterialExpressive(context) ? 2 : 0),
             addAutomaticKeepAlives: false,
             itemCount: visible.length,
             itemBuilder: (context, index) {
@@ -907,6 +1031,24 @@ class _LibraryArtistsPageState extends ConsumerState<LibraryArtistsPage>
     final visible = filterMediaItems(artists, filterQuery);
     return _LibraryPageScaffold(
       title: context.s.artists,
+      stats: <_LibraryStatData>[
+        (
+          icon: Icons.people_outline,
+          value: '${artists.length}',
+          label: context.s.artists,
+        ),
+        (
+          icon: Icons.image_outlined,
+          value:
+              '${artists.where((artist) => (artist.thumbnailUrl ?? '').isNotEmpty).length}',
+          label: _label(context, 'Con foto', 'With photo'),
+        ),
+        (
+          icon: Icons.open_in_new,
+          value: '${artists.where((artist) => artist.browseId != null).length}',
+          label: _label(context, 'Con página', 'With page'),
+        ),
+      ],
       onFilter: toggleListFilter,
       filterActive: filterOpen,
       filterSliver: listFilterSliver(),
@@ -927,7 +1069,8 @@ class _LibraryArtistsPageState extends ConsumerState<LibraryArtistsPage>
           )
         else
           SliverFixedExtentList.builder(
-            itemExtent: SongRow.height,
+            itemExtent:
+                SongRow.height + (isMaterialExpressive(context) ? 2 : 0),
             addAutomaticKeepAlives: false,
             itemCount: visible.length,
             itemBuilder: (context, index) {
@@ -1016,6 +1159,25 @@ class _LibraryAlbumsPageState extends ConsumerState<LibraryAlbumsPage>
     final visible = filterMediaItems(albums, filterQuery);
     return _LibraryPageScaffold(
       title: context.s.albums,
+      stats: <_LibraryStatData>[
+        (
+          icon: Icons.album_outlined,
+          value: '${albums.length}',
+          label: context.s.albums,
+        ),
+        (
+          icon: Icons.people_outline,
+          value:
+              '${albums.map((album) => album.channel.trim().toLowerCase()).where((channel) => channel.isNotEmpty).toSet().length}',
+          label: context.s.artists,
+        ),
+        (
+          icon: Icons.calendar_today_outlined,
+          value:
+              '${albums.map((album) => album.year).whereType<int>().toSet().length}',
+          label: _label(context, 'Años', 'Years'),
+        ),
+      ],
       onFilter: toggleListFilter,
       filterActive: filterOpen,
       filterSliver: listFilterSliver(),
@@ -1036,7 +1198,8 @@ class _LibraryAlbumsPageState extends ConsumerState<LibraryAlbumsPage>
           )
         else
           SliverFixedExtentList.builder(
-            itemExtent: SongRow.height,
+            itemExtent:
+                SongRow.height + (isMaterialExpressive(context) ? 2 : 0),
             addAutomaticKeepAlives: false,
             itemCount: visible.length,
             itemBuilder: (context, index) {
@@ -1094,8 +1257,39 @@ class _LibrarySongsPageState extends ConsumerState<LibrarySongsPage>
               .where((d) => mediaMatchesFilter(d.toMediaItem(), filterQuery))
               .toList()
         : downloads;
+    final totalDurationMs = downloads.fold<int>(
+      0,
+      (sum, download) =>
+          sum + ((download.durationMs ?? 0) > 0 ? download.durationMs! : 0),
+    );
     return _LibraryPageScaffold(
       title: context.s.songs,
+      stats: <_LibraryStatData>[
+        (
+          icon: Icons.download_done_outlined,
+          value: '${downloads.length}',
+          label: context.s.downloaded,
+        ),
+        (
+          icon: Icons.people_outline,
+          value:
+              '${downloads.map((download) => download.channel.trim().toLowerCase()).where((channel) => channel.isNotEmpty).toSet().length}',
+          label: context.s.artists,
+        ),
+        if (totalDurationMs > 0)
+          (
+            icon: Icons.schedule,
+            value: '${(totalDurationMs / 60000).round()} min',
+            label: _label(context, 'Duración', 'Duration'),
+          )
+        else
+          (
+            icon: Icons.audio_file_outlined,
+            value:
+                '${downloads.map((download) => download.format?.toLowerCase()).whereType<String>().toSet().length}',
+            label: _label(context, 'Formatos', 'Formats'),
+          ),
+      ],
       onFilter: toggleListFilter,
       filterActive: filterOpen,
       filterSliver: listFilterSliver(),
@@ -1116,7 +1310,8 @@ class _LibrarySongsPageState extends ConsumerState<LibrarySongsPage>
           )
         else
           SliverFixedExtentList.builder(
-            itemExtent: SongRow.height,
+            itemExtent:
+                SongRow.height + (isMaterialExpressive(context) ? 2 : 0),
             addAutomaticKeepAlives: false,
             itemCount: visible.length,
             itemBuilder: (context, index) {
@@ -1143,6 +1338,73 @@ class _LibrarySongsPageState extends ConsumerState<LibrarySongsPage>
             },
           ),
       ],
+    );
+  }
+}
+
+/// Fact tile tranquilo de Biblioteca (+139, Mornye 5.6.1):
+/// surfaceContainerHigh, valor 16.5 w600, etiqueta 13, esquinas
+/// conectadas 26/6 y hueco de 3.
+class _LibraryStat extends StatelessWidget {
+  const _LibraryStat({
+    required this.data,
+    required this.first,
+    required this.last,
+  });
+
+  final _LibraryStatData data;
+  final bool first;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    const outer = Radius.circular(26);
+    const inner = Radius.circular(6);
+    return Expanded(
+      child: Container(
+        margin: EdgeInsets.only(left: first ? 0 : 3),
+        constraints: const BoxConstraints(minHeight: 70),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.only(
+            topLeft: first ? outer : inner,
+            bottomLeft: first ? outer : inner,
+            topRight: last ? outer : inner,
+            bottomRight: last ? outer : inner,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(data.icon, size: 18, color: scheme.onSurfaceVariant),
+            const SizedBox(height: 4),
+            Text(
+              data.value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 16.5,
+                height: 22 / 16.5,
+                letterSpacing: -0.1,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              data.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                height: 18 / 13,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
