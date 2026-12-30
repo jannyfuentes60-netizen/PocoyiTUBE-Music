@@ -12,11 +12,13 @@ import '../../core/providers/providers.dart';
 import '../../widgets/bottom_clearance.dart';
 import '../../widgets/desktop_platform.dart';
 import '../../core/models/navigation_args.dart';
+import '../../core/theme/material_expressive_theme.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/collection_chrome.dart';
 import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/list_filter.dart';
+import '../../widgets/material_refresh.dart';
 import '../../widgets/mornye_menu.dart';
 import '../../widgets/profile_glass_button.dart';
 import '../../widgets/song_actions.dart';
@@ -52,6 +54,10 @@ class DownloadsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // +139 Material moderno (lenguaje Mornye 5.6.1) solo en
+    // Material; el vidrio queda tal cual.
+    final material = isMaterialExpressive(context);
+    final theme = Theme.of(context);
     // Solo el estado de la vista (loading/error/empty/data): un tick
     // de progreso no cambia este String, así que no reconstruye nada.
     final viewState = ref.watch(
@@ -90,9 +96,10 @@ class DownloadsScreen extends ConsumerWidget {
             SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.only(
-                  top: MediaQuery.paddingOf(context).top + 6,
+                  top: MediaQuery.paddingOf(context).top + (material ? 12 : 6),
                   bottom: 16,
-                  left: 20,
+                  // Mornye Material: título en el margen de contenido 24.
+                  left: material ? 24 : 20,
                   // Hueco para la personita pegada arriba a la derecha.
                   right: isDesktopPlatform ? 12 : 76,
                 ),
@@ -102,22 +109,41 @@ class DownloadsScreen extends ConsumerWidget {
                     context.s.library,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: PocoyiDesign.tabTitle.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
+                    // Título de página Material de Mornye: 34/40,
+                    // negrita y tracking cerrado.
+                    style: material
+                        ? theme.textTheme.displaySmall?.copyWith(
+                            fontSize: 34,
+                            height: 40 / 34,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.8,
+                          )
+                        : PocoyiDesign.tabTitle.copyWith(
+                            color: theme.colorScheme.onSurface,
+                          ),
                   ),
                 ),
               ),
             ),
-            const SliverToBoxAdapter(child: _WrappedLibraryShelf()),
+            const SliverToBoxAdapter(
+              child: MaterialEntrance(
+                index: 0,
+                id: 'library:wrapped',
+                child: _WrappedLibraryShelf(),
+              ),
+            ),
             SliverToBoxAdapter(
               child: _LibraryOverviewRows(activeDownloads: activeCount),
             ),
             switch (viewState) {
-              'loading' => const SliverToBoxAdapter(
+              'loading' => SliverToBoxAdapter(
                 child: SizedBox(
                   height: 240,
-                  child: Center(child: CupertinoActivityIndicator(radius: 13)),
+                  child: Center(
+                    child: material
+                        ? const CircularProgressIndicator()
+                        : const CupertinoActivityIndicator(radius: 13),
+                  ),
                 ),
               ),
               'error' => SliverToBoxAdapter(
@@ -154,6 +180,51 @@ class _EmptyDownloads extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (isMaterialExpressive(context)) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: scheme.secondaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.download_outlined,
+                    size: 28,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  context.s.noDownloadsYet,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  context.s.noDownloadsHint,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -274,35 +345,54 @@ class _LibraryOverviewRowsState extends ConsumerState<_LibraryOverviewRows>
     );
   }
 
-  List<({IconData icon, String label, String? route, int badge})> _rows(
-    BuildContext context,
-    UserLibraryState library,
-  ) => <({IconData icon, String label, String? route, int badge})>[
-    (
-      icon: CupertinoIcons.music_note_list,
-      label: context.s.playlists,
-      route: '/playlists',
-      badge: library.playlists.length,
-    ),
-    (
-      icon: CupertinoIcons.mic,
-      label: context.s.artists,
-      route: '/library-artists',
-      badge: 0,
-    ),
-    (
-      icon: CupertinoIcons.square_stack,
-      label: context.s.albums,
-      route: '/library-albums',
-      badge: 0,
-    ),
-    (
-      icon: CupertinoIcons.music_note,
-      label: context.s.songs,
-      route: '/library-songs',
-      badge: 0,
-    ),
-  ];
+  List<
+    ({
+      IconData icon,
+      IconData materialIcon,
+      String label,
+      String? route,
+      int badge,
+    })
+  >
+  _rows(BuildContext context, UserLibraryState library) =>
+      <
+        ({
+          IconData icon,
+          IconData materialIcon,
+          String label,
+          String? route,
+          int badge,
+        })
+      >[
+        (
+          icon: CupertinoIcons.music_note_list,
+          materialIcon: Icons.queue_music,
+          label: context.s.playlists,
+          route: '/playlists',
+          badge: library.playlists.length,
+        ),
+        (
+          icon: CupertinoIcons.mic,
+          materialIcon: Icons.mic_none,
+          label: context.s.artists,
+          route: '/library-artists',
+          badge: 0,
+        ),
+        (
+          icon: CupertinoIcons.square_stack,
+          materialIcon: Icons.album_outlined,
+          label: context.s.albums,
+          route: '/library-albums',
+          badge: 0,
+        ),
+        (
+          icon: CupertinoIcons.music_note,
+          materialIcon: Icons.music_note_outlined,
+          label: context.s.songs,
+          route: '/library-songs',
+          badge: 0,
+        ),
+      ];
   @override
   Widget build(BuildContext context) {
     final library = ref.watch(userLibraryProvider);
@@ -310,6 +400,7 @@ class _LibraryOverviewRowsState extends ConsumerState<_LibraryOverviewRows>
       for (final row in _rows(context, library))
         _LibrarySectionRow(
           icon: row.icon,
+          materialIcon: row.materialIcon,
           label: row.label,
           badge: row.badge,
           onOpen: () {
@@ -320,6 +411,7 @@ class _LibraryOverviewRowsState extends ConsumerState<_LibraryOverviewRows>
         ),
       _LibrarySectionRow(
         icon: CupertinoIcons.arrow_down_circle,
+        materialIcon: Icons.downloading_outlined,
         label: context.s.downloads,
         badge: widget.activeDownloads,
         onOpen: () {
@@ -329,17 +421,36 @@ class _LibraryOverviewRowsState extends ConsumerState<_LibraryOverviewRows>
       ),
       _LibrarySectionRow(
         icon: CupertinoIcons.star,
+        materialIcon: Icons.star_border,
         label: context.s.favorites,
         badge: library.favorites.length,
         onOpen: () => context.push('/favorites'),
       ),
       _LibrarySectionRow(
         icon: CupertinoIcons.heart,
+        materialIcon: Icons.favorite_border,
         label: context.s.wishlist,
         badge: library.wishlist.length,
         onOpen: () => context.push('/wishlist'),
       ),
     ];
+    if (isMaterialExpressive(context)) {
+      // Biblioteca Material de Mornye: filas planas sobre la
+      // superficie, margen 20, sin cajas; la calma es el diseño.
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Column(
+          children: <Widget>[
+            for (var i = 0; i < rows.length; i++)
+              MaterialEntrance(
+                index: i + 1,
+                id: 'library:section:$i',
+                child: rows[i],
+              ),
+          ],
+        ),
+      );
+    }
     return Padding(
       // Padding exterior 8: 8 + padding interno 12 = margen 20 (Mornye).
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -358,12 +469,14 @@ class _LibraryOverviewRowsState extends ConsumerState<_LibraryOverviewRows>
 class _LibrarySectionRow extends StatelessWidget {
   const _LibrarySectionRow({
     required this.icon,
+    required this.materialIcon,
     required this.label,
     required this.onOpen,
     this.badge = 0,
   });
 
   final IconData icon;
+  final IconData materialIcon;
   final String label;
   final VoidCallback onOpen;
   final int badge;
@@ -371,6 +484,66 @@ class _LibrarySectionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (isMaterialExpressive(context)) {
+      // Fila de categoría Material de Mornye: icono primario 28,
+      // título 22, chevron tenue y divisor con sangría 48.
+      return Material(
+        type: MaterialType.transparency,
+        child: PocoyiPressable(
+          visualOnly: true,
+          pressedScale: 0.985,
+          highlightAlpha: 0.04,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            onTap: onOpen,
+            borderRadius: BorderRadius.circular(16),
+            splashColor: scheme.primary.withValues(alpha: 0.12),
+            highlightColor: Colors.transparent,
+            child: Stack(
+              children: <Widget>[
+                Positioned(
+                  left: 48,
+                  right: 0,
+                  bottom: 0,
+                  child: Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: scheme.outlineVariant,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(materialIcon, size: 28, color: scheme.primary),
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 22),
+                        ),
+                      ),
+                      if (badge > 0) ...<Widget>[
+                        Badge(label: Text('$badge')),
+                        const SizedBox(width: 12),
+                      ],
+                      Icon(
+                        Icons.chevron_right,
+                        size: 20,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Material(
       color: Colors.transparent,
       child: PocoyiPressable(
@@ -394,7 +567,11 @@ class _LibrarySectionRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 children: <Widget>[
-                  PocoyiIcon(icon, size: 26, color: theme.colorScheme.onSurface),
+                  PocoyiIcon(
+                    icon,
+                    size: 26,
+                    color: theme.colorScheme.onSurface,
+                  ),
                   const SizedBox(width: 13),
                   Expanded(
                     child: Text(
@@ -521,7 +698,9 @@ class _RecentlyAddedSectionState extends ConsumerState<_RecentlyAddedSection> {
       extra: LibrarySongArgs(
         downloadId: item.id,
         heroTag: heroTag,
-        heroFromRadius: PocoyiDesign.coverRadius,
+        heroFromRadius: isMaterialExpressive(context)
+            ? 16
+            : PocoyiDesign.coverRadius,
       ),
     );
   }
@@ -532,6 +711,7 @@ class _RecentlyAddedSectionState extends ConsumerState<_RecentlyAddedSection> {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
     final theme = Theme.of(context);
+    final material = isMaterialExpressive(context);
     final width = MediaQuery.sizeOf(context).width;
     // Teléfono: 2 columnas (Mornye). PC: columnas según el ancho
     // del contenido (la lateral ya restó lo suyo), portada cuadrada
@@ -539,8 +719,15 @@ class _RecentlyAddedSectionState extends ConsumerState<_RecentlyAddedSection> {
     final columns = isDesktopPlatform
         ? ((width - 280) / 230).floor().clamp(3, 6)
         : 2;
-    final tileWidth = (width - 40 - 20 * (columns - 1)) / columns;
-    final aspectRatio = tileWidth / (tileWidth + 64);
+    // Cuadrícula Material de Mornye: margen 16, hueco 12 y pie de
+    // dos líneas tranquilas (bodyMedium + bodySmall, 8 sobre el
+    // título). En vidrio, las medidas de siempre.
+    final tileWidth = material
+        ? (width - 32 - 12 * (columns - 1)) / columns
+        : (width - 40 - 20 * (columns - 1)) / columns;
+    final aspectRatio = material
+        ? tileWidth / (tileWidth + 48)
+        : tileWidth / (tileWidth + 64);
     // 5.0 fluidez: SliverGrid perezoso en vez de GridView shrinkWrap
     // dentro de la deslizada. El shrinkWrap construía TODAS las
     // celdas de completadas de golpe (con cientos de descargas, un
@@ -549,23 +736,39 @@ class _RecentlyAddedSectionState extends ConsumerState<_RecentlyAddedSection> {
     return SliverMainAxisGroup(
       slivers: <Widget>[
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-            child: Text(
-              context.s.addedRecently,
-              style: PocoyiDesign.sectionTitle.copyWith(
-                color: theme.colorScheme.onSurface,
+          child: MaterialEntrance(
+            index: 2,
+            id: 'library:recent-header',
+            child: Padding(
+              // Encabezado plano Material: titleLarge en el margen
+              // de contenido (24), 32 arriba y 12 abajo.
+              padding: EdgeInsets.fromLTRB(
+                material ? 24 : 20,
+                material ? 32 : 16,
+                20,
+                12,
+              ),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  context.s.addedRecently,
+                  style: material
+                      ? theme.textTheme.titleLarge
+                      : PocoyiDesign.sectionTitle.copyWith(
+                          color: theme.colorScheme.onSurface,
+                        ),
+                ),
               ),
             ),
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: EdgeInsets.symmetric(horizontal: material ? 16 : 20),
           sliver: SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
-              crossAxisSpacing: 20,
-              mainAxisSpacing: 16,
+              crossAxisSpacing: material ? 12 : 20,
+              mainAxisSpacing: material ? 20 : 16,
               childAspectRatio: aspectRatio,
             ),
             addAutomaticKeepAlives: false,
@@ -612,18 +815,26 @@ class _RecentlyAddedTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final material = isMaterialExpressive(context);
+    // Portada de cuadrícula Material de Mornye: radio 16.
+    final coverRadius = material ? 16.0 : PocoyiDesign.coverRadius;
     return Material(
       color: Colors.transparent,
       child: PocoyiPressable(
         visualOnly: true,
-        pressedScale: 0.99,
+        pressedScale: material ? 0.97 : 0.99,
         highlightAlpha: 0.04,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(material ? 16 : 14),
         child: InkWell(
           onTap: () {
             HapticFeedback.selectionClick();
             onTap();
           },
+          borderRadius: BorderRadius.circular(material ? 16 : 14),
+          splashColor: material
+              ? theme.colorScheme.primary.withValues(alpha: 0.12)
+              : null,
+          highlightColor: material ? Colors.transparent : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -636,15 +847,13 @@ class _RecentlyAddedTile extends StatelessWidget {
                     // de la celda, como Mornye.
                     CoverHero(
                       tag: heroTag,
-                      radius: PocoyiDesign.coverRadius,
+                      radius: coverRadius,
                       otherRadius: PocoyiDesign.detailCoverRadius,
                       imageUrl: item.thumbnailUrl,
                       child: CoverImage(
                         url: item.thumbnailUrl,
                         decodeLogicalSize: tileWidth,
-                        borderRadius: BorderRadius.circular(
-                          PocoyiDesign.coverRadius,
-                        ),
+                        borderRadius: BorderRadius.circular(coverRadius),
                       ),
                     ),
                     Positioned(
@@ -662,20 +871,28 @@ class _RecentlyAddedTile extends StatelessWidget {
               ExplicitTitle(
                 title: item.title,
                 explicit: item.explicit,
-                maxLines: 2,
-                style: const TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w500,
-                ),
+                maxLines: material ? 1 : 2,
+                style: material
+                    ? theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      )
+                    : const TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w500,
+                      ),
               ),
               Text(
                 item.channel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+                style: material
+                    ? theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      )
+                    : TextStyle(
+                        fontSize: 14.5,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
               ),
             ],
           ),
@@ -1360,6 +1577,8 @@ class _WrappedHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final material = isMaterialExpressive(context);
+    final cardRadius = material ? 20.0 : 24.0;
     final covers = summary.topSongs
         .map((e) => e.thumbnailUrl)
         .whereType<String>()
@@ -1387,7 +1606,7 @@ class _WrappedHeroCard extends StatelessWidget {
         child: Container(
           width: 292,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(cardRadius),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -1412,7 +1631,9 @@ class _WrappedHeroCard extends StatelessWidget {
                             url: url,
                             width: 52,
                             height: 52,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(
+                              material ? 12 : 10,
+                            ),
                           ),
                       ],
                     ),
@@ -1485,8 +1706,10 @@ class _WrappedHeroCard extends StatelessWidget {
                     color: Colors.white.withValues(alpha: 0.22),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    CupertinoIcons.chevron_right,
+                  child: Icon(
+                    material
+                        ? Icons.arrow_forward
+                        : CupertinoIcons.chevron_right,
                     color: Colors.white,
                     size: 17,
                   ),
@@ -1500,7 +1723,7 @@ class _WrappedHeroCard extends StatelessWidget {
                       border: Border.all(
                         color: scheme.onSurface.withValues(alpha: 0.08),
                       ),
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(cardRadius),
                     ),
                   ),
                 ),
