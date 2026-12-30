@@ -38,7 +38,9 @@ abstract final class MaterialExpressiveTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         indicatorColor: scheme.secondaryContainer,
-        indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (s) => text.labelMedium?.copyWith(
             fontWeight: s.contains(WidgetState.selected)
@@ -358,17 +360,21 @@ abstract final class MaterialExpressiveTheme {
       ),
       iconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 24),
       primaryIconTheme: IconThemeData(color: scheme.onSurface, size: 24),
+      // Transición de página Material (+137): fundido + deslizamiento
+      // corto + escala suave, igual en todas las plataformas. Solo
+      // vive en este tema; el diseño de vidrio conserva la suya.
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: <TargetPlatform, PageTransitionsBuilder>{
-          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.android: _ExpressivePageTransitionsBuilder(),
+          TargetPlatform.iOS: _ExpressivePageTransitionsBuilder(),
+          TargetPlatform.macOS: _ExpressivePageTransitionsBuilder(),
+          TargetPlatform.windows: _ExpressivePageTransitionsBuilder(),
+          TargetPlatform.linux: _ExpressivePageTransitionsBuilder(),
+          TargetPlatform.fuchsia: _ExpressivePageTransitionsBuilder(),
         },
       ),
-      // Sin extensiones Mornye: en Material nada debe leer tokens
-      // de vidrio por accidente.
+      // Sin extensiones de vidrio: en Material nada debe leer esos
+      // tokens por accidente.
       extensions: const <ThemeExtension<dynamic>>[MaterialExpressiveMarker()],
     );
   }
@@ -397,6 +403,59 @@ abstract final class MaterialExpressiveTheme {
       labelLarge: st(14, FontWeight.w600, 0.1, 1.43),
       labelMedium: st(12, FontWeight.w600, 0.5, 1.33),
       labelSmall: st(11, FontWeight.w600, 0.5, 1.45),
+    );
+  }
+}
+
+/// Entrada de página expresiva: la página nueva aparece con
+/// fundido, entra deslizando un tramo corto y crece desde 0.97;
+/// la que queda debajo se encoge apenas (0.99) para dar
+/// profundidad sin mover el contenido. Con movimiento reducido
+/// del sistema la página va directa, sin animación.
+class _ExpressivePageTransitionsBuilder extends PageTransitionsBuilder {
+  const _ExpressivePageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) == true) {
+      return child;
+    }
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final curved = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+    final fade = animation.drive(
+      Tween<double>(
+        begin: 0,
+        end: 1,
+      ).chain(CurveTween(curve: const Interval(0, 0.7, curve: Curves.easeOut))),
+    );
+    final slide = curved.drive(
+      Tween<Offset>(
+        begin: Offset(rtl ? -0.045 : 0.045, 0.018),
+        end: Offset.zero,
+      ),
+    );
+    final scale = curved.drive(Tween<double>(begin: 0.97, end: 1));
+    final underScale = secondaryAnimation.drive(
+      Tween<double>(
+        begin: 1,
+        end: 0.99,
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+    );
+    return FadeTransition(
+      opacity: fade,
+      child: SlideTransition(
+        position: slide,
+        child: ScaleTransition(
+          scale: scale,
+          child: ScaleTransition(scale: underScale, child: child),
+        ),
+      ),
     );
   }
 }
