@@ -11,8 +11,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/material_refresh.dart';
+import '../../widgets/mornye_chrome.dart';
+import '../../widgets/pocoyi_pressable.dart';
 
-/// Jam +138: escuchar con amigos en salas en tiempo real.
+/// Jam +138, rediseño premium +139 (Unirse / Crear): escuchar con amigos en salas en tiempo real.
 ///
 /// Sin tablas ni SQL: todo viaja por Realtime broadcast (estado de
 /// reproducción del anfitrión) y presencia (quién está en la sala)
@@ -357,6 +359,13 @@ class JamController extends Notifier<JamState> {
   }
 }
 
+/// Jam +139: dos secciones separadas, Unirse y Crear, con un
+/// segmentado animado (pastilla Material que se desliza con
+/// resorte / lente de vidrio), paneles que entran con eje
+/// compartido, iconos que se intercambian con [MaterialGlyphSwap]
+/// y la sala en vivo con código escalonado y miembros que
+/// aparecen. La lógica de salas, presencia y sincronía no cambia;
+/// solo cambia la presentación, en Material y en vidrio.
 class JamScreen extends ConsumerStatefulWidget {
   const JamScreen({super.key});
   @override
@@ -366,11 +375,22 @@ class JamScreen extends ConsumerStatefulWidget {
 class _JamScreenState extends ConsumerState<JamScreen> {
   final _nameController = TextEditingController();
   final _codeController = TextEditingController();
+  final _codeFocus = FocusNode();
+
+  /// 0 = Unirse, 1 = Crear.
+  int _tab = 0;
+  bool _copied = false;
+  Timer? _copyTimer;
 
   @override
   void initState() {
     super.initState();
+    _codeController.addListener(_onCodeChanged);
     unawaited(_loadName());
+  }
+
+  void _onCodeChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadName() async {
@@ -389,9 +409,31 @@ class _JamScreenState extends ConsumerState<JamScreen> {
 
   @override
   void dispose() {
+    _copyTimer?.cancel();
+    _codeController.removeListener(_onCodeChanged);
     _nameController.dispose();
     _codeController.dispose();
+    _codeFocus.dispose();
     super.dispose();
+  }
+
+  void _selectTab(int tab) {
+    if (tab == _tab) return;
+    HapticFeedback.selectionClick();
+    setState(() => _tab = tab);
+  }
+
+  Future<void> _copyCode(String code) async {
+    await Clipboard.setData(ClipboardData(text: code));
+    HapticFeedback.selectionClick();
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _copyTimer?.cancel();
+    _copyTimer = Timer(const Duration(milliseconds: 1800), () {
+      if (mounted) setState(() => _copied = false);
+    });
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Código copiado')));
   }
 
   @override
@@ -400,261 +442,1405 @@ class _JamScreenState extends ConsumerState<JamScreen> {
     final player = ref.watch(playerStateProvider);
     final material =
         ref.watch(designStyleProvider) == DesignStyle.materialExpressive;
-    final theme = Theme.of(context);
-    Widget box(Widget child) => material
-        ? MaterialGroupedBox(margin: EdgeInsets.zero, child: child)
-        : Container(
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest.withValues(
-                alpha: 0.45,
-              ),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
-              ),
-            ),
-            child: child,
-          );
+    final reduced = MaterialMotion.reduced(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Jam')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 140),
         children: <Widget>[
-          Text(
-            'Escucha con amigos',
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            jam.inRoom
-                ? (jam.role == JamRole.host
-                      ? 'Eres el anfitrión: lo que reproduzcas suena para todos.'
-                      : 'Estás siguiendo al anfitrión en tiempo real.')
-                : 'Crea una sala y comparte el código, o únete con el código de un amigo.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 20),
-          if (!jam.inRoom) ...<Widget>[
-            box(
-              Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    TextField(
-                      controller: _nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Tu nombre en la sala',
-                        prefixIcon: Icon(CupertinoIcons.person),
-                      ),
-                      textInputAction: TextInputAction.next,
+          _JamReveal(index: 0, child: _hero(context, jam, material)),
+          const SizedBox(height: 22),
+          AnimatedSwitcher(
+            duration: reduced
+                ? Duration.zero
+                : const Duration(milliseconds: 480),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.035),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.985, end: 1).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutBack,
                     ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: jam.busy
-                          ? null
-                          : () async {
-                              await _saveName();
-                              await ref
-                                  .read(jamProvider.notifier)
-                                  .createRoom(_nameController.text);
-                            },
-                      icon: const Icon(CupertinoIcons.person_2),
-                      label: const Text('Crear sala'),
-                    ),
-                    const SizedBox(height: 20),
-                    TextField(
-                      controller: _codeController,
-                      textCapitalization: TextCapitalization.characters,
-                      maxLength: 6,
-                      decoration: const InputDecoration(
-                        labelText: 'Código de la sala',
-                        prefixIcon: Icon(CupertinoIcons.number),
-                        counterText: '',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.tonalIcon(
-                      onPressed: jam.busy
-                          ? null
-                          : () async {
-                              await _saveName();
-                              await ref
-                                  .read(jamProvider.notifier)
-                                  .joinRoom(
-                                    _codeController.text,
-                                    _nameController.text,
-                                  );
-                            },
-                      icon: const Icon(CupertinoIcons.arrow_right_circle),
-                      label: const Text('Unirse a la sala'),
-                    ),
-                  ],
+                  ),
+                  child: child,
                 ),
               ),
             ),
-          ] else ...<Widget>[
-            box(
-              Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Icon(
-                          jam.connected
-                              ? CupertinoIcons.dot_radiowaves_left_right
-                              : CupertinoIcons.clock,
-                          color: jam.connected
-                              ? const Color(0xFF30D158)
-                              : theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          jam.connected ? 'Sala en vivo' : 'Conectando…',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
+            child: jam.inRoom
+                ? KeyedSubtree(
+                    key: const ValueKey<String>('jam-room'),
+                    child: _room(context, jam, player, material),
+                  )
+                : KeyedSubtree(
+                    key: const ValueKey<String>('jam-lobby'),
+                    child: _lobby(context, jam, material),
+                  ),
+          ),
+          AnimatedSwitcher(
+            duration: reduced
+                ? Duration.zero
+                : const Duration(milliseconds: 380),
+            switchInCurve: Curves.easeOutBack,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SizeTransition(
+                sizeFactor: animation,
+                alignment: const Alignment(0, -1),
+                child: child,
+              ),
+            ),
+            child: jam.error == null
+                ? const SizedBox.shrink(key: ValueKey<String>('jam-ok'))
+                : Padding(
+                    key: const ValueKey<String>('jam-error'),
+                    padding: const EdgeInsets.only(top: 16),
+                    child: _errorBanner(context, jam.error!, material),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Encabezado: mosaico expresivo cuyo icono se intercambia según
+  /// la sección o el estado de la sala, título y subtítulo que se
+  /// cruzan con un deslizamiento corto.
+  Widget _hero(BuildContext context, JamState jam, bool material) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final icon = jam.inRoom
+        ? (material
+              ? Icons.sensors_rounded
+              : CupertinoIcons.dot_radiowaves_left_right)
+        : _tab == 0
+        ? (material ? Icons.group_add_rounded : CupertinoIcons.person_2)
+        : (material ? Icons.add_circle_rounded : CupertinoIcons.plus_circle);
+    final subtitle = jam.inRoom
+        ? (jam.role == JamRole.host
+              ? 'Eres el anfitrión: lo que reproduzcas suena para todos.'
+              : 'Estás siguiendo al anfitrión en tiempo real.')
+        : _tab == 0
+        ? 'Entra con el código que te compartieron y escucha lo mismo, al mismo tiempo.'
+        : 'Crea tu sala, comparte el código y controla la música para todos.';
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        AnimatedContainer(
+          duration: MaterialMotion.reduced(context)
+              ? Duration.zero
+              : MaterialMotion.fold,
+          curve: MaterialMotion.foldCurve,
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(
+            color: material
+                ? scheme.primaryContainer
+                : Colors.pink.withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(material ? 22 : 20),
+          ),
+          child: MaterialGlyphSwap(
+            child: Icon(
+              icon,
+              key: ValueKey<IconData>(icon),
+              size: 32,
+              color: material ? scheme.onPrimaryContainer : Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Escucha con amigos',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 4),
+              AnimatedSwitcher(
+                duration: MaterialMotion.reduced(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 340),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.25),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: Text(
+                  subtitle,
+                  key: ValueKey<String>(subtitle),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Caja de sección: agrupada Material de radio grande o panel
+  /// de vidrio, según el diseño elegido.
+  Widget _box({
+    required bool material,
+    required Widget child,
+    double radius = 32,
+  }) {
+    return material
+        ? MaterialGroupedBox(
+            margin: EdgeInsets.zero,
+            radius: radius,
+            child: child,
+          )
+        : MornyeGlassPanel(radius: radius, child: child);
+  }
+
+  InputDecoration _fieldDecoration(
+    BuildContext context, {
+    required bool material,
+    required String label,
+    required IconData icon,
+    String? helper,
+    Widget? suffix,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return InputDecoration(
+      labelText: label,
+      helperText: helper,
+      prefixIcon: Icon(icon),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: material
+          ? scheme.surfaceContainerHighest.withValues(alpha: 0.55)
+          : scheme.onSurface.withValues(alpha: 0.06),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide(color: scheme.primary, width: 1.6),
+      ),
+    );
+  }
+
+  Widget _lobby(BuildContext context, JamState jam, bool material) {
+    final reduced = MaterialMotion.reduced(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _JamReveal(
+          index: 1,
+          child: _box(
+            material: material,
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: TextField(
+                controller: _nameController,
+                decoration: _fieldDecoration(
+                  context,
+                  material: material,
+                  label: 'Tu nombre en la sala',
+                  helper: 'Así te verán tus amigos.',
+                  icon: material
+                      ? Icons.person_outline_rounded
+                      : CupertinoIcons.person,
+                ),
+                textInputAction: TextInputAction.next,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        _JamReveal(
+          index: 2,
+          child: material
+              ? _materialSegmented(context)
+              : MornyeSegmentedControl(
+                  labels: const <String>['Unirse', 'Crear'],
+                  selectedIndex: _tab,
+                  onChanged: _selectTab,
+                ),
+        ),
+        const SizedBox(height: 18),
+        _JamReveal(
+          index: 3,
+          child: AnimatedSize(
+            duration: reduced
+                ? Duration.zero
+                : const Duration(milliseconds: 460),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: reduced
+                  ? Duration.zero
+                  : const Duration(milliseconds: 420),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              layoutBuilder: (currentChild, previousChildren) => Stack(
+                alignment: Alignment.topCenter,
+                children: <Widget>[...previousChildren, ?currentChild],
+              ),
+              transitionBuilder: (child, animation) {
+                final incoming = (child.key as ValueKey<int>?)?.value == _tab;
+                final direction = incoming
+                    ? (_tab == 0 ? -1.0 : 1.0)
+                    : (_tab == 0 ? 1.0 : -1.0);
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: Offset(0.09 * direction, 0),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                );
+              },
+              child: KeyedSubtree(
+                key: ValueKey<int>(_tab),
+                child: _tab == 0
+                    ? _joinPanel(context, jam, material)
+                    : _createPanel(context, jam, material),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Segmentado Material: pastilla que se desliza con el resorte
+  /// de la barra flotante y iconos que pasan de contorno a
+  /// relleno con [MaterialGlyphSwap].
+  Widget _materialSegmented(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final reduced = MaterialMotion.reduced(context);
+    const segments = <(String, IconData, IconData)>[
+      ('Unirse', Icons.group_add_outlined, Icons.group_add_rounded),
+      ('Crear', Icons.add_circle_outline_rounded, Icons.add_circle_rounded),
+    ];
+    return Container(
+      height: 60,
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final segmentWidth = constraints.maxWidth / segments.length;
+          return Stack(
+            children: <Widget>[
+              AnimatedPositioned(
+                duration: reduced ? Duration.zero : MaterialMotion.bar,
+                curve: MaterialMotion.barCurve,
+                left: segmentWidth * _tab,
+                top: 0,
+                bottom: 0,
+                width: segmentWidth,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(25),
+                  ),
+                ),
+              ),
+              Row(
+                children: <Widget>[
+                  for (var i = 0; i < segments.length; i++)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: i == _tab,
+                        label: segments[i].$1,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(25),
+                          onTap: () => _selectTab(i),
+                          child: Center(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                MaterialGlyphSwap(
+                                  child: Icon(
+                                    i == _tab ? segments[i].$3 : segments[i].$2,
+                                    key: ValueKey<String>(
+                                      'jam-seg-$i-${i == _tab}',
+                                    ),
+                                    size: 22,
+                                    color: i == _tab
+                                        ? scheme.onPrimaryContainer
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                AnimatedDefaultTextStyle(
+                                  duration: reduced
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 260),
+                                  curve: Curves.easeOutCubic,
+                                  style:
+                                      theme.textTheme.titleSmall?.copyWith(
+                                        fontWeight: i == _tab
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        color: i == _tab
+                                            ? scheme.onPrimaryContainer
+                                            : scheme.onSurfaceVariant,
+                                      ) ??
+                                      const TextStyle(),
+                                  child: Text(segments[i].$1),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const Spacer(),
-                        IconButton(
-                          tooltip: 'Copiar código',
-                          onPressed: () async {
-                            await Clipboard.setData(
-                              ClipboardData(text: jam.code),
-                            );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Código copiado')),
-                              );
-                            }
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _joinPanel(BuildContext context, JamState jam, bool material) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final code = jamNormalizeCode(_codeController.text);
+    final complete = code.length == 6;
+    return _box(
+      material: material,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              'Unirse a una sala',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Escribe el código de 6 caracteres que te compartieron.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 20),
+            _codeSlots(context, code, material),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _codeController,
+              focusNode: _codeFocus,
+              textCapitalization: TextCapitalization.characters,
+              maxLength: 6,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                letterSpacing: 6,
+              ),
+              decoration: _fieldDecoration(
+                context,
+                material: material,
+                label: 'Código de la sala',
+                icon: material ? Icons.tag_rounded : CupertinoIcons.number,
+                suffix: AnimatedSwitcher(
+                  duration: MaterialMotion.reduced(context)
+                      ? Duration.zero
+                      : MaterialMotion.glyph,
+                  switchInCurve: MaterialMotion.glyphCurve,
+                  switchOutCurve: Curves.easeIn,
+                  transitionBuilder: (child, animation) => ScaleTransition(
+                    scale: animation,
+                    child: FadeTransition(opacity: animation, child: child),
+                  ),
+                  child: _codeController.text.isEmpty
+                      ? const SizedBox.shrink(
+                          key: ValueKey<String>('jam-code-clear-off'),
+                        )
+                      : IconButton(
+                          key: const ValueKey<String>('jam-code-clear-on'),
+                          tooltip: 'Borrar código',
+                          onPressed: () {
+                            _codeController.clear();
+                            _codeFocus.requestFocus();
                           },
-                          icon: const Icon(CupertinoIcons.doc_on_doc),
+                          icon: Icon(
+                            material
+                                ? Icons.cancel_rounded
+                                : CupertinoIcons.clear_circled_solid,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      jam.code,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.displayMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 8,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      jam.role == JamRole.host
-                          ? (player.title == null || player.title!.isEmpty
-                                ? 'Reproduce una canción y sonará para todos.'
-                                : 'Sonando para todos: ${player.title}')
-                          : (jam.hostTrackTitle == null ||
-                                    jam.hostTrackTitle!.isEmpty
-                                ? 'Esperando a que el anfitrión reproduzca algo.'
-                                : 'El anfitrión está escuchando: ${jam.hostTrackTitle}'),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    if (jam.role == JamRole.host) ...<Widget>[
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          IconButton.filledTonal(
-                            onPressed: () =>
-                                ref.read(hostChannelProvider).previous(),
-                            icon: const Icon(CupertinoIcons.backward_fill),
-                          ),
-                          const SizedBox(width: 12),
-                          IconButton.filled(
-                            onPressed: () =>
-                                ref.read(hostChannelProvider).togglePlay(),
-                            icon: Icon(
-                              player.isPlaying
-                                  ? CupertinoIcons.pause_fill
-                                  : CupertinoIcons.play_fill,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          IconButton.filledTonal(
-                            onPressed: () =>
-                                ref.read(hostChannelProvider).next(),
-                            icon: const Icon(CupertinoIcons.forward_fill),
-                          ),
-                        ],
-                      ),
-                    ] else ...<Widget>[
-                      const SizedBox(height: 12),
-                      Text(
-                        'El anfitrión controla la reproducción.',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
+                ),
+              ).copyWith(counterText: ''),
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) {
+                if (complete && !jam.busy) unawaited(_join());
+              },
+            ),
+            const SizedBox(height: 10),
+            AnimatedSwitcher(
+              duration: MaterialMotion.reduced(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 300),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.3),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            box(
-              Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      'En la sala (${jam.members.length})',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+              child: Row(
+                key: ValueKey<bool>(complete),
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  MaterialGlyphSwap(
+                    child: Icon(
+                      complete
+                          ? (material
+                                ? Icons.check_circle_rounded
+                                : CupertinoIcons.checkmark_circle_fill)
+                          : (material
+                                ? Icons.info_outline_rounded
+                                : CupertinoIcons.info_circle),
+                      key: ValueKey<bool>(complete),
+                      size: 17,
+                      color: complete
+                          ? const Color(0xFF30D158)
+                          : scheme.onSurfaceVariant,
                     ),
-                    const SizedBox(height: 10),
-                    if (jam.members.isEmpty)
-                      const Text(
-                        'Todavía no se ve a nadie. Comparte el código.',
-                      )
-                    else
-                      for (final member in jam.members)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            child: Text(
-                              member.name.isEmpty
-                                  ? '?'
-                                  : member.name.characters.first.toUpperCase(),
-                            ),
-                          ),
-                          title: Text(member.name),
-                          trailing: member.isHost
-                              ? const Chip(label: Text('Anfitrión'))
-                              : null,
-                        ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    complete
+                        ? 'Listo para entrar.'
+                        : 'Faltan ${6 - code.length} caracteres.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: () => ref.read(jamProvider.notifier).leave(),
-              icon: const Icon(CupertinoIcons.xmark_circle),
-              label: const Text('Salir de la sala'),
+            const SizedBox(height: 18),
+            _actionButton(
+              context,
+              material: material,
+              busy: jam.busy,
+              enabled: complete,
+              icon: material
+                  ? Icons.arrow_circle_right_rounded
+                  : CupertinoIcons.arrow_right_circle_fill,
+              label: 'Unirse a la sala',
+              onPressed: () => unawaited(_join()),
             ),
           ],
-          if (jam.error != null) ...<Widget>[
-            const SizedBox(height: 16),
-            Text(jam.error!, style: TextStyle(color: theme.colorScheme.error)),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _join() async {
+    await _saveName();
+    await ref
+        .read(jamProvider.notifier)
+        .joinRoom(_codeController.text, _nameController.text);
+  }
+
+  /// Seis casillas que se llenan con resorte conforme se escribe
+  /// el código; tocarlas enfoca el campo.
+  Widget _codeSlots(BuildContext context, String code, bool material) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final reduced = MaterialMotion.reduced(context);
+    return GestureDetector(
+      onTap: () => _codeFocus.requestFocus(),
+      child: Row(
+        children: <Widget>[
+          for (var i = 0; i < 6; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: AnimatedContainer(
+                duration: reduced
+                    ? Duration.zero
+                    : const Duration(milliseconds: 320),
+                curve: Curves.easeOutBack,
+                height: 56,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: i < code.length
+                      ? (material
+                            ? scheme.primaryContainer
+                            : Colors.pink.withValues(alpha: 0.28))
+                      : (material
+                            ? scheme.surfaceContainerHighest.withValues(
+                                alpha: 0.5,
+                              )
+                            : scheme.onSurface.withValues(alpha: 0.05)),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: i == code.length
+                        ? scheme.primary.withValues(alpha: 0.65)
+                        : scheme.outlineVariant.withValues(alpha: 0.35),
+                    width: i == code.length ? 1.6 : 1,
+                  ),
+                ),
+                child: AnimatedSwitcher(
+                  duration: reduced ? Duration.zero : MaterialMotion.glyph,
+                  switchInCurve: MaterialMotion.glyphCurve,
+                  switchOutCurve: Curves.easeIn,
+                  transitionBuilder: (child, animation) => ScaleTransition(
+                    scale: Tween<double>(begin: 0.4, end: 1).animate(animation),
+                    child: FadeTransition(opacity: animation, child: child),
+                  ),
+                  child: Text(
+                    i < code.length ? code[i] : '·',
+                    key: ValueKey<String>(
+                      'jam-slot-$i-${i < code.length ? code[i] : ''}',
+                    ),
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: i < code.length
+                          ? (material
+                                ? scheme.onPrimaryContainer
+                                : scheme.onSurface)
+                          : scheme.onSurfaceVariant.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _createPanel(BuildContext context, JamState jam, bool material) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final rows = <(IconData, String)>[
+      (
+        material ? Icons.tag_rounded : CupertinoIcons.number,
+        'Tu sala recibe un código de 6 caracteres para compartir.',
+      ),
+      (
+        material ? Icons.play_circle_rounded : CupertinoIcons.play_circle,
+        'Tú controlas la reproducción: lo que suene, suena para todos.',
+      ),
+      (
+        material ? Icons.groups_rounded : CupertinoIcons.person_2,
+        'Tus amigos escuchan lo mismo, al mismo tiempo.',
+      ),
+    ];
+    return _box(
+      material: material,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              'Crear una sala',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Sé el anfitrión y lleva la música de la sesión.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 18),
+            for (var i = 0; i < rows.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(height: 12),
+              _JamReveal(
+                index: i + 1,
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: material
+                            ? scheme.secondaryContainer
+                            : Colors.pink.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(
+                        rows[i].$1,
+                        size: 21,
+                        color: material
+                            ? scheme.onSecondaryContainer
+                            : scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: Text(
+                        rows[i].$2,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 22),
+            _actionButton(
+              context,
+              material: material,
+              busy: jam.busy,
+              enabled: true,
+              icon: material
+                  ? Icons.add_circle_rounded
+                  : CupertinoIcons.plus_circle_fill,
+              label: 'Crear sala',
+              onPressed: () async {
+                await _saveName();
+                await ref
+                    .read(jamProvider.notifier)
+                    .createRoom(_nameController.text);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Botón principal premium: pastilla alta con respuesta táctil,
+  /// icono que se intercambia por el indicador al conectar y
+  /// etiqueta que se cruza.
+  Widget _actionButton(
+    BuildContext context, {
+    required bool material,
+    required bool busy,
+    required bool enabled,
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    final theme = Theme.of(context);
+    final active = enabled && !busy;
+    return PocoyiPressable(
+      visualOnly: true,
+      enabled: active,
+      pressedScale: 0.97,
+      borderRadius: BorderRadius.circular(28),
+      child: FilledButton(
+        onPressed: active ? onPressed : null,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 56),
+          shape: const StadiumBorder(),
+          textStyle: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            MaterialGlyphSwap(
+              child: busy
+                  ? const SizedBox(
+                      key: ValueKey<String>('jam-busy'),
+                      width: 21,
+                      height: 21,
+                      child: CircularProgressIndicator(strokeWidth: 2.4),
+                    )
+                  : Icon(icon, key: ValueKey<IconData>(icon), size: 22),
+            ),
+            const SizedBox(width: 10),
+            AnimatedSwitcher(
+              duration: MaterialMotion.reduced(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 260),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.35),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: Text(
+                busy ? 'Conectando…' : label,
+                key: ValueKey<String>(busy ? 'jam-connecting' : label),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _room(
+    BuildContext context,
+    JamState jam,
+    PlayerState player,
+    bool material,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final host = jam.role == JamRole.host;
+    final nowPlaying = host
+        ? (player.title == null || player.title!.isEmpty
+              ? 'Reproduce una canción y sonará para todos.'
+              : 'Sonando para todos: ${player.title}')
+        : (jam.hostTrackTitle == null || jam.hostTrackTitle!.isEmpty
+              ? 'Esperando a que el anfitrión reproduzca algo.'
+              : 'El anfitrión está escuchando: ${jam.hostTrackTitle}');
+    final playing = host && player.isPlaying;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _JamReveal(
+          index: 1,
+          child: _box(
+            material: material,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      _JamPulseDot(active: jam.connected),
+                      const SizedBox(width: 9),
+                      MaterialGlyphSwap(
+                        child: Icon(
+                          jam.connected
+                              ? (material
+                                    ? Icons.sensors_rounded
+                                    : CupertinoIcons.dot_radiowaves_left_right)
+                              : (material
+                                    ? Icons.schedule_rounded
+                                    : CupertinoIcons.clock),
+                          key: ValueKey<bool>(jam.connected),
+                          size: 20,
+                          color: jam.connected
+                              ? const Color(0xFF30D158)
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      AnimatedSwitcher(
+                        duration: MaterialMotion.reduced(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 300),
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, 0.3),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        ),
+                        child: Text(
+                          jam.connected ? 'Sala en vivo' : 'Conectando…',
+                          key: ValueKey<bool>(jam.connected),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      PocoyiPressable(
+                        visualOnly: true,
+                        pressedScale: 0.92,
+                        borderRadius: BorderRadius.circular(24),
+                        child: IconButton.filledTonal(
+                          tooltip: 'Copiar código',
+                          onPressed: () => unawaited(_copyCode(jam.code)),
+                          icon: MaterialGlyphSwap(
+                            child: Icon(
+                              _copied
+                                  ? (material
+                                        ? Icons.check_rounded
+                                        : CupertinoIcons.checkmark_alt)
+                                  : (material
+                                        ? Icons.content_copy_rounded
+                                        : CupertinoIcons.doc_on_doc),
+                              key: ValueKey<bool>(_copied),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Código de la sala',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        for (var i = 0; i < jam.code.length; i++)
+                          _JamReveal(
+                            index: i + 1,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                              ),
+                              child: Text(
+                                jam.code[i],
+                                style: theme.textTheme.displayMedium?.copyWith(
+                                  fontWeight: FontWeight.w900,
+                                  color: material
+                                      ? scheme.primary
+                                      : scheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  AnimatedContainer(
+                    duration: MaterialMotion.reduced(context)
+                        ? Duration.zero
+                        : MaterialMotion.fold,
+                    curve: MaterialMotion.foldCurve,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 13,
+                    ),
+                    decoration: BoxDecoration(
+                      color: material
+                          ? scheme.surfaceContainerHighest.withValues(
+                              alpha: 0.55,
+                            )
+                          : scheme.onSurface.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        MaterialGlyphSwap(
+                          child: Icon(
+                            playing
+                                ? (material
+                                      ? Icons.graphic_eq_rounded
+                                      : CupertinoIcons.waveform)
+                                : (material
+                                      ? Icons.music_note_rounded
+                                      : CupertinoIcons.music_note),
+                            key: ValueKey<bool>(playing),
+                            size: 21,
+                            color: material
+                                ? scheme.primary
+                                : const Color(0xFFFF6482),
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: AnimatedSwitcher(
+                            duration: MaterialMotion.reduced(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 320),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, 0.25),
+                                      end: Offset.zero,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: Text(
+                              nowPlaying,
+                              key: ValueKey<String>(nowPlaying),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                height: 1.3,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (host) ...<Widget>[
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        _transportButton(
+                          context,
+                          material: material,
+                          filled: false,
+                          icon: material
+                              ? Icons.skip_previous_rounded
+                              : CupertinoIcons.backward_fill,
+                          tooltip: 'Anterior',
+                          onPressed: () =>
+                              ref.read(hostChannelProvider).previous(),
+                        ),
+                        const SizedBox(width: 16),
+                        _transportButton(
+                          context,
+                          material: material,
+                          filled: true,
+                          large: true,
+                          icon: player.isPlaying
+                              ? (material
+                                    ? Icons.pause_rounded
+                                    : CupertinoIcons.pause_fill)
+                              : (material
+                                    ? Icons.play_arrow_rounded
+                                    : CupertinoIcons.play_fill),
+                          tooltip: player.isPlaying ? 'Pausar' : 'Reproducir',
+                          onPressed: () =>
+                              ref.read(hostChannelProvider).togglePlay(),
+                        ),
+                        const SizedBox(width: 16),
+                        _transportButton(
+                          context,
+                          material: material,
+                          filled: false,
+                          icon: material
+                              ? Icons.skip_next_rounded
+                              : CupertinoIcons.forward_fill,
+                          tooltip: 'Siguiente',
+                          onPressed: () => ref.read(hostChannelProvider).next(),
+                        ),
+                      ],
+                    ),
+                  ] else ...<Widget>[
+                    const SizedBox(height: 14),
+                    Text(
+                      'El anfitrión controla la reproducción.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _JamReveal(
+          index: 2,
+          child: _box(
+            material: material,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Icon(
+                        material
+                            ? Icons.groups_rounded
+                            : CupertinoIcons.person_2,
+                        size: 21,
+                        color: material
+                            ? scheme.primary
+                            : const Color(0xFFFF6482),
+                      ),
+                      const SizedBox(width: 9),
+                      Text(
+                        'En la sala',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      AnimatedSwitcher(
+                        duration: MaterialMotion.reduced(context)
+                            ? Duration.zero
+                            : MaterialMotion.glyph,
+                        switchInCurve: MaterialMotion.glyphCurve,
+                        switchOutCurve: Curves.easeIn,
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(
+                              scale: animation,
+                              child: FadeTransition(
+                                opacity: animation,
+                                child: child,
+                              ),
+                            ),
+                        child: Container(
+                          key: ValueKey<int>(jam.members.length),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: material
+                                ? scheme.primaryContainer
+                                : Colors.pink.withValues(alpha: 0.28),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '${jam.members.length}',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: material
+                                  ? scheme.onPrimaryContainer
+                                  : scheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  AnimatedSize(
+                    duration: MaterialMotion.reduced(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 420),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: jam.members.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Text(
+                              'Todavía no se ve a nadie. Comparte el código.',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          )
+                        : Column(
+                            children: <Widget>[
+                              for (var i = 0; i < jam.members.length; i++)
+                                _JamReveal(
+                                  key: ValueKey<String>(
+                                    'jam-member-${jam.members[i].id}',
+                                  ),
+                                  index: i + 1,
+                                  child: _memberRow(
+                                    context,
+                                    jam.members[i],
+                                    material,
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        _JamReveal(
+          index: 3,
+          child: PocoyiPressable(
+            visualOnly: true,
+            pressedScale: 0.97,
+            borderRadius: BorderRadius.circular(28),
+            child: OutlinedButton.icon(
+              onPressed: () => ref.read(jamProvider.notifier).leave(),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 54),
+                shape: const StadiumBorder(),
+                foregroundColor: scheme.error,
+                side: BorderSide(color: scheme.error.withValues(alpha: 0.45)),
+                textStyle: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              icon: Icon(
+                material ? Icons.logout_rounded : CupertinoIcons.xmark_circle,
+                size: 21,
+              ),
+              label: const Text('Salir de la sala'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _transportButton(
+    BuildContext context, {
+    required bool material,
+    required bool filled,
+    bool large = false,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    final size = large ? 68.0 : 52.0;
+    final glyph = MaterialGlyphSwap(
+      child: Icon(icon, key: ValueKey<IconData>(icon), size: large ? 34 : 26),
+    );
+    return PocoyiPressable(
+      visualOnly: true,
+      pressedScale: 0.92,
+      borderRadius: BorderRadius.circular(size / 2),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: filled
+            ? IconButton.filled(
+                tooltip: tooltip,
+                onPressed: onPressed,
+                icon: glyph,
+              )
+            : IconButton.filledTonal(
+                tooltip: tooltip,
+                onPressed: onPressed,
+                icon: glyph,
+              ),
+      ),
+    );
+  }
+
+  Widget _memberRow(BuildContext context, JamMember member, bool material) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final containers = <(Color, Color)>[
+      (scheme.primaryContainer, scheme.onPrimaryContainer),
+      (scheme.secondaryContainer, scheme.onSecondaryContainer),
+      (scheme.tertiaryContainer, scheme.onTertiaryContainer),
+    ];
+    final glassColors = <Color>[
+      const Color(0xFFFF6482),
+      const Color(0xFFBF5AF2),
+      const Color(0xFF64D2FF),
+      const Color(0xFF30D158),
+    ];
+    final pick = member.name.hashCode.abs();
+    final (bg, fg) = containers[pick % containers.length];
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: CircleAvatar(
+        radius: 21,
+        backgroundColor: material
+            ? bg
+            : glassColors[pick % glassColors.length].withValues(alpha: 0.85),
+        child: Text(
+          member.name.isEmpty
+              ? '?'
+              : member.name.characters.first.toUpperCase(),
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: material ? fg : Colors.white,
+          ),
+        ),
+      ),
+      title: Text(
+        member.name,
+        style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      trailing: member.isHost
+          ? Chip(
+              avatar: Icon(
+                material ? Icons.star_rounded : CupertinoIcons.star_fill,
+                size: 16,
+              ),
+              label: const Text('Anfitrión'),
+              visualDensity: VisualDensity.compact,
+            )
+          : null,
+    );
+  }
+
+  Widget _errorBanner(BuildContext context, String error, bool material) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: material
+            ? scheme.errorContainer
+            : scheme.error.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: scheme.error.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            material
+                ? Icons.error_outline_rounded
+                : CupertinoIcons.exclamationmark_circle,
+            color: material ? scheme.onErrorContainer : scheme.error,
+            size: 21,
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Text(
+              error,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: material ? scheme.onErrorContainer : scheme.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Entrada escalonada compartida por Material y vidrio: sube,
+/// aparece y se asienta con un resorte suave, una sola vez por
+/// montaje. Con movimiento reducido el hijo va tal cual.
+class _JamReveal extends StatelessWidget {
+  const _JamReveal({super.key, required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MaterialMotion.reduced(context)) return child;
+    final delay = 55 * index.clamp(0, 6);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: Duration(milliseconds: 520 + delay),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) {
+        final local = ((t * (520 + delay) - delay) / 520).clamp(0.0, 1.0);
+        final eased = Curves.easeOutBack.transform(local);
+        return Opacity(
+          opacity: local.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, 20 * (1 - eased)),
+            child: Transform.scale(scale: 0.98 + 0.02 * eased, child: child),
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// Punto de «en vivo» que respira mientras la sala está
+/// conectada; quieto y atenuado al conectar o con movimiento
+/// reducido.
+class _JamPulseDot extends StatefulWidget {
+  const _JamPulseDot({required this.active});
+
+  final bool active;
+
+  @override
+  State<_JamPulseDot> createState() => _JamPulseDotState();
+}
+
+class _JamPulseDotState extends State<_JamPulseDot>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller != null || MaterialMotion.reduced(context)) return;
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.active
+        ? const Color(0xFF30D158)
+        : Theme.of(context).colorScheme.onSurfaceVariant;
+    Widget dot(double t) => Container(
+      width: 11,
+      height: 11,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        boxShadow: widget.active
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: color.withValues(alpha: 0.35 + 0.3 * t),
+                  blurRadius: 6 + 7 * t,
+                  spreadRadius: 1 + 2.5 * t,
+                ),
+              ]
+            : null,
+      ),
+    );
+    final controller = _controller;
+    if (controller == null || !widget.active) return dot(0);
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) =>
+          dot(Curves.easeInOut.transform(controller.value)),
     );
   }
 }
