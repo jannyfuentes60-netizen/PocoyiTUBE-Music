@@ -1002,71 +1002,85 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     if (isDesktopPlatform) {
       return DesktopShell(navigationShell: widget.navigationShell);
     }
-    // +120 Material 3 Expressive de verdad: NavigationBar Material
-    // con etiquetas e iconos Material y mini reproductor tonal
-    // encima, nada de pastilla de vidrio recoloreada.
+    // +137 Material del video de Mornye: barra inferior flotante
+    // oscura y redondeada, destino elegido en pastilla clara con
+    // icono y etiqueta, el resto solo iconos, y la pastilla se
+    // desliza/expande al cambiar (MaterialFloatingNavBar). El
+    // mini reproductor flota encima de la barra, sobre la
+    // página. Nada de pastilla de vidrio recoloreada: la rama de
+    // vidrio de abajo queda intacta.
     if (ref.watch(designStyleProvider) == DesignStyle.materialExpressive) {
       return Scaffold(
-        // +136 Mornye 5.6: la barra y el mini reproductor flotan
-        // sobre la página, no pegados al borde inferior.
         extendBody: true,
         body: widget.navigationShell,
         bottomNavigationBar: Consumer(
-          builder: (context, ref, _) => Offstage(
-            offstage: ref.watch(transitionEditorOpenProvider),
-            // +128 horizontal: igual que la de vidrio, más chiquita
-            // y centrada abajo, sin estirarse a todo el ancho.
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: MornyeBarSizes.maxWidth,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
-                      child: MiniPlayer(),
+          builder: (context, ref, _) {
+            // Solo si hay canción: sin ella no queda hueco entre
+            // la página y la barra, y el tick de posición no
+            // reconstruye este cromo (select, como MiniPlayer).
+            final hasTrack = ref.watch(
+              playerStateProvider.select((state) => state.hasTrack),
+            );
+            return Offstage(
+              offstage: ref.watch(transitionEditorOpenProvider),
+              child: SafeArea(
+                top: false,
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: MornyeBarSizes.maxWidth,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(28),
-                        child: NavigationBar(
-                      selectedIndex: widget.navigationShell.currentIndex,
-                      onDestinationSelected: _goBranch,
-                      destinations: <NavigationDestination>[
-                        NavigationDestination(
-                          icon: const Icon(Icons.home_outlined),
-                          selectedIcon: const MaterialGlyphSwap(child: Icon(Icons.home, key: ValueKey('home'))),
-                          label: context.s.home,
-                        ),
-                        NavigationDestination(
-                          icon: const Icon(Icons.radio_outlined),
-                          selectedIcon: const MaterialGlyphSwap(child: Icon(Icons.radio, key: ValueKey('radio'))),
-                          label: context.s.radio,
-                        ),
-                        NavigationDestination(
-                          icon: const Icon(Icons.library_music_outlined),
-                          selectedIcon: const MaterialGlyphSwap(child: Icon(Icons.library_music, key: ValueKey('library'))),
-                          label: context.s.library,
-                        ),
-                        NavigationDestination(
-                          icon: const Icon(Icons.search),
-                          selectedIcon: const MaterialGlyphSwap(child: Icon(Icons.search, key: ValueKey('search'))),
-                          label: context.s.search,
-                        ),
-                      ],
-                        ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          if (hasTrack) ...<Widget>[
+                            const MaterialFloatingMiniPlayer(
+                              child: MiniPlayer(),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          Center(
+                            child: MaterialFloatingNavBar(
+                              selectedIndex:
+                                  widget.navigationShell.currentIndex,
+                              onSelected: _goBranch,
+                              destinations: <MaterialNavDestination>[
+                                (
+                                  label: context.s.home,
+                                  icon: Icons.home_outlined,
+                                  selectedIcon: Icons.home,
+                                ),
+                                (
+                                  label: context.s.radio,
+                                  icon: Icons.radio_outlined,
+                                  selectedIcon: Icons.radio,
+                                ),
+                                (
+                                  label: context.s.library,
+                                  icon: Icons.library_music_outlined,
+                                  selectedIcon: Icons.library_music,
+                                ),
+                                (
+                                  label: context.s.search,
+                                  icon: Icons.search,
+                                  selectedIcon: Icons.search,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       );
     }
