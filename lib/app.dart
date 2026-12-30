@@ -47,6 +47,7 @@ import 'widgets/mornye_chrome.dart';
 import 'widgets/mornye_sheet.dart';
 import 'features/player/mini_player.dart';
 import 'widgets/section_fade_veil.dart';
+import 'widgets/material_refresh.dart';
 
 /// Scroll como Mornye de verdad en TODA la app (1.0.3, verificado
 /// en mornyeapp/Mornye `lib/app.dart`, `_FluidScrollBehavior`): con
@@ -1006,6 +1007,9 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
     // encima, nada de pastilla de vidrio recoloreada.
     if (ref.watch(designStyleProvider) == DesignStyle.materialExpressive) {
       return Scaffold(
+        // +136 Mornye 5.6: la barra y el mini reproductor flotan
+        // sobre la página, no pegados al borde inferior.
+        extendBody: true,
         body: widget.navigationShell,
         bottomNavigationBar: Consumer(
           builder: (context, ref, _) => Offstage(
@@ -1026,31 +1030,37 @@ class _ShellState extends ConsumerState<_Shell> with TickerProviderStateMixin {
                       padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
                       child: MiniPlayer(),
                     ),
-                    NavigationBar(
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(28),
+                        child: NavigationBar(
                       selectedIndex: widget.navigationShell.currentIndex,
                       onDestinationSelected: _goBranch,
                       destinations: <NavigationDestination>[
                         NavigationDestination(
                           icon: const Icon(Icons.home_outlined),
-                          selectedIcon: const Icon(Icons.home),
+                          selectedIcon: const MaterialGlyphSwap(child: Icon(Icons.home, key: ValueKey('home'))),
                           label: context.s.home,
                         ),
                         NavigationDestination(
                           icon: const Icon(Icons.radio_outlined),
-                          selectedIcon: const Icon(Icons.radio),
+                          selectedIcon: const MaterialGlyphSwap(child: Icon(Icons.radio, key: ValueKey('radio'))),
                           label: context.s.radio,
                         ),
                         NavigationDestination(
                           icon: const Icon(Icons.library_music_outlined),
-                          selectedIcon: const Icon(Icons.library_music),
+                          selectedIcon: const MaterialGlyphSwap(child: Icon(Icons.library_music, key: ValueKey('library'))),
                           label: context.s.library,
                         ),
                         NavigationDestination(
                           icon: const Icon(Icons.search),
-                          selectedIcon: const Icon(Icons.search),
+                          selectedIcon: const MaterialGlyphSwap(child: Icon(Icons.search, key: ValueKey('search'))),
                           label: context.s.search,
                         ),
                       ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
