@@ -17,6 +17,7 @@ import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/list_filter.dart';
 import '../../widgets/material_refresh.dart';
+import '../../widgets/material_shapes.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
@@ -179,6 +180,19 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
       for (final i in visibleIndices) tracks[i],
     ];
     final material = isMaterialExpressive(context);
+    // +139 Material: estadísticas reales de la colección (solo se
+    // pintan en Material; en vidrio la línea meta es la de siempre).
+    final totalDurationMs = tracks.fold<int>(
+      0,
+      (sum, track) =>
+          sum + ((track.durationMs ?? 0) > 0 ? track.durationMs! : 0),
+    );
+    final distinctArtists = tracks
+        .map((track) => track.channel.trim().toLowerCase())
+        .where((channel) => channel.isNotEmpty)
+        .toSet()
+        .length;
+    final explicitCount = tracks.where((track) => track.explicit).length;
     final canMix = (_isUserPlaylist || item.isPlaylist) && tracks.length >= 2;
     void toggleFavorite() {
       final nowFavorite = ref
@@ -203,7 +217,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
             sliver: DecoratedSliver(
               decoration: BoxDecoration(
                 color: theme.colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(28),
+                borderRadius: BorderRadius.circular(20),
               ),
               sliver: SliverPadding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -290,13 +304,15 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                           child: Container(
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(
-                                material ? 28 : 16,
+                                material ? 24 : 16,
                               ),
                               boxShadow: <BoxShadow>[
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.38),
-                                  blurRadius: 28,
-                                  offset: const Offset(0, 14),
+                                  color: Colors.black.withValues(
+                                    alpha: material ? 0.28 : 0.38,
+                                  ),
+                                  blurRadius: material ? 32 : 28,
+                                  offset: Offset(0, material ? 12 : 14),
                                 ),
                               ],
                             ),
@@ -305,7 +321,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                               width: material ? 232 : 250,
                               height: material ? 232 : 250,
                               borderRadius: BorderRadius.circular(
-                                material ? 28 : PocoyiDesign.detailCoverRadius,
+                                material ? 24 : PocoyiDesign.detailCoverRadius,
                               ),
                               iconSize: 72,
                             ),
@@ -379,37 +395,97 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                             ),
                           ),
                       ],
+                      if (material && tracks.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 16),
+                        MaterialEntrance(
+                          index: 1,
+                          id: 'album-stats-${item.id}',
+                          child: Row(
+                            children: <Widget>[
+                              _AlbumStat(
+                                icon: Icons.queue_music,
+                                value: '${tracks.length}',
+                                label: context.s.songs,
+                                tone: 0,
+                              ),
+                              if (totalDurationMs > 0)
+                                _AlbumStat(
+                                  icon: Icons.schedule,
+                                  value:
+                                      '${(totalDurationMs / 60000).round()} min',
+                                  label:
+                                      Localizations.localeOf(context)
+                                              .languageCode ==
+                                          'en'
+                                      ? 'Duration'
+                                      : 'Duración',
+                                  tone: 1,
+                                ),
+                              if (distinctArtists > 1)
+                                _AlbumStat(
+                                  icon: Icons.people_outline,
+                                  value: '$distinctArtists',
+                                  label: context.s.artists,
+                                  tone: 2,
+                                )
+                              else if (explicitCount > 0)
+                                _AlbumStat(
+                                  icon: Icons.explicit_outlined,
+                                  value: '$explicitCount',
+                                  label:
+                                      Localizations.localeOf(context)
+                                              .languageCode ==
+                                          'en'
+                                      ? 'Explicit'
+                                      : 'Explícitas',
+                                  tone: 2,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       if (material)
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: <Widget>[
-                            _PillAction(
-                              icon: isFavorite
-                                  ? CupertinoIcons.star_fill
-                                  : CupertinoIcons.star,
-                              label: context.s.favorite,
-                              selected: isFavorite,
-                              onPressed: toggleFavorite,
-                            ),
-                            _PillAction(
-                              icon: CupertinoIcons.shuffle,
-                              label: context.s.shuffle,
-                              onPressed: tracks.isEmpty
-                                  ? null
-                                  : () => _playAll(tracks, shuffle: true),
-                            ),
-                            if (canMix)
-                              _PillAction(
-                                icon: CupertinoIcons.waveform,
-                                label: context.s.transitionMix,
-                                selected: _mixMode,
-                                onPressed: () =>
-                                    setState(() => _mixMode = !_mixMode),
+                        MaterialEntrance(
+                          index: 2,
+                          id: 'album-actions-${item.id}',
+                          child: _SquishRow(
+                            material: true,
+                            children: <Widget>[
+                              Expanded(
+                                child: _PillAction(
+                                  icon: isFavorite
+                                      ? Icons.star
+                                      : Icons.star_border,
+                                  label: context.s.favorite,
+                                  selected: isFavorite,
+                                  onPressed: toggleFavorite,
+                                ),
                               ),
-                          ],
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _PillAction(
+                                  icon: Icons.shuffle,
+                                  label: context.s.shuffle,
+                                  onPressed: tracks.isEmpty
+                                      ? null
+                                      : () => _playAll(tracks, shuffle: true),
+                                ),
+                              ),
+                              if (canMix) ...<Widget>[
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _PillAction(
+                                    icon: Icons.graphic_eq,
+                                    label: context.s.transitionMix,
+                                    selected: _mixMode,
+                                    onPressed: () =>
+                                        setState(() => _mixMode = !_mixMode),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         )
                       else
                         Row(
@@ -444,7 +520,8 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                           ],
                         ),
                       const SizedBox(height: 16),
-                      Row(
+                      _SquishRow(
+                        material: material,
                         children: <Widget>[
                           Expanded(
                             flex: 58,
@@ -452,7 +529,9 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                               onPressed: tracks.isEmpty
                                   ? null
                                   : () => _playAll(tracks),
-                              icon: const PocoyiIcon(CupertinoIcons.play_fill),
+                              icon: material
+                                  ? const Icon(Icons.play_arrow)
+                                  : const PocoyiIcon(CupertinoIcons.play_fill),
                               label: Text(context.s.listen),
                               style: FilledButton.styleFrom(
                                 minimumSize: const Size.fromHeight(56),
@@ -474,8 +553,8 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                                     onPressed: tracks.isEmpty
                                         ? null
                                         : () => _downloadAll(item, tracks),
-                                    icon: const PocoyiIcon(
-                                      CupertinoIcons.arrow_down_circle,
+                                    icon: const Icon(
+                                      Icons.download_for_offline_outlined,
                                     ),
                                     label: Text(context.s.download),
                                     style: FilledButton.styleFrom(
@@ -523,6 +602,45 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                 ),
               ),
             const SliverToBoxAdapter(child: SizedBox(height: 18)),
+            if (material && tracks.isNotEmpty && !(_loading && tracks.isEmpty))
+              SliverToBoxAdapter(
+                child: MaterialEntrance(
+                  index: 3,
+                  id: 'album-tracks-title-${item.id}',
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 16, 12),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            context.s.songs,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${visibleTracks.length}',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             if (_loading && tracks.isEmpty)
               SliverToBoxAdapter(
                 child: Padding(
@@ -687,14 +805,19 @@ class _AlbumPageState extends ConsumerState<AlbumPage> {
                     0,
                   ),
                   child: material
-                      ? MaterialGroupedBox(
-                          margin: EdgeInsets.zero,
-                          padding: const EdgeInsets.all(20),
-                          child: Text(
-                            _description!.trim(),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              height: 1.5,
-                              color: theme.colorScheme.onSurfaceVariant,
+                      ? MaterialEntrance(
+                          index: 4,
+                          id: 'album-about-${item.id}',
+                          child: MaterialGroupedBox(
+                            radius: 20,
+                            margin: EdgeInsets.zero,
+                            padding: const EdgeInsets.all(20),
+                            child: Text(
+                              _description!.trim(),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                height: 1.5,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         )
@@ -765,39 +888,22 @@ class _ExpressiveGroupedHeader extends StatelessWidget {
           child: Stack(
             children: <Widget>[
               Positioned(
-                top: -72,
-                right: -48,
-                child: Container(
-                  width: 190,
-                  height: 190,
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    shape: BoxShape.circle,
-                  ),
+                top: -64,
+                right: -44,
+                child: MaterialShape(
+                  kind: MaterialShapeKind.blob,
+                  color: scheme.primaryContainer.withValues(alpha: 0.45),
+                  size: 196,
+                  rotation: 0.4,
                 ),
               ),
               Positioned(
-                bottom: -88,
-                left: -56,
-                child: Container(
-                  width: 210,
-                  height: 210,
-                  decoration: BoxDecoration(
-                    color: scheme.tertiaryContainer,
-                    borderRadius: BorderRadius.circular(72),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 118,
-                left: 18,
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                bottom: -78,
+                left: -52,
+                child: MaterialShape(
+                  kind: MaterialShapeKind.scallop,
+                  color: scheme.tertiaryContainer.withValues(alpha: 0.35),
+                  size: 204,
                 ),
               ),
               Padding(
@@ -837,16 +943,157 @@ class _PillAction extends StatelessWidget {
     if (selected) {
       return FilledButton.icon(
         onPressed: onPressed,
-        icon: PocoyiIcon(icon, size: 20),
-        label: Text(label),
+        icon: Icon(icon, size: 20),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
         style: style,
       );
     }
     return FilledButton.tonalIcon(
       onPressed: onPressed,
-      icon: PocoyiIcon(icon, size: 20),
-      label: Text(label),
+      icon: Icon(icon, size: 20),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       style: style,
+    );
+  }
+}
+
+/// Estadística de la cabecera Material (+139), lenguaje de
+/// Mornye 5.6.1: baldosa tranquila surfaceContainerHigh, valor
+/// 16.5 w600 sobre etiqueta 13, esquinas conectadas (fuera 26,
+/// dentro 6) y hueco de 3 entre baldosas. Solo en Material.
+class _AlbumStat extends StatelessWidget {
+  const _AlbumStat({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.tone,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+
+  /// Posición en la fila: 0 primera, 2 última.
+  final int tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    const outer = Radius.circular(26);
+    const inner = Radius.circular(6);
+    final radius = BorderRadius.only(
+      topLeft: tone == 0 ? outer : inner,
+      bottomLeft: tone == 0 ? outer : inner,
+      topRight: tone == 2 ? outer : inner,
+      bottomRight: tone == 2 ? outer : inner,
+    );
+    return Expanded(
+      child: Container(
+        margin: EdgeInsets.only(left: tone == 0 ? 0 : 3),
+        constraints: const BoxConstraints(minHeight: 70),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: radius,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 16.5,
+                height: 22 / 16.5,
+                letterSpacing: -0.1,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                height: 18 / 13,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Grupo de botones expresivo (+139, lenguaje Mornye 5.6.1): al
+/// presionar una acción se ensancha un 15 % y las vecinas ceden,
+/// con resorte espacial corto. En vidrio o con movimiento
+/// reducido es una fila normal, sin tocar el diseño de vidrio.
+class _SquishRow extends StatefulWidget {
+  const _SquishRow({required this.material, required this.children});
+
+  final bool material;
+  final List<Widget> children;
+
+  @override
+  State<_SquishRow> createState() => _SquishRowState();
+}
+
+class _SquishRowState extends State<_SquishRow> {
+  int? _pressed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.material || MaterialMotion.reduced(context)) {
+      return Row(children: widget.children);
+    }
+    final children = widget.children;
+    // Índices de las acciones (los Expanded), en orden.
+    final actionIndices = <int>[
+      for (var i = 0; i < children.length; i++)
+        if (children[i] is Expanded) i,
+    ];
+    return Row(
+      children: <Widget>[
+        for (var i = 0; i < children.length; i++)
+          if (children[i] is Expanded)
+            _slot(i, children[i] as Expanded, actionIndices)
+          else
+            children[i],
+      ],
+    );
+  }
+
+  Widget _slot(int index, Expanded child, List<int> actionIndices) {
+    final order = actionIndices.indexOf(index);
+    final pressedOrder = _pressed == null
+        ? null
+        : actionIndices.indexOf(_pressed!);
+    final factor = pressedOrder == null
+        ? 1.0
+        : order == pressedOrder
+        ? 1.15
+        : (order - pressedOrder).abs() == 1
+        ? 0.85
+        : 1.0;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: child.flex * factor),
+      duration: const Duration(milliseconds: 280),
+      curve: const Cubic(0.34, 1.4, 0.64, 1),
+      builder: (context, flex, inner) =>
+          Expanded(flex: (flex * 100).round().clamp(1, 100000), child: inner!),
+      child: Listener(
+        onPointerDown: (_) => setState(() => _pressed = index),
+        onPointerUp: (_) => setState(() => _pressed = null),
+        onPointerCancel: (_) => setState(() => _pressed = null),
+        child: child.child,
+      ),
     );
   }
 }
