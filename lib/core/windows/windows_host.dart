@@ -2971,6 +2971,7 @@ class WindowsHost extends HostChannel {
   bool _shuffle = false;
   double _speed = 1.0;
   double _volume = 1.0;
+  bool _pausedByZeroVolume = false; // +141
   bool _isLoadingStream = false;
   bool _isSeeking = false;
   bool _ended = false;
@@ -3640,6 +3641,7 @@ class WindowsHost extends HostChannel {
       await engine.seek(Duration.zero);
       await engine.play();
     } else if (engine.playing) {
+      _pausedByZeroVolume = false;
       await engine.pause();
     } else {
       await engine.play();
@@ -3652,6 +3654,7 @@ class WindowsHost extends HostChannel {
   /// no hay nada sonando y la posición guardada se conserva.
   @override
   Future<void> pausePlayback() async {
+    _pausedByZeroVolume = false;
     if (_currentItem == null || _restoredPositionMs != null) return;
     final engine = _resolveEngine();
     if (engine.playing) await engine.pause();
@@ -3742,7 +3745,19 @@ class WindowsHost extends HostChannel {
   @override
   Future<void> setVolume(double volume) async {
     _volume = volume.clamp(0.0, 1.0);
-    await _resolveEngine().setVolume(_volume);
+    final engine = _resolveEngine();
+    await engine.setVolume(_volume);
+    // +141: 0 pausa; subir aunque sea un poco reanuda solo si
+    // la pausa fue por volumen 0, no si fue manual.
+    if (_volume <= 0) {
+      if (engine.playing) {
+        _pausedByZeroVolume = true;
+        await engine.pause();
+      }
+    } else if (_pausedByZeroVolume) {
+      _pausedByZeroVolume = false;
+      if (_currentItem != null && !engine.playing) await engine.play();
+    }
     _emitPlayer();
   }
 
