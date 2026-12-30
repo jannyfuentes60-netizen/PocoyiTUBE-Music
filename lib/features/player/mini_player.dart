@@ -9,6 +9,7 @@ import '../../core/providers/providers.dart';
 import '../../core/theme/mornye_theme.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/mornye_chrome.dart';
+import '../../widgets/material_refresh.dart';
 import '../../widgets/mornye_glass_press.dart';
 import '../../widgets/song_row.dart';
 import '../dj/dj_session.dart';
@@ -147,14 +148,29 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                 tag: 'now-playing-artwork',
                 child: dj.speaking
                     ? Center(
-                        child: DjOrb(amplitude: dj.amplitude, baseSize: 24),
+                        child: material
+                            ? Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Center(
+                                  child: DjOrb(
+                                    amplitude: dj.amplitude,
+                                    baseSize: 24,
+                                  ),
+                                ),
+                              )
+                            : DjOrb(amplitude: dj.amplitude, baseSize: 24),
                       )
                     : MixingCoverImage(
                         url: thumbnailUrl,
                         videoId: videoId,
-                        width: material ? 48 : MornyeBarSizes.miniCover,
-                        height: material ? 48 : MornyeBarSizes.miniCover,
-                        borderRadius: BorderRadius.circular(material ? 16 : 8),
+                        width: material ? 44 : MornyeBarSizes.miniCover,
+                        height: material ? 44 : MornyeBarSizes.miniCover,
+                        borderRadius: BorderRadius.circular(material ? 12 : 8),
                       ),
               ),
             ),
@@ -169,6 +185,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                     explicit: explicit,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w600,
+                      color: material ? theme.colorScheme.onSurface : null,
                     ),
                   ),
                   Text(
@@ -176,7 +193,9 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.secondary,
+                      color: material
+                          ? theme.colorScheme.onSurfaceVariant
+                          : theme.colorScheme.secondary,
                     ),
                   ),
                 ],
@@ -187,8 +206,8 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
             // en compacto se esconde para no apretar la pastilla.
             if (!widget.compact) const SleepTimerChip(),
             if (material)
-              IconButton.filledTonal(
-                icon: PocoyiIcon(isPlaying ? Icons.pause : Icons.play_arrow),
+              _MiniPlayButton(
+                isPlaying: isPlaying,
                 onPressed: () {
                   HapticFeedback.lightImpact();
                   host.togglePlay();
@@ -206,23 +225,43 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                   host.togglePlay();
                 },
               ),
+            if (material) const SizedBox(width: 8),
             // Botón siguiente: en compacto se cierra continuo
             // (1.0.8+94). Mornye usa `forward_fill`.
             if (compactAmount != null)
               ValueListenableBuilder<double>(
                 valueListenable: compactAmount,
-                child: IconButton(
-                  icon: const PocoyiIcon(CupertinoIcons.forward_fill),
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    host.next();
-                  },
-                ),
+                child: material
+                    ? IconButton.filledTonal(
+                        tooltip: 'Siguiente',
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(44, 44),
+                          maximumSize: const Size(44, 44),
+                          backgroundColor: theme.colorScheme.secondaryContainer,
+                          foregroundColor:
+                              theme.colorScheme.onSecondaryContainer,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: const Icon(Icons.skip_next, size: 24),
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          host.next();
+                        },
+                      )
+                    : IconButton(
+                        icon: const PocoyiIcon(CupertinoIcons.forward_fill),
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          host.next();
+                        },
+                      ),
                 builder: (context, value, child) {
                   final a = amountOf(value).clamp(0.0, 1.0);
                   return ClipRect(
                     child: SizedBox(
-                      width: 48 * (1 - a),
+                      width: (material ? 52 : 48) * (1 - a),
                       child: IgnorePointer(
                         ignoring: a > 0.5,
                         child: ExcludeSemantics(
@@ -235,25 +274,70 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                 },
               )
             else if (!widget.compact)
-              IconButton(
-                icon: const PocoyiIcon(CupertinoIcons.forward_fill),
-                onPressed: () {
-                  HapticFeedback.lightImpact();
-                  host.next();
-                },
-              ),
+              if (material)
+                IconButton.filledTonal(
+                  tooltip: 'Siguiente',
+                  style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+                  icon: const Icon(Icons.skip_next, size: 26),
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    host.next();
+                  },
+                )
+              else
+                IconButton(
+                  icon: const PocoyiIcon(CupertinoIcons.forward_fill),
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    host.next();
+                  },
+                ),
             const SizedBox(width: 4),
           ],
         ),
       ),
     );
     if (material) {
+      // Mini flotante Mornye 5.6: tarjeta tonal de radio grande
+      // con la línea de progreso pegada abajo (solo Material; la
+      // pastilla de vidrio sigue sin progreso). La posición la
+      // observa solo esta línea, no toda la tarjeta.
       return Card(
         color: theme.colorScheme.surfaceContainerHigh,
-        elevation: 1,
+        elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
         clipBehavior: Clip.antiAlias,
-        child: Material(color: Colors.transparent, child: content),
+        child: Material(
+          color: Colors.transparent,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              content,
+              Consumer(
+                builder: (context, ref, _) {
+                  final progress = ref.watch(
+                    playerStateProvider.select(
+                      (state) => state.durationMs > 0
+                          ? (state.positionMs / state.durationMs).clamp(
+                              0.0,
+                              1.0,
+                            )
+                          : 0.0,
+                    ),
+                  );
+                  return LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 2,
+                    backgroundColor: theme.colorScheme.onSurface.withValues(
+                      alpha: 0.08,
+                    ),
+                    color: theme.colorScheme.primary,
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
       );
     }
     if (widget.bare) {
@@ -272,6 +356,61 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
         blurEnabled: ref.watch(glassActuallyEnabledProvider),
         tintOpacity: MornyeTheme.chromeOpacity(context),
         child: Material(color: Colors.transparent, child: content),
+      ),
+    );
+  }
+}
+
+/// Play/pausa del mini Material (Mornye 5.6): 60×44, redondo en
+/// pausa y cuadrado (radio 14) sonando, con el glifo que se
+/// intercambia creciendo y un leve ensanche al presionar.
+class _MiniPlayButton extends StatefulWidget {
+  const _MiniPlayButton({required this.isPlaying, required this.onPressed});
+
+  final bool isPlaying;
+  final VoidCallback onPressed;
+
+  @override
+  State<_MiniPlayButton> createState() => _MiniPlayButtonState();
+}
+
+class _MiniPlayButtonState extends State<_MiniPlayButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final reduced = MaterialMotion.reduced(context);
+    return Listener(
+      onPointerDown: (_) => setState(() => _pressed = true),
+      onPointerUp: (_) => setState(() => _pressed = false),
+      onPointerCancel: (_) => setState(() => _pressed = false),
+      child: AnimatedContainer(
+        duration: reduced ? Duration.zero : const Duration(milliseconds: 220),
+        curve: Curves.easeOutBack,
+        width: _pressed && !reduced ? 69 : 60,
+        height: 44,
+        child: IconButton.filled(
+          tooltip: widget.isPlaying ? 'Pausar' : 'Reproducir',
+          style: IconButton.styleFrom(
+            minimumSize: const Size(60, 44),
+            maximumSize: const Size(69, 44),
+            padding: EdgeInsets.zero,
+            backgroundColor: scheme.primary,
+            foregroundColor: scheme.onPrimary,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(widget.isPlaying ? 14 : 22),
+            ),
+          ),
+          icon: MaterialGlyphSwap(
+            child: Icon(
+              widget.isPlaying ? Icons.pause : Icons.play_arrow,
+              key: ValueKey<bool>(widget.isPlaying),
+              size: 24,
+            ),
+          ),
+          onPressed: widget.onPressed,
+        ),
       ),
     );
   }

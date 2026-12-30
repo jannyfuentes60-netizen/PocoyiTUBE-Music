@@ -7,7 +7,9 @@ import '../../core/models/media.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/theme/material_expressive_theme.dart';
 import '../../widgets/cover_image.dart';
+import '../../widgets/material_refresh.dart';
 import '../../widgets/mornye_sheet.dart';
 import '../../widgets/song_row.dart';
 import '../dj/dj_session.dart';
@@ -120,6 +122,15 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final material = isMaterialExpressive(context);
+    final scheme = theme.colorScheme;
+    // En vidrio la cola vive sobre la portada oscura (blanco); en
+    // Material vive sobre la superficie teñida y el texto es el
+    // del tema, como la cola de Mornye 5.6.
+    final fg = material ? scheme.onSurface : Colors.white;
+    final fgSoft = material
+        ? scheme.onSurfaceVariant
+        : Colors.white.withValues(alpha: 0.7);
     final host = ref.read(hostChannelProvider);
     final autoMix = ref.watch(autoMixProvider);
     final player = widget.player;
@@ -148,10 +159,16 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
         // Botones de modo: shuffle / repeat / autoplay (Mornye).
         if (!widget.compact)
           Padding(
-            padding: const EdgeInsets.fromLTRB(28, 8, 28, 0),
+            padding: EdgeInsets.fromLTRB(
+              material ? 16 : 28,
+              material ? 12 : 8,
+              material ? 16 : 28,
+              0,
+            ),
             child: Row(
               children: <Widget>[
                 _ModeButton(
+                  first: true,
                   icon: CupertinoIcons.shuffle,
                   label: player.shuffle
                       ? context.s.shuffleOn
@@ -162,7 +179,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                     host.toggleShuffle();
                   },
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: material ? 2 : 12),
                 _ModeButton(
                   icon: player.repeatMode == 2
                       ? CupertinoIcons.repeat_1
@@ -178,7 +195,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                     host.cycleRepeatMode();
                   },
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: material ? 2 : 12),
                 _ModeButton(
                   icon: CupertinoIcons.waveform_path,
                   label: autoMix.enabled
@@ -197,8 +214,9 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                     );
                   },
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: material ? 2 : 12),
                 _ModeButton(
+                  last: true,
                   icon: CupertinoIcons.infinite,
                   label: context.s.autoplayOn,
                   selected: true,
@@ -211,10 +229,10 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
         // dentro de la columna con inset horizontal 28).
         Padding(
           padding: EdgeInsets.fromLTRB(
-            28,
-            widget.compact ? 2 : 12,
-            28,
-            widget.compact ? 2 : 12,
+            material ? 20 : 28,
+            widget.compact ? 2 : (material ? 16 : 12),
+            material ? 16 : 28,
+            widget.compact ? 2 : (material ? 10 : 12),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -227,10 +245,15 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                       context.s.keepListening,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                      ),
+                      style: material
+                          ? theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: fg,
+                            )
+                          : theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: fg,
+                            ),
                     ),
                     if (player.radioActive && !widget.compact)
                       Text(
@@ -240,7 +263,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.white.withValues(alpha: 0.7),
+                          color: fgSoft,
                         ),
                       )
                     else if (autoplayOn &&
@@ -249,7 +272,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                       Text(
                         context.s.autoplayLibrary,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.white.withValues(alpha: 0.7),
+                          color: fgSoft,
                         ),
                       ),
                   ],
@@ -257,16 +280,33 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
               ),
               // Sin guardar-como-playlist: no existe ninguna playlist.
               IconButton(
-                icon: PocoyiIcon(
-                  _locked ? CupertinoIcons.lock_fill : CupertinoIcons.lock_open,
-                  size: 20,
-                ),
-                color: Colors.white,
+                icon: material
+                    ? MaterialGlyphSwap(
+                        child: PocoyiIcon(
+                          _locked
+                              ? CupertinoIcons.lock_fill
+                              : CupertinoIcons.lock_open,
+                          key: ValueKey<bool>(_locked),
+                          size: 20,
+                        ),
+                      )
+                    : PocoyiIcon(
+                        _locked
+                            ? CupertinoIcons.lock_fill
+                            : CupertinoIcons.lock_open,
+                        size: 20,
+                      ),
+                color: fg,
                 style: IconButton.styleFrom(
-                  minimumSize: const Size.square(44),
-                  backgroundColor: Colors.white.withValues(
-                    alpha: _locked ? 0.3 : 0,
-                  ),
+                  minimumSize: Size.square(material ? 48 : 44),
+                  backgroundColor: material
+                      ? (_locked
+                            ? scheme.primary.withValues(alpha: 0.4)
+                            : scheme.onSurface.withValues(alpha: 0.16))
+                      : Colors.white.withValues(alpha: _locked ? 0.3 : 0),
+                  foregroundColor: material
+                      ? (_locked ? scheme.onSurface : scheme.onSurfaceVariant)
+                      : fg,
                 ),
                 tooltip: _locked ? context.s.queueLocked : context.s.lockQueue,
                 onPressed: () {
@@ -279,53 +319,102 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
         ),
         if (player.radioActive && !widget.compact)
           Padding(
-            padding: const EdgeInsets.fromLTRB(28, 0, 28, 8),
-            child: Row(
-              children: <Widget>[
-                const PocoyiIcon(
-                  CupertinoIcons.antenna_radiowaves_left_right,
-                  size: 18,
-                  color: Colors.white,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    player.radioError ??
-                        (player.radioLoading
-                            ? context.s.radioLoadingMore
-                            : context.s.radioInfinite),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.85),
+            padding: EdgeInsets.fromLTRB(
+              material ? 16 : 28,
+              0,
+              material ? 16 : 28,
+              8,
+            ),
+            child: Container(
+              padding: material
+                  ? const EdgeInsets.symmetric(horizontal: 14, vertical: 8)
+                  : EdgeInsets.zero,
+              decoration: material
+                  ? BoxDecoration(
+                      color: scheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(24),
+                    )
+                  : null,
+              child: Row(
+                children: <Widget>[
+                  PocoyiIcon(
+                    CupertinoIcons.antenna_radiowaves_left_right,
+                    size: 18,
+                    color: material
+                        ? scheme.onSecondaryContainer
+                        : Colors.white,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      player.radioError ??
+                          (player.radioLoading
+                              ? context.s.radioLoadingMore
+                              : context.s.radioInfinite),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: material
+                            ? scheme.onSecondaryContainer
+                            : Colors.white.withValues(alpha: 0.85),
+                      ),
                     ),
                   ),
-                ),
-                if (player.radioError != null)
+                  if (player.radioError != null)
+                    TextButton(
+                      onPressed: () => host.retryRadio(),
+                      child: Text(context.s.retry),
+                    ),
                   TextButton(
-                    onPressed: () => host.retryRadio(),
-                    child: Text(context.s.retry),
+                    onPressed: () => host.stopRadio(),
+                    child: Text(context.s.exitRadio),
                   ),
-                TextButton(
-                  onPressed: () => host.stopRadio(),
-                  child: Text(context.s.exitRadio),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         if (upcoming.isEmpty)
           Flexible(
             child: SingleChildScrollView(
               child: Padding(
-                padding: EdgeInsets.all(widget.compact ? 12 : 28),
-                child: Text(
-                  player.queue.isEmpty
-                      ? context.s.emptyQueue
-                      : context.s.nothingAfterSong,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.7),
-                  ),
+                padding: EdgeInsets.all(
+                  widget.compact ? 12 : (material ? 16 : 28),
                 ),
+                child: material
+                    ? Material(
+                        color: scheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(24),
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.queue_music,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Text(
+                                  player.queue.isEmpty
+                                      ? context.s.emptyQueue
+                                      : context.s.nothingAfterSong,
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : Text(
+                        player.queue.isEmpty
+                            ? context.s.emptyQueue
+                            : context.s.nothingAfterSong,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: fgSoft,
+                        ),
+                      ),
               ),
             ),
           )
@@ -336,18 +425,18 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
               addAutomaticKeepAlives: false,
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
               itemCount: rowCount + (player.radioLoading ? 1 : 0),
-              itemExtent: 60,
+              itemExtent: material ? 70 : 60,
               itemBuilder: (context, rawIndex) {
                 var index = rawIndex;
                 // Fila DJ actual (hablando) arriba de todo.
                 if (dj.speaking && rawIndex == 0) {
-                  return _djRow(theme, dj, current: true);
+                  return _djRow(context, dj, current: true);
                 }
                 if (dj.speaking) index--;
                 // Filas DJ antes de su canción.
                 var songIndex = index;
                 for (final pos in djPositions) {
-                  if (pos == songIndex) return _djRow(theme, dj);
+                  if (pos == songIndex) return _djRow(context, dj);
                   if (pos < songIndex) songIndex--;
                 }
                 index = songIndex;
@@ -356,15 +445,22 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        const CupertinoActivityIndicator(
-                          radius: 8,
-                          color: Colors.white,
-                        ),
+                        if (material)
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                          )
+                        else
+                          const CupertinoActivityIndicator(
+                            radius: 8,
+                            color: Colors.white,
+                          ),
                         const SizedBox(width: 10),
                         Text(
                           context.s.radioLoadingMore,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.7),
+                            color: fgSoft,
                           ),
                         ),
                       ],
@@ -372,10 +468,13 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                   );
                 }
                 final track = upcoming[index];
-                return ListTile(
+                final row = ListTile(
                   key: ValueKey('upnext-${track.videoId}-${start + index}'),
-                  contentPadding: const EdgeInsetsDirectional.only(start: 12),
-                  minTileHeight: 60,
+                  contentPadding: EdgeInsetsDirectional.only(
+                    start: 12,
+                    end: material ? 4 : 0,
+                  ),
+                  minTileHeight: material ? 68 : 60,
                   minVerticalPadding: 6,
                   // Portada cacheada y decodificada a su tamaño
                   // exacto (antes Image.network a resolución
@@ -383,26 +482,29 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                   leading: CoverImage(
                     url: track.thumbnailUrl,
                     videoId: track.videoId,
-                    width: 44,
-                    height: 44,
-                    borderRadius: BorderRadius.circular(8),
+                    width: material ? 48 : 44,
+                    height: material ? 48 : 44,
+                    borderRadius: BorderRadius.circular(material ? 12 : 8),
                     iconSize: 22,
                   ),
                   title: ExplicitTitle(
                     title: track.title,
                     explicit: track.explicit,
-                    onDark: true,
+                    onDark: !material,
                     style: theme.textTheme.bodyLarge?.copyWith(
-                      color: Colors.white,
+                      fontWeight: material ? FontWeight.w600 : null,
+                      color: fg,
                     ),
                   ),
                   subtitle: Text(
                     track.channel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.7),
-                    ),
+                    style:
+                        (material
+                                ? theme.textTheme.bodyMedium
+                                : theme.textTheme.bodySmall)
+                            ?.copyWith(color: fgSoft),
                   ),
                   trailing: SongMenuButton(item: track.toMediaItem()),
                   onTap: () {
@@ -410,6 +512,26 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                     widget.onClose?.call();
                     widget.onPlayAt(start + index);
                   },
+                );
+                if (!material) return row;
+                // Fila conectada Mornye 5.6: superficie propia,
+                // hueco de 2 dp, extremos con radio grande y
+                // esquinas internas cerradas, sin divisores.
+                final first = index == 0 && !dj.speaking;
+                final last = index >= upcoming.length - 1;
+                return Padding(
+                  padding: EdgeInsets.only(bottom: last ? 0 : 2),
+                  child: Material(
+                    color: scheme.surfaceContainer,
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(first ? 24 : 4),
+                        bottom: Radius.circular(last ? 24 : 4),
+                      ),
+                    ),
+                    child: row,
+                  ),
                 );
               },
             ),
@@ -419,15 +541,26 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
   }
 }
 
-Widget _djRow(ThemeData theme, DjSessionState dj, {bool current = false}) {
-  return ListTile(
+Widget _djRow(BuildContext context, DjSessionState dj, {bool current = false}) {
+  final theme = Theme.of(context);
+  final material = isMaterialExpressive(context);
+  final scheme = theme.colorScheme;
+  final fg = material
+      ? (current ? scheme.onPrimaryContainer : scheme.onSurface)
+      : Colors.white;
+  final fgSoft = material
+      ? (current
+            ? scheme.onPrimaryContainer.withValues(alpha: 0.8)
+            : scheme.onSurfaceVariant)
+      : Colors.white.withValues(alpha: 0.7);
+  final row = ListTile(
     key: ValueKey('upnext-dj-pocoyin-$current-${dj.playedCount}'),
     contentPadding: const EdgeInsetsDirectional.only(start: 12),
-    minTileHeight: 60,
+    minTileHeight: material ? 68 : 60,
     minVerticalPadding: 6,
     leading: SizedBox(
-      width: 44,
-      height: 44,
+      width: material ? 48 : 44,
+      height: material ? 48 : 44,
       child: Center(
         child: DjOrb(amplitude: current ? dj.amplitude : 0.25, baseSize: 26),
       ),
@@ -436,17 +569,30 @@ Widget _djRow(ThemeData theme, DjSessionState dj, {bool current = false}) {
       'DJ Pocoyin IA',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.bodyLarge?.copyWith(color: Colors.white),
+      style: theme.textTheme.bodyLarge?.copyWith(
+        color: fg,
+        fontWeight: material ? FontWeight.w600 : null,
+      ),
     ),
     subtitle: Text(
       current ? dj.script : 'Presentación con voz',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: Colors.white.withValues(alpha: 0.7),
-      ),
+      style: theme.textTheme.bodySmall?.copyWith(color: fgSoft),
     ),
     onTap: null,
+  );
+  if (!material) return row;
+  // La presentación que suena es la tarjeta de la cola: contenedor
+  // primario; las que vienen, superficie conectada tranquila.
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 2),
+    child: Material(
+      color: current ? scheme.primaryContainer : scheme.surfaceContainer,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: row,
+    ),
   );
 }
 
@@ -458,32 +604,99 @@ class _ModeButton extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onPressed,
+    this.first = false,
+    this.last = false,
   });
 
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onPressed;
+  final bool first;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
+    final material = isMaterialExpressive(context);
+    final scheme = Theme.of(context).colorScheme;
+    if (!material) {
+      return Expanded(
+        child: Semantics(
+          selected: selected,
+          child: Tooltip(
+            message: label,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white.withValues(
+                  alpha: selected ? 0.30 : 0.12,
+                ),
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: onPressed,
+              child: PocoyiIcon(icon, semanticLabel: label, size: 24),
+            ),
+          ),
+        ),
+      );
+    }
+    // Segmento conectado Mornye 5.6: extremos redondos, esquinas
+    // internas cerradas, velo del color de texto en reposo y velo
+    // del acento al elegir; el relleno se tiñe, no salta.
+    final radius = BorderRadius.horizontal(
+      left: Radius.circular(first ? 24 : 4),
+      right: Radius.circular(last ? 24 : 4),
+    );
     return Expanded(
       child: Semantics(
+        button: true,
         selected: selected,
+        label: label,
         child: Tooltip(
           message: label,
-          child: FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.white.withValues(
-                alpha: selected ? 0.30 : 0.12,
-              ),
-              foregroundColor: Colors.white,
-              minimumSize: const Size(0, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              shape: const StadiumBorder(),
-            ),
-            onPressed: onPressed,
-            child: PocoyiIcon(icon, semanticLabel: label, size: 24),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: selected ? 1 : 0),
+            duration: MaterialMotion.reduced(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            builder: (context, t, _) {
+              final fill = Color.lerp(
+                scheme.onSurface.withValues(alpha: 0.16),
+                scheme.primary.withValues(alpha: 0.4),
+                t,
+              )!;
+              final fg = Color.lerp(
+                scheme.onSurfaceVariant,
+                scheme.onSurface,
+                t,
+              )!;
+              return Material(
+                color: fill,
+                borderRadius: radius,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onPressed,
+                  borderRadius: radius,
+                  child: SizedBox(
+                    height: 48,
+                    child: Center(
+                      child: MaterialGlyphSwap(
+                        child: PocoyiIcon(
+                          icon,
+                          key: ValueKey<bool>(selected),
+                          semanticLabel: label,
+                          size: 24,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),

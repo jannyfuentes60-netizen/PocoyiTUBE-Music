@@ -11,8 +11,10 @@ import '../../core/channels/host_channel.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/theme/material_expressive_theme.dart';
 import '../../core/theme/mornye_motion.dart';
 import '../../widgets/bottom_clearance.dart';
+import '../../widgets/material_refresh.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import '../settings/settings_layout.dart';
@@ -97,12 +99,16 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
         bottom: false,
         child: CustomScrollView(
           physics: _controlPointers.isEmpty
-              ? const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                )
+              ? (isMaterialExpressive(context)
+                    ? const AlwaysScrollableScrollPhysics()
+                    : const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ))
               : const NeverScrollableScrollPhysics(),
           slivers: <Widget>[
-            BitChordSettingsHeaderSliver(title: AppStrings.of(context).equalizer),
+            BitChordSettingsHeaderSliver(
+              title: AppStrings.of(context).equalizer,
+            ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               sliver: SliverList.list(
@@ -150,7 +156,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ),
                     ),
                   ),
-                  MornyeSegmentedControl(
+                  _segmented(
+                    context,
                     labels: <String>[
                       AppStrings.of(context).equalizerDynamic,
                       AppStrings.of(context).equalizerManual,
@@ -158,7 +165,6 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                     selectedIndex: settings.mode == EqualizerMode.dynamic
                         ? 0
                         : 1,
-                    samplesBackdrop: false,
                     onChanged: (index) {
                       HapticFeedback.selectionClick();
                       notifier.setMode(
@@ -169,8 +175,14 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                     },
                   ),
                   AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    switchInCurve: Curves.easeOutCubic,
+                    duration: isMaterialExpressive(context)
+                        ? (MaterialMotion.reduced(context)
+                              ? Duration.zero
+                              : MaterialMotion.fold)
+                        : const Duration(milliseconds: 220),
+                    switchInCurve: isMaterialExpressive(context)
+                        ? MaterialMotion.foldCurve
+                        : Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
                     transitionBuilder: (child, animation) => FadeTransition(
                       opacity: animation,
@@ -273,7 +285,10 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ),
                     ),
                   ],
-                  _sectionHeader(context, AppStrings.of(context).audioEnhancement),
+                  _sectionHeader(
+                    context,
+                    AppStrings.of(context).audioEnhancement,
+                  ),
                   _GlassCard(
                     child: Column(
                       children: <Widget>[
@@ -308,7 +323,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                             ],
                           ),
                         ),
-                        const SettingsRowDivider(indent: 16),
+                        if (!isMaterialExpressive(context))
+                          const SettingsRowDivider(indent: 16),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                           child: Column(
@@ -317,7 +333,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                 children: <Widget>[
                                   Expanded(
                                     child: Text(
-                                      AppStrings.of(context).enhancementIntensity,
+                                      AppStrings.of(context)
+                                          .enhancementIntensity,
                                       style: theme.textTheme.bodyLarge,
                                     ),
                                   ),
@@ -336,7 +353,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                   value: settings.enhancementIntensity,
                                   min: 0,
                                   max: 1,
-                                  semanticLabel: AppStrings.of(context).enhancementIntensity,
+                                  semanticLabel: AppStrings.of(context)
+                                      .enhancementIntensity,
                                   onChanged: notifier.setEnhancementIntensity,
                                   onChangeEnd: () =>
                                       unawaited(notifier.commit()),
@@ -373,7 +391,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                               final selected = modes.indexOf(
                                 settings.spatialMode,
                               );
-                              return MornyeSegmentedControl(
+                              return _segmented(
+                                context,
                                 labels: <String>[
                                   AppStrings.of(context).spatialOff,
                                   AppStrings.of(context).spatialApp,
@@ -382,7 +401,6 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                       : AppStrings.of(context).spatialSystem,
                                 ],
                                 selectedIndex: selected < 0 ? 0 : selected,
-                                samplesBackdrop: false,
                                 onChanged: (index) {
                                   HapticFeedback.selectionClick();
                                   notifier.setSpatialMode(modes[index]);
@@ -401,15 +419,18 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                   ? ''
                                   : Platform.isIOS
                                   ? (status.airPodsSpatial
-                                        ? AppStrings.of(context).spatialAirPodsOn
-                                        : AppStrings.of(context).spatialAirPodsMissing)
+                                        ? AppStrings.of(context)
+                                              .spatialAirPodsOn
+                                        : AppStrings.of(context)
+                                              .spatialAirPodsMissing)
                                   : !status.systemAtmos
                                   ? AppStrings.of(context).spatialSystemMissing
                                   : status.systemEnabled == true
                                   ? AppStrings.of(context).spatialSystemOn
                                   : status.systemEnabled == false
                                   ? AppStrings.of(context).spatialSystemOff
-                                  : AppStrings.of(context).spatialSystemDetected;
+                                  : AppStrings.of(context)
+                                        .spatialSystemDetected;
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: <Widget>[
@@ -424,12 +445,29 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                   if (settings.spatialMode ==
                                       SpatialAudioMode.system) ...<Widget>[
                                     const SizedBox(height: 10),
-                                    TextButton(
-                                      onPressed: () => ref
-                                          .read(hostChannelProvider)
-                                          .openSoundSettings(),
-                                      child: Text(AppStrings.of(context).openSoundSettings),
-                                    ),
+                                    if (isMaterialExpressive(context))
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: FilledButton.tonal(
+                                          onPressed: () => ref
+                                              .read(hostChannelProvider)
+                                              .openSoundSettings(),
+                                          child: Text(
+                                            AppStrings.of(context)
+                                                .openSoundSettings,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      TextButton(
+                                        onPressed: () => ref
+                                            .read(hostChannelProvider)
+                                            .openSoundSettings(),
+                                        child: Text(
+                                          AppStrings.of(context)
+                                              .openSoundSettings,
+                                        ),
+                                      ),
                                   ],
                                 ],
                               );
@@ -510,7 +548,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ),
                     ),
                     Text(
-                      AppStrings.of(context).equalizerPresetName(settings.presetId),
+                      AppStrings.of(context)
+                          .equalizerPresetName(settings.presetId),
                       style: theme.textTheme.bodyLarge?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -562,7 +601,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                   ),
                 ),
               ),
-              const SettingsRowDivider(indent: 16),
+              if (!isMaterialExpressive(context))
+                const SettingsRowDivider(indent: 16),
               PocoyiPressable(
                 visualOnly: true,
                 pressedScale: 0.99,
@@ -660,14 +700,16 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                   ],
                 ),
               ),
-              const SettingsRowDivider(indent: 16),
+              if (!isMaterialExpressive(context))
+                const SettingsRowDivider(indent: 16),
               _choiceRow(
                 context,
                 label: AppStrings.of(context).broad,
                 selected: settings.width == EqualizerWidth.broad,
                 onTap: () => notifier.setWidth(EqualizerWidth.broad),
               ),
-              const SettingsRowDivider(indent: 16),
+              if (!isMaterialExpressive(context))
+                const SettingsRowDivider(indent: 16),
               _choiceRow(
                 context,
                 label: AppStrings.of(context).focused,
@@ -701,6 +743,69 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
     required VoidCallback onTap,
     bool last = false,
   }) {
+    if (isMaterialExpressive(context)) {
+      final scheme = Theme.of(context).colorScheme;
+      return Padding(
+        padding: EdgeInsets.fromLTRB(8, 4, 8, last ? 8 : 4),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: selected ? 1 : 0),
+          duration: MaterialMotion.reduced(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          builder: (context, t, _) => Material(
+            color: Color.lerp(Colors.transparent, scheme.secondaryContainer, t),
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onTap();
+              },
+              borderRadius: BorderRadius.circular(16),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: Color.lerp(
+                            scheme.onSurface,
+                            scheme.onSecondaryContainer,
+                            t,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 28,
+                      child: selected
+                          ? MaterialGlyphSwap(
+                              child: Icon(
+                                Icons.check_circle,
+                                key: const ValueKey<String>('eq-choice-on'),
+                                size: 22,
+                                color: scheme.onSecondaryContainer,
+                              ),
+                            )
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return PocoyiPressable(
       visualOnly: true,
       pressedScale: 0.99,
@@ -759,16 +864,120 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   }
 
   Widget _sectionHeader(BuildContext context, String title) {
+    final theme = Theme.of(context);
+    if (isMaterialExpressive(context)) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+        child: Text(
+          title,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: theme.colorScheme.primary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
       child: Text(
         title.toUpperCase(),
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+        style: theme.textTheme.labelLarge?.copyWith(
           fontSize: 11,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          color: theme.colorScheme.onSurfaceVariant,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.3,
         ),
+      ),
+    );
+  }
+
+  /// Segmentado: en Material, grupo conectado Mornye 5.6
+  /// (extremos redondos, esquinas internas cerradas, hueco de
+  /// 2 dp, velo en reposo y contenedor primario al elegir, con
+  /// el relleno tiñéndose); en vidrio, el segmentado de Mornye.
+  Widget _segmented(
+    BuildContext context, {
+    required List<String> labels,
+    required int selectedIndex,
+    required ValueChanged<int> onChanged,
+  }) {
+    if (!isMaterialExpressive(context)) {
+      return MornyeSegmentedControl(
+        labels: labels,
+        selectedIndex: selectedIndex,
+        samplesBackdrop: false,
+        onChanged: onChanged,
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: <Widget>[
+          for (var i = 0; i < labels.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: 2),
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: i == selectedIndex,
+                inMutuallyExclusiveGroup: true,
+                label: labels[i],
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: i == selectedIndex ? 1 : 0),
+                  duration: MaterialMotion.reduced(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, t, _) {
+                    final radius = BorderRadius.horizontal(
+                      left: Radius.circular(i == 0 ? 24 : 4),
+                      right: Radius.circular(i == labels.length - 1 ? 24 : 4),
+                    );
+                    return Material(
+                      color: Color.lerp(
+                        scheme.surfaceContainerHigh,
+                        scheme.primaryContainer,
+                        t,
+                      ),
+                      borderRadius: radius,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => onChanged(i),
+                        borderRadius: radius,
+                        child: SizedBox(
+                          height: 48,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              child: Text(
+                                labels[i],
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelLarge
+                                    ?.copyWith(
+                                      fontWeight: i == selectedIndex
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: Color.lerp(
+                                        scheme.onSurfaceVariant,
+                                        scheme.onPrimaryContainer,
+                                        t,
+                                      ),
+                                    ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -819,9 +1028,11 @@ class _EqualizerPresetsScreen extends ConsumerWidget {
       body: SafeArea(
         bottom: false,
         child: CustomScrollView(
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
+          physics: isMaterialExpressive(context)
+              ? const AlwaysScrollableScrollPhysics()
+              : const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
           slivers: <Widget>[
             BitChordSettingsHeaderSliver(title: AppStrings.of(context).preset),
             SliverPadding(
@@ -836,7 +1047,8 @@ class _EqualizerPresetsScreen extends ConsumerWidget {
                           i < AudioProcessingSettings.presets.length;
                           i++
                         ) ...<Widget>[
-                          if (i > 0) const SettingsRowDivider(indent: 16),
+                          if (i > 0 && !isMaterialExpressive(context))
+                            const SettingsRowDivider(indent: 16),
                           _presetRow(
                             context,
                             label: AppStrings.of(context).equalizerPresetName(
@@ -854,10 +1066,12 @@ class _EqualizerPresetsScreen extends ConsumerWidget {
                           ),
                         ],
                         if (settings.presetId == 'custom') ...<Widget>[
-                          const SettingsRowDivider(indent: 16),
+                          if (!isMaterialExpressive(context))
+                            const SettingsRowDivider(indent: 16),
                           _presetRow(
                             context,
-                            label: AppStrings.of(context).equalizerPresetName('custom'),
+                            label: AppStrings.of(context)
+                                .equalizerPresetName('custom'),
                             selected: true,
                             onTap: () => Navigator.of(context).maybePop(),
                           ),
@@ -881,6 +1095,66 @@ class _EqualizerPresetsScreen extends ConsumerWidget {
     required bool selected,
     required VoidCallback onTap,
   }) {
+    if (isMaterialExpressive(context)) {
+      final scheme = Theme.of(context).colorScheme;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: selected ? 1 : 0),
+          duration: MaterialMotion.reduced(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          builder: (context, t, _) => Material(
+            color: Color.lerp(Colors.transparent, scheme.secondaryContainer, t),
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onTap();
+              },
+              borderRadius: BorderRadius.circular(16),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: Color.lerp(
+                            scheme.onSurface,
+                            scheme.onSecondaryContainer,
+                            t,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 28,
+                      child: selected
+                          ? Icon(
+                              Icons.check_circle,
+                              size: 22,
+                              color: scheme.onSecondaryContainer,
+                            )
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return PocoyiPressable(
       visualOnly: true,
       pressedScale: 0.99,
@@ -921,6 +1195,23 @@ class _GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isMaterialExpressive(context)) {
+      // Tarjeta Material Mornye 5.6: superficie tranquila de
+      // radio grande, sin borde ni sombra; el color se tiñe al
+      // cambiar la semilla.
+      return AnimatedContainer(
+        duration: MaterialMotion.reduced(context)
+            ? Duration.zero
+            : MaterialMotion.fold,
+        curve: MaterialMotion.foldCurve,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(type: MaterialType.transparency, child: child),
+      );
+    }
     return MornyeGlass.navigation(
       radius: 14,
       blurEnabled: true,
@@ -949,6 +1240,7 @@ class _BandSlider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final material = isMaterialExpressive(context);
     // +116: cada banda en su capa; animar un preset (10 bandas a
     // la vez) no repinta la tarjeta completa del ecualizador.
     return RepaintBoundary(
@@ -960,13 +1252,48 @@ class _BandSlider extends StatelessWidget {
           return Column(
             children: <Widget>[
               SizedBox(
-                height: 24,
-                child: Text(
-                  _EqualizerScreenState._formatDb(shown),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
+                height: material ? 32 : 24,
+                child: Center(
+                  child: material
+                      ? AnimatedContainer(
+                          duration: MaterialMotion.reduced(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          constraints: const BoxConstraints(minHeight: 28),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: shown != 0
+                                ? scheme.secondaryContainer
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              _EqualizerScreenState._formatDb(shown),
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const <FontFeature>[
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    color: shown != 0
+                                        ? scheme.onSecondaryContainer
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ),
+                        )
+                      : Text(
+                          _EqualizerScreenState._formatDb(shown),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
+                        ),
                 ),
               ),
               Expanded(
@@ -1010,19 +1337,30 @@ class _BandSlider extends StatelessWidget {
                           alignment: Alignment.center,
                           children: <Widget>[
                             Container(
-                              width: 6,
+                              width: material
+                                  ? (constraints.maxWidth * 0.4).clamp(
+                                      12.0,
+                                      24.0,
+                                    )
+                                  : 6,
                               height: height,
                               decoration: BoxDecoration(
-                                color: scheme.onSurface.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(3),
+                                color: material
+                                    ? scheme.secondaryContainer
+                                    : scheme.onSurface.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(
+                                  material ? 999 : 3,
+                                ),
                               ),
                             ),
                             Positioned(
                               top: height / 2 - 0.5,
-                              width: 18,
+                              width: material ? 28 : 18,
                               height: 1,
                               child: ColoredBox(
-                                color: scheme.onSurface.withValues(alpha: 0.28),
+                                color: scheme.onSurface.withValues(
+                                  alpha: material ? 0.35 : 0.28,
+                                ),
                               ),
                             ),
                             Positioned(
@@ -1030,34 +1368,59 @@ class _BandSlider extends StatelessWidget {
                                 height / 2,
                                 thumbY.clamp(0.0, height),
                               ),
-                              width: 6,
+                              width: material
+                                  ? (constraints.maxWidth * 0.4).clamp(
+                                      12.0,
+                                      24.0,
+                                    )
+                                  : 6,
                               height: (thumbY - height / 2).abs(),
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   color: scheme.primary,
-                                  borderRadius: BorderRadius.circular(3),
+                                  borderRadius: BorderRadius.circular(
+                                    material ? 999 : 3,
+                                  ),
                                 ),
                               ),
                             ),
                             Positioned(
-                              top: thumbY.clamp(0.0, height) - 15,
-                              child: Container(
-                                width: 30,
-                                height: 30,
-                                decoration: BoxDecoration(
-                                  color: scheme.onSurface,
-                                  shape: BoxShape.circle,
-                                  boxShadow: <BoxShadow>[
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.28,
+                              top:
+                                  thumbY.clamp(0.0, height) -
+                                  (material ? 5 : 15),
+                              child: material
+                                  ? Container(
+                                      width: (constraints.maxWidth * 0.75)
+                                          .clamp(24.0, 44.0),
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: scheme.primary,
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                        border: Border.all(
+                                          color: scheme.surfaceContainerLow,
+                                          width: 2,
+                                        ),
                                       ),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
+                                    )
+                                  : Container(
+                                      width: 30,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        color: scheme.onSurface,
+                                        shape: BoxShape.circle,
+                                        boxShadow: <BoxShadow>[
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.28,
+                                            ),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ],
-                                ),
-                              ),
                             ),
                           ],
                         ),
@@ -1103,6 +1466,7 @@ class _TonePad extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final material = isMaterialExpressive(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -1132,31 +1496,75 @@ class _TonePad extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: <Widget>[
+                  if (material)
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                    ),
                   Positioned.fill(
-                    child: CustomPaint(
-                      painter: _ToneDotsPainter(
-                        color: scheme.onSurface.withValues(alpha: 0.28),
+                    child: Padding(
+                      padding: EdgeInsets.all(material ? 18 : 0),
+                      child: CustomPaint(
+                        painter: _ToneDotsPainter(
+                          color: material
+                              ? scheme.onSurfaceVariant.withValues(alpha: 0.4)
+                              : scheme.onSurface.withValues(alpha: 0.28),
+                        ),
                       ),
                     ),
                   ),
                   Positioned(
                     left: (x + 1) / 2 * width - 27,
                     top: (1 - (y + 1) / 2) * height - 27,
-                    child: Container(
-                      width: 54,
-                      height: 54,
-                      decoration: BoxDecoration(
-                        color: scheme.onSurface,
-                        shape: BoxShape.circle,
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.32),
-                            blurRadius: 14,
-                            offset: const Offset(0, 4),
+                    child: material
+                        ? Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: scheme.primary,
+                                width: 3,
+                              ),
+                              boxShadow: <BoxShadow>[
+                                BoxShadow(
+                                  color: scheme.shadow.withValues(alpha: 0.25),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: Center(
+                              child: Container(
+                                width: 12,
+                                height: 12,
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                          )
+                        : Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: scheme.onSurface,
+                              shape: BoxShape.circle,
+                              boxShadow: <BoxShadow>[
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.32),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
                           ),
-                        ],
-                      ),
-                    ),
                   ),
                 ],
               ),
@@ -1222,6 +1630,7 @@ class _HorizontalSlider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final material = isMaterialExpressive(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -1258,15 +1667,17 @@ class _HorizontalSlider extends StatelessWidget {
             onHorizontalDragEnd: (_) => onChangeEnd(),
             onHorizontalDragCancel: onChangeEnd,
             child: SizedBox(
-              height: 36,
+              height: material ? 48 : 36,
               child: Stack(
                 alignment: Alignment.centerLeft,
                 children: <Widget>[
                   Container(
-                    height: 6,
+                    height: material ? 16 : 6,
                     decoration: BoxDecoration(
-                      color: scheme.onSurface.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(3),
+                      color: material
+                          ? scheme.secondaryContainer
+                          : scheme.onSurface.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(material ? 999 : 3),
                     ),
                   ),
                   Positioned(
@@ -1276,40 +1687,53 @@ class _HorizontalSlider extends StatelessWidget {
                     width: centerFill
                         ? (fraction - centerFraction).abs() * width
                         : fraction * width,
-                    height: 6,
+                    height: material ? 16 : 6,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: scheme.primary,
-                        borderRadius: BorderRadius.circular(3),
+                        borderRadius: BorderRadius.circular(material ? 999 : 3),
                       ),
                     ),
                   ),
                   if (centerFill)
                     Positioned(
                       left: centerFraction * width - 0.5,
-                      width: 1,
-                      height: 18,
+                      width: material ? 2 : 1,
+                      height: material ? 24 : 18,
                       child: ColoredBox(
                         color: scheme.onSurface.withValues(alpha: 0.30),
                       ),
                     ),
                   Positioned(
-                    left: fraction * width - 15,
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: scheme.onSurface,
-                        shape: BoxShape.circle,
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.28),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
+                    left: fraction * width - (material ? 3 : 15),
+                    child: material
+                        ? Container(
+                            width: 6,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: scheme.surfaceContainerLow,
+                                width: 1.5,
+                              ),
+                            ),
+                          )
+                        : Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: scheme.onSurface,
+                              shape: BoxShape.circle,
+                              boxShadow: <BoxShadow>[
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.28),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
                           ),
-                        ],
-                      ),
-                    ),
                   ),
                 ],
               ),
