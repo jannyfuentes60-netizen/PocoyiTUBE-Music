@@ -25,6 +25,7 @@ import 'visible_songs.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import '../../widgets/pocoyi_icon.dart';
 import '../../widgets/material_refresh.dart';
+import '../../widgets/mornye_chrome.dart';
 
 /// Inicio fusionado BitChord + Mornye (fase 3.3).
 ///
@@ -256,6 +257,9 @@ class HomeScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+            // +139: Jam vive en Inicio como tarjeta práctica en
+            // ambos diseños; ya no está escondido en Ajustes.
+            const SliverToBoxAdapter(child: JamHomeCard()),
             sectionsAsync.when(
               data: (sections) {
                 // Solo el NÚMERO de descargas completadas: los ticks de
@@ -615,10 +619,15 @@ Widget _homeSection(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: <Widget>[
       Padding(
+        // +139: en Material la caja ya trae 16 de margen; otros
+        // 20 adentro dejaban el título y las tarjetas a 36 del
+        // borde y todo se leía apretado/cortado contra la caja.
+        // 16 adentro = 32 total, alineado con Jam y el mosaico.
+        // En vidrio, el inset de Mornye de siempre.
         padding: EdgeInsets.fromLTRB(
-          20,
+          isMaterialExpressive(context) ? 16 : 20,
           0,
-          20,
+          isMaterialExpressive(context) ? 16 : 20,
           isMaterialExpressive(context) ? 14 : 8,
         ),
         child: Semantics(
@@ -722,6 +731,84 @@ class _RecentlyAddedSection extends ConsumerWidget {
 /// (antes era el placeholder de desarrollo "motor nativo (fase 2)")
 /// y botón Reintentar que vuelve a pedir las secciones en el sitio,
 /// sin reiniciar la app.
+
+/// Tarjeta de Jam en Inicio (+139): acceso práctico en Material y
+/// vidrio a la ruta /jam, que sigue intacta.
+class JamHomeCard extends StatelessWidget {
+  const JamHomeCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final material = isMaterialExpressive(context);
+    final content = Row(
+      children: <Widget>[
+        Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            color: material
+                ? scheme.primary
+                : Colors.pink.withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(material ? 18 : 16),
+          ),
+          child: Icon(
+            Icons.people_alt_rounded,
+            color: material ? scheme.onPrimary : Colors.white,
+            size: 28,
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                'Jam',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Escucha con amigos en tiempo real',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+      ],
+    );
+    final padded = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      child: content,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Semantics(
+        button: true,
+        label: 'Jam. Escucha con amigos en tiempo real',
+        child: PocoyiPressable(
+          onTap: () => context.push('/jam'),
+          child: material
+              ? MaterialGroupedBox(
+                  margin: EdgeInsets.zero,
+                  radius: 28,
+                  color: scheme.primaryContainer,
+                  child: padded,
+                )
+              : MornyeGlassPanel(radius: 24, child: padded),
+        ),
+      ),
+    );
+  }
+}
+
 class _EmptyHome extends ConsumerWidget {
   const _EmptyHome({this.error});
 
@@ -906,6 +993,9 @@ Widget _coverImage(
     radius: radius,
     otherRadius: item.isArtist ? 0 : 16,
     imageUrl: item.thumbnailUrl,
+    // +139: el vuelo usa la miniatura real del videoId si la
+    // tarjeta no traía thumbnailUrl (antes volaba el ♪).
+    videoId: looksLikeYoutubeVideoId(item.id) ? item.id : null,
     child: CoverImage.forItem(
       item,
       width: width,
@@ -1017,7 +1107,10 @@ class _TopPicksRow extends StatelessWidget {
         addAutomaticKeepAlives: false,
         scrollDirection: Axis.horizontal,
         itemExtent: cardWidth + 16,
-        padding: const EdgeInsets.only(left: 20, right: 4),
+        padding: EdgeInsets.only(
+          left: isMaterialExpressive(context) ? 16 : 20,
+          right: 4,
+        ),
         itemCount: items.length,
         itemBuilder: (context, index) {
           final item = items[index];
@@ -1071,6 +1164,9 @@ class _TopPicksRow extends StatelessWidget {
                             radius: cardRadius,
                             otherRadius: item.isArtist ? 0 : 16,
                             imageUrl: item.thumbnailUrl,
+                            videoId: looksLikeYoutubeVideoId(item.id)
+                                ? item.id
+                                : null,
                             child: CoverImage.forItem(
                               item,
                               width: cardWidth,
@@ -1192,8 +1288,15 @@ class _ShelfRow extends StatelessWidget {
     // +137 Material: portadas de radio grande; vidrio, 12.
     final coverRadius = isMaterialExpressive(context) ? 20.0 : 12.0;
     final coverSize = isDesktopPlatform ? 176.0 : 128.0;
+    // +139: alto desde las líneas reales (título 14x1.43 +
+    // artista 13.5x1.33 + hueco 8 = 46 a escala 1) con aire,
+    // nunca menos que el de antes; con fuente agrandada la
+    // estantería crece en vez de recortar el artista.
+    final captionHeight = 8 + (14 * 1.43 + 13.5 * 1.33) * textScale + 6;
     return SizedBox(
-      height: coverSize + 56 * textScale,
+      height:
+          coverSize +
+          (captionHeight > 56 * textScale ? captionHeight : 56 * textScale),
       // 1.0.3: extent fijo (cover + gap) como Mornye Explore y sin
       // scrollCacheExtent inventado; la tarjeta va en el
       // RepaintBoundary del delegate, sin uno manual duplicado.
@@ -1202,7 +1305,10 @@ class _ShelfRow extends StatelessWidget {
         addAutomaticKeepAlives: false,
         scrollDirection: Axis.horizontal,
         itemExtent: coverSize + 16,
-        padding: const EdgeInsets.only(left: 20, right: 4),
+        padding: EdgeInsets.only(
+          left: isMaterialExpressive(context) ? 16 : 20,
+          right: 4,
+        ),
         itemCount: items.length,
         itemBuilder: (context, index) {
           final item = items[index];
@@ -1294,6 +1400,13 @@ class QuickPicksGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final columns = (items.length + rows - 1) ~/ rows;
+    // +139: la fila crece con la escala de texto (título
+    // 15x1.43 + artista 13.5x1.33 = 39.4 a escala 1, más aire);
+    // con el alto fijo de 68 el texto se cortaba en el Meizu
+    // con la fuente agrandada.
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final textHeight = (15 * 1.43 + 13.5 * 1.33) * textScale + 14;
+    final effectiveRowHeight = textHeight > rowHeight ? textHeight : rowHeight;
     return LayoutBuilder(
       builder: (context, constraints) {
         // Móvil: una columna casi completa con la siguiente
@@ -1303,12 +1416,15 @@ class QuickPicksGrid extends StatelessWidget {
             ? 360.0
             : math.min(constraints.maxWidth - 64, 420.0);
         return SizedBox(
-          height: rows * rowHeight + (rows - 1) * rowGap,
+          height: rows * effectiveRowHeight + (rows - 1) * rowGap,
           child: ListView.builder(
             addAutomaticKeepAlives: false,
             scrollDirection: Axis.horizontal,
             itemExtent: columnWidth + 16,
-            padding: const EdgeInsets.only(left: 20, right: 4),
+            padding: EdgeInsets.only(
+              left: isMaterialExpressive(context) ? 16 : 20,
+              right: 4,
+            ),
             itemCount: columns,
             itemBuilder: (context, column) {
               return Padding(
