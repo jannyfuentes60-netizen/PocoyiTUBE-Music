@@ -370,14 +370,29 @@ class PlayerManager(private val context: Context) {
     // compilaba). Nace ya con el volumen del sistema.
     private val _state = MutableStateFlow(PlayerState(volume = systemVolumeFraction()))
     val state: StateFlow<PlayerState> = _state.asStateFlow()
-    private val volumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
-        override fun onChange(selfChange: Boolean) {
-            val fraction = systemVolumeFraction()
-            _state.update { it.copy(volume = fraction) }
-            if (fraction <= 0f && player.playWhenReady) {
+    // +141: solo reanuda al subir volumen si la pausa fue por
+    // llegar a 0; una pausa manual limpia esta marca.
+    private var pausedByZeroVolume = false
+    private fun onVolumeChanged(fraction: Float) {
+        _state.update { it.copy(volume = fraction) }
+        if (fraction <= 0f) {
+            if (player.playWhenReady) {
+                pausedByZeroVolume = true
                 runCatching { player.pause() }
                 runCatching { mixPlayerInstance?.pause() }
             }
+        } else if (pausedByZeroVolume) {
+            pausedByZeroVolume = false
+            if (_state.value.current != null && !player.playWhenReady) {
+                startPlaybackService()
+                runCatching { player.play() }
+                if (autoMixActive) runCatching { mixPlayerInstance?.play() }
+            }
+        }
+    }
+    private val volumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            onVolumeChanged(systemVolumeFraction())
         }
     }
     init {
@@ -1858,6 +1873,7 @@ class PlayerManager(private val context: Context) {
             return
         }
         if (player.isPlaying) {
+            pausedByZeroVolume = false
             cancelAutoMix(restoreVolume = true)
             player.pause()
         } else player.play()
@@ -1884,6 +1900,7 @@ class PlayerManager(private val context: Context) {
      * cancela restaurando el volumen, igual que al pausar a mano.
      */
     fun pausePlayback() {
+        pausedByZeroVolume = false
         if (_state.value.current == null) return
         if (isCasting) {
             remoteSink?.pause()
@@ -1897,6 +1914,7 @@ class PlayerManager(private val context: Context) {
 
     /** Pausa desde dispositivo externo / sesión multimedia. */
     fun pauseExternal() {
+        pausedByZeroVolume = false
         if (isCasting) {
             remoteSink?.pause()
             _state.update { it.copy(isPlaying = false) }
@@ -2036,18 +2054,14 @@ class PlayerManager(private val context: Context) {
             runCatching {
                 am.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0)
             }
-            _state.update { it.copy(volume = systemVolumeFraction()) }
-        } else {
-            _state.update { it.copy(volume = clamped) }
         }
         if (isCasting) remoteSink?.setVolume(clamped)
         // Volumen interno siempre pleno (manda el del celular);
         // solo el ducking de foco lo baja.
         if (!autoMixActive) player.volume = duckFactor
-        if (clamped <= 0f && player.playWhenReady) {
-            runCatching { player.pause() }
-            runCatching { mixPlayerInstance?.pause() }
-        }
+        // Fracción real: un paso de volumen ya reanuda; un valor
+        // del slider que redondea a 0 pasos sigue en silencio.
+        onVolumeChanged(if (am != null) systemVolumeFraction() else clamped)
     }
 
     fun toggleLike() {
