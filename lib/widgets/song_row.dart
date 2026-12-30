@@ -243,7 +243,7 @@ class _SongRowState extends ConsumerState<SongRow> {
             ? theme.colorScheme.onSurface.withValues(alpha: 0.06)
             : Colors.transparent,
         child: PocoyiPressable(
-          pressedScale: material ? 1.0 : 0.995,
+          pressedScale: material ? 0.985 : 0.995,
           onTap: () {
             HapticFeedback.selectionClick();
             widget.onTap();
@@ -251,7 +251,7 @@ class _SongRowState extends ConsumerState<SongRow> {
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: material ? 16 : 20,
-              vertical: 7,
+              vertical: material ? 8 : 7,
             ),
             child: Row(
               children: <Widget>[
@@ -275,15 +275,15 @@ class _SongRowState extends ConsumerState<SongRow> {
                 // como no hace Mornye en sus filas).
                 CoverHero(
                   tag: heroTag,
-                  radius: item.isArtist ? 28 : (material ? 16 : 10),
+                  radius: item.isArtist ? 30 : (material ? 18 : 10),
                   otherRadius: item.isArtist ? 0 : 18,
                   imageUrl: item.thumbnailUrl,
                   child: CoverImage.forItem(
                     item,
-                    width: 56,
-                    height: 56,
+                    width: material ? 60 : 56,
+                    height: material ? 60 : 56,
                     borderRadius: BorderRadius.circular(
-                      item.isArtist ? 28 : (material ? 16 : 10),
+                      item.isArtist ? 30 : (material ? 18 : 10),
                     ),
                   ),
                 ),
@@ -297,7 +297,7 @@ class _SongRowState extends ConsumerState<SongRow> {
                         title: item.title,
                         explicit: item.explicit,
                         style: material
-                            ? theme.textTheme.bodyLarge
+                            ? theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600)
                             : const TextStyle(
                                 fontSize: 16.5,
                                 fontWeight: FontWeight.w500,
