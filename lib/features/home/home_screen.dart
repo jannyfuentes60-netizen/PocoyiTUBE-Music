@@ -10,6 +10,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
 import '../../core/providers/runtime_profile_provider.dart';
+import '../../core/theme/material_expressive_theme.dart';
 import '../../core/theme/mornye_tokens.dart';
 import '../../widgets/bottom_clearance.dart';
 import '../../widgets/desktop_platform.dart';
@@ -163,6 +164,9 @@ class HomeScreen extends ConsumerWidget {
     // 4.2/5.0: el despeje inferior vive DENTRO de la deslizada y lo
     // observa solo el pie (BottomClearanceSpace), no esta pantalla:
     // plegar la barra al deslizar ya no reconstruye el Inicio entero.
+    // +137: solo el diseño Material cambia el encabezado y las
+    // tarjetas; el de vidrio sigue con su título compacto.
+    final material = isMaterialExpressive(context);
     // 1.0.3 scroll como Mornye: SIN scrollCacheExtent inventado.
     // Mornye no pone ninguno en Inicio/Biblioteca/Buscar (default
     // del viewport, 250 px); el 600 de la 5.0 construía ~10 filas
@@ -193,31 +197,65 @@ class HomeScreen extends ConsumerWidget {
             SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.only(
-                  top: MediaQuery.paddingOf(context).top + 6,
-                  bottom: 16,
+                  top: MediaQuery.paddingOf(context).top + (material ? 14 : 6),
+                  bottom: material ? 18 : 16,
                   left: 20,
                   // Hueco para la personita pegada arriba a la derecha.
                   right: isDesktopPlatform ? 12 : 76,
                 ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          context.s.home,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: PocoyiDesign.tabTitle.copyWith(
-                            color: Theme.of(context).colorScheme.onSurface,
+                // +137 Material: saludo grande según la hora, como
+                // en el video. Vidrio: su título compacto de siempre.
+                child: material
+                    ? const MaterialGreeting()
+                    : Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                context.s.home,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: PocoyiDesign.tabTitle.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
               ),
             ),
+            // +137 Material: mosaico de formas expresivas y
+            // colores con accesos reales a Radio, Biblioteca y
+            // Buscar, bajo el saludo. En vidrio no existe.
+            if (material)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: MaterialExpressiveMosaic(
+                    items: <MaterialMosaicItem>[
+                      (
+                        label: context.s.radio,
+                        icon: Icons.radio,
+                        onTap: () => context.go('/radio'),
+                      ),
+                      (
+                        label: context.s.library,
+                        icon: Icons.library_music,
+                        onTap: () => context.go('/library'),
+                      ),
+                      (
+                        label: context.s.search,
+                        icon: Icons.search,
+                        onTap: () => context.go('/search'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             sectionsAsync.when(
               data: (sections) {
                 // Solo el NÚMERO de descargas completadas: los ticks de
@@ -353,8 +391,11 @@ class HomeScreen extends ConsumerWidget {
     List<({String id, bool visible})> layout,
   ) {
     final widgets = <Widget>[];
-    // Margen superior de la siguiente sección que se añada.
-    double topForNext() => widgets.isEmpty ? 8 : 16;
+    final material = isMaterialExpressive(context);
+    // Margen superior de la siguiente sección que se añada. En
+    // Material las tarjetas agrupadas respiran un poco más.
+    double topForNext() =>
+        widgets.isEmpty ? (material ? 12 : 8) : (material ? 20 : 16);
     // Solo las secciones curadas que Edit Home deja visibles. Las de
     // YTM (ytmShelf/ytmList y kinds desconocidos) no tienen entrada en
     // el layout: siempre se muestran, en el orden del servidor.
@@ -417,28 +458,40 @@ class HomeScreen extends ConsumerWidget {
           // envuelve cada hijo en uno (addRepaintBoundaries por
           // defecto, como en Mornye); el manual duplicaba la capa
           // y su memoria raster por fila (1.0.3).
-          widgets.add(
-            SongRow(
-              key: ValueKey<String>('$origin:row:$index:${item.id}'),
-              item: item,
-              heroTag: item.browseId == null
-                  ? null
-                  : coverHeroTag('$origin:$index', item),
-              queue: section.items,
-              subtitle: item.year == null
-                  ? item.channel
-                  : '${item.channel} • ${item.year}',
-              onDownload: (downloadItem) =>
-                  showDownloadSheet(context, ref, track: downloadItem),
-              onTap: () => HomeScreen._play(
-                context,
-                ref,
-                item,
-                section.items,
-                heroTag: coverHeroTag('$origin:$index', item),
-                heroFromRadius: item.isArtist ? 26 : 8,
-              ),
+          final row = SongRow(
+            key: ValueKey<String>('$origin:row:$index:${item.id}'),
+            item: item,
+            heroTag: item.browseId == null
+                ? null
+                : coverHeroTag('$origin:$index', item),
+            queue: section.items,
+            subtitle: item.year == null
+                ? item.channel
+                : '${item.channel} • ${item.year}',
+            onDownload: (downloadItem) =>
+                showDownloadSheet(context, ref, track: downloadItem),
+            onTap: () => HomeScreen._play(
+              context,
+              ref,
+              item,
+              section.items,
+              heroTag: coverHeroTag('$origin:$index', item),
+              heroFromRadius: item.isArtist ? 26 : (material ? 18 : 8),
             ),
+          );
+          // +137 Material: las filas de lista van agrupadas en
+          // una tarjeta de radio grande (primera/última
+          // redondean, divisor con sangría entre filas), sin
+          // perder lo perezoso del sliver. En vidrio, fila tal cual.
+          widgets.add(
+            material
+                ? MaterialGroupedRow(
+                    key: ValueKey<String>('$origin:group:$index:${item.id}'),
+                    index: index,
+                    count: section.items.length,
+                    child: row,
+                  )
+                : row,
           );
         }
         continue;
@@ -492,6 +545,22 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
+/// Título de sección: en Material más grande y con peso, como
+/// las tarjetas agrupadas del video; en vidrio el de siempre.
+TextStyle _sectionTitleStyle(BuildContext context) =>
+    isMaterialExpressive(context)
+    ? const TextStyle(
+        fontSize: 23,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
+        height: 1.2,
+      )
+    : const TextStyle(
+        fontSize: 21,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
+      );
+
 /// Encabezado de una sección de lista aplanada en el sliver
 /// (5.10): mismo título y margen que [_HomeSectionView], sin
 /// AnimatedSize ni Column de filas — las filas son hijos
@@ -509,17 +578,15 @@ class _SectionHeader extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(top: top),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          isMaterialExpressive(context) ? 12 : 8,
+        ),
         child: Semantics(
           header: true,
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-            ),
-          ),
+          child: Text(title, style: _sectionTitleStyle(context)),
         ),
       ),
     );
@@ -533,6 +600,51 @@ class _SectionHeader extends StatelessWidget {
 /// Lleva su propio margen superior ([top]: 8 la primera, 16 el resto
 /// — 4.1: antes 28) y anima su altura con el spring standard de
 /// Mornye (350 ms / 0).
+/// Sección de Inicio con su título. En Material (+137) va
+/// dentro de una tarjeta agrupada tonal de radio grande y el
+/// contenido (estantería, selecciones, acceso rápido) se
+/// desplaza dentro de la tarjeta; en vidrio, columna tal cual
+/// sobre el fondo, como siempre.
+Widget _homeSection(
+  BuildContext context, {
+  required String title,
+  required double top,
+  required Widget child,
+}) {
+  final content = Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          isMaterialExpressive(context) ? 14 : 8,
+        ),
+        child: Semantics(
+          header: true,
+          child: Text(title, style: _sectionTitleStyle(context)),
+        ),
+      ),
+      child,
+    ],
+  );
+  if (!isMaterialExpressive(context)) {
+    return Padding(
+      padding: EdgeInsets.only(top: top),
+      child: content,
+    );
+  }
+  return Padding(
+    padding: EdgeInsets.only(top: top),
+    child: MaterialGroupedBox(
+      radius: 32,
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      child: content,
+    ),
+  );
+}
+
 class _CuratedSection extends StatelessWidget {
   const _CuratedSection({
     required this.title,
@@ -547,31 +659,8 @@ class _CuratedSection extends StatelessWidget {
   final double top;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(top: top),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                ),
-              ),
-            ),
-          ),
-          child,
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      _homeSection(context, title: title, top: top, child: child);
 }
 
 /// "Añadidos recientemente": descargas completadas con archivo.
@@ -641,43 +730,55 @@ class _EmptyHome extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            PocoyiIcon(
-              Icons.music_note,
-              size: 52,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              context.s.nothingHereYet,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              context.s.homeLoadFailed,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                fontSize: 17,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: () => ref.invalidate(homeSectionsProvider),
-              child: Text(context.s.retry),
-            ),
-          ],
+    final material = isMaterialExpressive(context);
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        PocoyiIcon(
+          Icons.music_note,
+          size: 52,
+          color: theme.colorScheme.onSurfaceVariant,
         ),
-      ),
+        const SizedBox(height: 16),
+        Text(
+          context.s.nothingHereYet,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          context.s.homeLoadFailed,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            fontSize: 17,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 20),
+        if (material)
+          MaterialPillButton(
+            icon: Icons.refresh,
+            label: context.s.retry,
+            onPressed: () => ref.invalidate(homeSectionsProvider),
+          )
+        else
+          FilledButton(
+            onPressed: () => ref.invalidate(homeSectionsProvider),
+            child: Text(context.s.retry),
+          ),
+      ],
+    );
+    return Center(
+      child: material
+          ? MaterialGroupedBox(
+              radius: 32,
+              padding: const EdgeInsets.all(28),
+              child: content,
+            )
+          : Padding(padding: const EdgeInsets.all(24), child: content),
     );
   }
 }
@@ -691,6 +792,17 @@ class _EditHomeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // +137 Material: botón pastilla tonal; vidrio, texto de Mornye.
+    if (isMaterialExpressive(context)) {
+      return Center(
+        child: MaterialPillButton(
+          tonal: true,
+          icon: Icons.tune,
+          label: context.s.editHome,
+          onPressed: () => context.push('/edit-home'),
+        ),
+      );
+    }
     return Center(
       child: TextButton.icon(
         icon: const PocoyiIcon(Icons.tune),
@@ -719,75 +831,58 @@ class _HomeSectionView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Padding(
-      padding: EdgeInsets.only(top: top),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Semantics(
-              header: true,
-              child: Text(
-                HomeScreen._sectionTitle(context, section),
-                style: const TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                ),
-              ),
-            ),
+    return _homeSection(
+      context,
+      title: HomeScreen._sectionTitle(context, section),
+      top: top,
+      child: switch (section.kind) {
+        'topPicks' => _TopPicksRow(
+          items: section.items,
+          origin: origin,
+          onTap: (item, heroTag, heroRadius) => HomeScreen._play(
+            context,
+            ref,
+            item,
+            section.items,
+            heroTag: heroTag,
+            heroFromRadius: heroRadius,
           ),
-          switch (section.kind) {
-            'topPicks' => _TopPicksRow(
-              items: section.items,
-              origin: origin,
-              onTap: (item, heroTag, heroRadius) => HomeScreen._play(
-                context,
-                ref,
-                item,
-                section.items,
-                heroTag: heroTag,
-                heroFromRadius: heroRadius,
-              ),
-              onLongPress: (item, anchor) =>
-                  _showItemMenu(context, ref, item, anchor, section.items),
-            ),
-            'quickPlay' => QuickPicksGrid(
-              items: section.items,
-              origin: origin,
-              onTap: (item, heroTag, heroRadius) => HomeScreen._play(
-                context,
-                ref,
-                item,
-                section.items,
-                heroTag: heroTag,
-                heroFromRadius: heroRadius,
-              ),
-              onLongPress: (item, anchor) =>
-                  _showItemMenu(context, ref, item, anchor, section.items),
-            ),
-            // 'recentlyPlayed', 'recentlyAdded', 'recommended',
-            // 'ytmShelf' y cualquier kind desconocido: estantería
-            // horizontal. Las secciones de lista ya no llegan
-            // aquí: se aplanan en el sliver (5.10).
-            _ => _ShelfRow(
-              items: section.items,
-              origin: origin,
-              onTap: (item, heroTag, heroRadius) => HomeScreen._play(
-                context,
-                ref,
-                item,
-                section.items,
-                heroTag: heroTag,
-                heroFromRadius: heroRadius,
-              ),
-              onLongPress: (item, anchor) =>
-                  _showItemMenu(context, ref, item, anchor, section.items),
-            ),
-          },
-        ],
-      ),
+          onLongPress: (item, anchor) =>
+              _showItemMenu(context, ref, item, anchor, section.items),
+        ),
+        'quickPlay' => QuickPicksGrid(
+          items: section.items,
+          origin: origin,
+          onTap: (item, heroTag, heroRadius) => HomeScreen._play(
+            context,
+            ref,
+            item,
+            section.items,
+            heroTag: heroTag,
+            heroFromRadius: heroRadius,
+          ),
+          onLongPress: (item, anchor) =>
+              _showItemMenu(context, ref, item, anchor, section.items),
+        ),
+        // 'recentlyPlayed', 'recentlyAdded', 'recommended',
+        // 'ytmShelf' y cualquier kind desconocido: estantería
+        // horizontal. Las secciones de lista ya no llegan
+        // aquí: se aplanan en el sliver (5.10).
+        _ => _ShelfRow(
+          items: section.items,
+          origin: origin,
+          onTap: (item, heroTag, heroRadius) => HomeScreen._play(
+            context,
+            ref,
+            item,
+            section.items,
+            heroTag: heroTag,
+            heroFromRadius: heroRadius,
+          ),
+          onLongPress: (item, anchor) =>
+              _showItemMenu(context, ref, item, anchor, section.items),
+        ),
+      },
     );
   }
 }
@@ -898,6 +993,8 @@ class _TopPicksRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // +137 Material: tarjetas de radio grande; vidrio, 14.
+    final cardRadius = isMaterialExpressive(context) ? 24.0 : 14.0;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final cardWidth = isDesktopPlatform
         ? 336.0
@@ -935,13 +1032,16 @@ class _TopPicksRow extends StatelessWidget {
                   visualOnly: true,
                   pressedScale: 0.99,
                   highlightAlpha: 0.04,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(cardRadius),
                   child: InkWell(
-                    onTap: () =>
-                        onTap(item, coverHeroTag('$origin:$index', item), 12),
-                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => onTap(
+                      item,
+                      coverHeroTag('$origin:$index', item),
+                      cardRadius,
+                    ),
+                    borderRadius: BorderRadius.circular(cardRadius),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(cardRadius),
                       child: Stack(
                         fit: StackFit.expand,
                         children: <Widget>[
@@ -968,7 +1068,7 @@ class _TopPicksRow extends StatelessWidget {
                             tag: item.browseId == null
                                 ? null
                                 : coverHeroTag('$origin:$index', item),
-                            radius: 14,
+                            radius: cardRadius,
                             otherRadius: item.isArtist ? 0 : 16,
                             imageUrl: item.thumbnailUrl,
                             child: CoverImage.forItem(
@@ -997,7 +1097,7 @@ class _TopPicksRow extends StatelessWidget {
                               border: Border.all(
                                 color: Colors.white.withValues(alpha: 0.08),
                               ),
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(cardRadius),
                             ),
                           ),
                           // Botón de descarga VISIBLE arriba a la derecha
@@ -1020,7 +1120,7 @@ class _TopPicksRow extends StatelessWidget {
                                 // `MornyeAlbumPick`: etiqueta 13 w500
                                 // blanca 0.82 + título + artista).
                                 Text(
-                                  'Hecho para ti',
+                                  context.s.madeForYou,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.bodySmall?.copyWith(
@@ -1089,6 +1189,8 @@ class _ShelfRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
+    // +137 Material: portadas de radio grande; vidrio, 12.
+    final coverRadius = isMaterialExpressive(context) ? 20.0 : 12.0;
     final coverSize = isDesktopPlatform ? 176.0 : 128.0;
     return SizedBox(
       height: coverSize + 56 * textScale,
@@ -1115,11 +1217,14 @@ class _ShelfRow extends StatelessWidget {
                   visualOnly: true,
                   pressedScale: 0.99,
                   highlightAlpha: 0.04,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(coverRadius),
                   child: InkWell(
-                    onTap: () =>
-                        onTap(item, coverHeroTag('$origin:$index', item), 12),
-                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => onTap(
+                      item,
+                      coverHeroTag('$origin:$index', item),
+                      coverRadius,
+                    ),
+                    borderRadius: BorderRadius.circular(coverRadius),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -1131,7 +1236,7 @@ class _ShelfRow extends StatelessWidget {
                               item,
                               width: coverSize,
                               height: coverSize,
-                              radius: 12,
+                              radius: coverRadius,
                               heroTag: coverHeroTag('$origin:$index', item),
                             ),
                             Positioned(
@@ -1231,6 +1336,10 @@ class QuickPicksGrid extends StatelessWidget {
     if (index >= items.length) return const SizedBox.expand();
     final theme = Theme.of(context);
     final item = items[index];
+    // +137 Material: cada acceso rápido es una pastilla tonal
+    // dentro de la tarjeta agrupada; en vidrio, fila abierta.
+    final material = isMaterialExpressive(context);
+    final rowRadius = material ? 22.0 : 14.0;
     return _withSongMenu(
       item,
       onLongPress,
@@ -1238,49 +1347,63 @@ class QuickPicksGrid extends StatelessWidget {
         visualOnly: true,
         pressedScale: 0.99,
         highlightAlpha: 0.04,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: () => onTap(item, coverHeroTag('$origin:$index', item), 10),
-          borderRadius: BorderRadius.circular(12),
-          child: Row(
-            children: <Widget>[
-              _coverImage(
-                item,
-                width: 56,
-                height: 56,
-                radius: 10,
-                heroTag: coverHeroTag('$origin:$index', item),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    ExplicitTitle(
-                      title: item.title,
-                      explicit: item.explicit,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (item.channel.isNotEmpty)
-                      Text(
-                        item.channel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          fontSize: 13.5,
+        borderRadius: BorderRadius.circular(rowRadius),
+        child: Material(
+          color: material
+              ? theme.colorScheme.surfaceContainerHigh
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(rowRadius),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onTap(
+              item,
+              coverHeroTag('$origin:$index', item),
+              material ? 16 : 10,
+            ),
+            borderRadius: BorderRadius.circular(rowRadius),
+            child: Padding(
+              padding: EdgeInsets.only(left: material ? 8 : 0),
+              child: Row(
+                children: <Widget>[
+                  _coverImage(
+                    item,
+                    width: 56,
+                    height: 56,
+                    radius: material ? 16 : 10,
+                    heroTag: coverHeroTag('$origin:$index', item),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        ExplicitTitle(
+                          title: item.title,
+                          explicit: item.explicit,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurface,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                  ],
-                ),
+                        if (item.channel.isNotEmpty)
+                          Text(
+                            item.channel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  _HomeMenuButton(item: item),
+                ],
               ),
-              _HomeMenuButton(item: item),
-            ],
+            ),
           ),
         ),
       ),
@@ -1319,29 +1442,52 @@ class _HomeMenuButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // +137 Material: círculo tonal sobre la portada, sin vidrio.
+    // Solo tres puntos; Descargar sigue dentro del menú.
+    final material = isMaterialExpressive(context);
     if (item.browseId == null) {
-      return SongMenuButton(
+      final button = SongMenuButton(
         item: item,
-        glass: true,
+        glass: !material,
         glassSize: 38,
         onDownload: (downloadItem) =>
             showDownloadSheet(context, ref, track: downloadItem),
       );
+      if (!material) return button;
+      return Material(
+        color: Theme.of(context).colorScheme.surfaceContainerHigh
+            .withValues(alpha: 0.92),
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox.square(dimension: 38, child: button),
+      );
     }
     return Builder(
-      builder: (buttonContext) => GlassCircleButton(
-        icon: CupertinoIcons.ellipsis,
-        tooltip: context.s.moreOptions,
-        size: 38,
-        samplesBackdrop: false,
-        onPressed: () {
+      builder: (buttonContext) {
+        void openMenu() {
           final box = buttonContext.findRenderObject();
           final anchor = box is RenderBox
               ? box.localToGlobal(box.size.center(Offset.zero))
               : const Offset(320, 200);
           showCollectionContextMenu(context, ref, item, anchor: anchor);
-        },
-      ),
+        }
+
+        if (material) {
+          return IconButton.filledTonal(
+            icon: const Icon(Icons.more_vert, size: 20),
+            tooltip: context.s.moreOptions,
+            visualDensity: VisualDensity.compact,
+            onPressed: openMenu,
+          );
+        }
+        return GlassCircleButton(
+          icon: CupertinoIcons.ellipsis,
+          tooltip: context.s.moreOptions,
+          size: 38,
+          samplesBackdrop: false,
+          onPressed: openMenu,
+        );
+      },
     );
   }
 }
