@@ -17,6 +17,7 @@ import '../../widgets/cover_hero.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/list_filter.dart';
 import '../../widgets/material_refresh.dart';
+import '../../widgets/material_shapes.dart';
 import '../../widgets/song_actions.dart';
 import '../../widgets/song_row.dart';
 import '../downloads/download_sheet.dart';
@@ -119,6 +120,14 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
     final headerUrl = item.thumbnailUrl;
     final monthly = _page?.monthlyListeners.trim() ?? '';
     final material = isMaterialExpressive(context);
+    // +139 Material: estadísticas reales del perfil cargado.
+    final artistSections = (_page?.sections ?? const <HomeSection>[])
+        .where((section) => !_isTopSongsSection(section.title))
+        .toList();
+    final albumCount = artistSections
+        .expand((section) => section.items)
+        .where((entry) => entry.isAlbum)
+        .length;
     void toggleFavorite() {
       final nowFavorite = ref
           .read(userLibraryProvider.notifier)
@@ -142,7 +151,7 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
             sliver: DecoratedSliver(
               decoration: BoxDecoration(
                 color: theme.colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(28),
+                borderRadius: BorderRadius.circular(20),
               ),
               sliver: SliverPadding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -166,7 +175,9 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                     0,
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(material ? 28 : 0),
+                    borderRadius: material
+                        ? BorderRadius.circular(28)
+                        : BorderRadius.zero,
                     child: Stack(
                       children: <Widget>[
                         SizedBox(
@@ -231,29 +242,25 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                         ),
                         if (material) ...<Widget>[
                           Positioned(
-                            top: -56,
-                            right: -36,
-                            child: Container(
-                              width: 150,
-                              height: 150,
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.primaryContainer
-                                    .withValues(alpha: 0.55),
-                                shape: BoxShape.circle,
-                              ),
+                            top: -52,
+                            right: -34,
+                            child: MaterialShape(
+                              kind: MaterialShapeKind.blob,
+                              color: theme.colorScheme.primaryContainer
+                                  .withValues(alpha: 0.4),
+                              size: 158,
+                              rotation: 0.4,
                             ),
                           ),
                           Positioned(
-                            top: 86,
-                            left: 18,
-                            child: Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.tertiaryContainer
-                                    .withValues(alpha: 0.7),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
+                            top: 84,
+                            left: 16,
+                            child: MaterialShape(
+                              kind: MaterialShapeKind.star,
+                              color: theme.colorScheme.tertiaryContainer
+                                  .withValues(alpha: 0.55),
+                              size: 38,
+                              rotation: 0.3,
                             ),
                           ),
                         ],
@@ -335,32 +342,42 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                     8,
                   ),
                   child: material
-                      ? Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: <Widget>[
-                            _ArtistPillAction(
-                              icon: CupertinoIcons.shuffle,
-                              label: context.s.shuffle,
-                              onPressed: topSongs.isEmpty ? null : _shuffle,
-                            ),
-                            _ArtistPillAction(
-                              icon: CupertinoIcons.arrow_down_circle,
-                              label: context.s.download,
-                              onPressed: topSongs.isEmpty
-                                  ? null
-                                  : _downloadPopular,
-                            ),
-                            _ArtistPillAction(
-                              icon: isFavorite
-                                  ? CupertinoIcons.star_fill
-                                  : CupertinoIcons.star,
-                              label: context.s.favorite,
-                              selected: isFavorite,
-                              onPressed: toggleFavorite,
-                            ),
-                          ],
+                      ? MaterialEntrance(
+                          index: 1,
+                          id: 'artist-actions-${item.id}',
+                          child: _SquishRow(
+                            material: true,
+                            children: <Widget>[
+                              Expanded(
+                                child: _ArtistPillAction(
+                                  icon: Icons.shuffle,
+                                  label: context.s.shuffle,
+                                  onPressed: topSongs.isEmpty ? null : _shuffle,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _ArtistPillAction(
+                                  icon: Icons.download_for_offline_outlined,
+                                  label: context.s.download,
+                                  onPressed: topSongs.isEmpty
+                                      ? null
+                                      : _downloadPopular,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _ArtistPillAction(
+                                  icon: isFavorite
+                                      ? Icons.star
+                                      : Icons.star_border,
+                                  label: context.s.favorite,
+                                  selected: isFavorite,
+                                  onPressed: toggleFavorite,
+                                ),
+                              ),
+                            ],
+                          ),
                         )
                       : Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -391,6 +408,45 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                         ),
                 ),
               ),
+              if (material && !_loading && !_failed && topSongs.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: MaterialEntrance(
+                    index: 2,
+                    id: 'artist-stats-${item.id}',
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+                      child: Row(
+                        children: <Widget>[
+                          _ArtistStat(
+                            icon: Icons.trending_up,
+                            value: '${topSongs.length}',
+                            label: context.s.popular,
+                            tone: 0,
+                          ),
+                          if (albumCount > 0)
+                            _ArtistStat(
+                              icon: Icons.album_outlined,
+                              value: '$albumCount',
+                              label: context.s.albums,
+                              tone: 1,
+                            ),
+                          if (artistSections.isNotEmpty)
+                            _ArtistStat(
+                              icon: Icons.view_agenda_outlined,
+                              value: '${artistSections.length}',
+                              label:
+                                  Localizations.localeOf(context)
+                                          .languageCode ==
+                                      'en'
+                                  ? 'Sections'
+                                  : 'Secciones',
+                              tone: 2,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               if (_filterOpen)
                 SliverToBoxAdapter(
                   child: ListFilterField(
@@ -454,128 +510,143 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                     (!filtering ||
                         mediaMatchesFilter(latest, _filter))) ...<Widget>[
                   SliverToBoxAdapter(
-                    child: _SectionTitle(context.s.latestRelease),
+                    child: _SectionTitle(
+                      context.s.latestRelease,
+                      entranceIndex: 3,
+                    ),
                   ),
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Material(
-                        color: material
-                            ? theme.colorScheme.surfaceContainerLow
-                            : theme.colorScheme.surfaceContainerHigh.withValues(
-                                alpha: 0.55,
-                              ),
-                        borderRadius: BorderRadius.circular(material ? 28 : 18),
-                        child: PocoyiPressable(
-                          visualOnly: true,
-                          pressedScale: 0.99,
-                          highlightAlpha: 0.04,
+                    child: MaterialEntrance(
+                      index: 3,
+                      id: 'artist-latest-${latest.id}',
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: material ? 16 : 20,
+                        ),
+                        child: Material(
+                          color: material
+                              ? theme.colorScheme.surfaceContainerLow
+                              : theme.colorScheme.surfaceContainerHigh
+                                    .withValues(alpha: 0.55),
                           borderRadius: BorderRadius.circular(
-                            material ? 28 : 14,
+                            material ? 28 : 18,
                           ),
-                          child: InkWell(
+                          child: PocoyiPressable(
+                            visualOnly: true,
+                            pressedScale: 0.99,
+                            highlightAlpha: 0.04,
                             borderRadius: BorderRadius.circular(
-                              material ? 28 : 18,
+                              material ? 20 : 14,
                             ),
-                            onTap: () => openMediaItem(
-                              context,
-                              ref,
-                              latest,
-                              heroTag: coverHeroTag('artist-latest', latest),
-                              heroFromRadius: 12,
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.all(material ? 16 : 14),
-                              child: Row(
-                                children: <Widget>[
-                                  CoverHero(
-                                    tag: latest.browseId == null
-                                        ? null
-                                        : coverHeroTag('artist-latest', latest),
-                                    radius: material ? 20 : 12,
-                                    otherRadius: 16,
-                                    imageUrl: latest.thumbnailUrl,
-                                    child: CoverImage.forItem(
-                                      latest,
-                                      width: 82,
-                                      height: 82,
-                                      borderRadius: BorderRadius.circular(
-                                        material ? 20 : 12,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(
+                                material ? 28 : 18,
+                              ),
+                              onTap: () => openMediaItem(
+                                context,
+                                ref,
+                                latest,
+                                heroTag: coverHeroTag('artist-latest', latest),
+                                heroFromRadius: 12,
+                              ),
+                              child: Padding(
+                                padding: EdgeInsets.all(material ? 16 : 14),
+                                child: Row(
+                                  children: <Widget>[
+                                    CoverHero(
+                                      tag: latest.browseId == null
+                                          ? null
+                                          : coverHeroTag(
+                                              'artist-latest',
+                                              latest,
+                                            ),
+                                      radius: material ? 20 : 12,
+                                      otherRadius: 16,
+                                      imageUrl: latest.thumbnailUrl,
+                                      child: CoverImage.forItem(
+                                        latest,
+                                        width: 82,
+                                        height: 82,
+                                        borderRadius: BorderRadius.circular(
+                                          material ? 20 : 12,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: <Widget>[
-                                        ExplicitTitle(
-                                          title: latest.title,
-                                          explicit: latest.explicit,
-                                          maxLines: 2,
-                                          style: const TextStyle(
-                                            fontSize: 17,
-                                            fontWeight: FontWeight.w700,
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          ExplicitTitle(
+                                            title: latest.title,
+                                            explicit: latest.explicit,
+                                            maxLines: 2,
+                                            style: const TextStyle(
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          <String>[
-                                            if (latest.year != null)
-                                              '${latest.year}',
-                                            if (latest.kind == 'single')
-                                              context.s.single
-                                            else if (latest.isAlbum)
-                                              context.s.album,
-                                            if (latest.channel.isNotEmpty)
-                                              latest.channel,
-                                          ].join(' • '),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            <String>[
+                                              if (latest.year != null)
+                                                '${latest.year}',
+                                              if (latest.kind == 'single')
+                                                context.s.single
+                                              else if (latest.isAlbum)
+                                                context.s.album,
+                                              if (latest.channel.isNotEmpty)
+                                                latest.channel,
+                                            ].join(' • '),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (latest.browseId == null)
-                                    SongMenuButton(
-                                      item: latest,
-                                      onDownload: (item) => showDownloadSheet(
-                                        context,
-                                        ref,
-                                        track: item,
-                                      ),
-                                    )
-                                  else
-                                    Builder(
-                                      builder: (buttonContext) => IconButton(
-                                        icon: const PocoyiIcon(
-                                          CupertinoIcons.ellipsis,
-                                        ),
-                                        tooltip: context.s.moreOptions,
-                                        onPressed: () {
-                                          final box = buttonContext
-                                              .findRenderObject();
-                                          final anchor = box is RenderBox
-                                              ? box.localToGlobal(
-                                                  box.size.center(Offset.zero),
-                                                )
-                                              : const Offset(320, 300);
-                                          showCollectionContextMenu(
-                                            context,
-                                            ref,
-                                            latest,
-                                            anchor: anchor,
-                                          );
-                                        },
+                                        ],
                                       ),
                                     ),
-                                ],
+                                    if (latest.browseId == null)
+                                      SongMenuButton(
+                                        item: latest,
+                                        onDownload: (item) => showDownloadSheet(
+                                          context,
+                                          ref,
+                                          track: item,
+                                        ),
+                                      )
+                                    else
+                                      Builder(
+                                        builder: (buttonContext) => IconButton(
+                                          icon: const PocoyiIcon(
+                                            CupertinoIcons.ellipsis,
+                                          ),
+                                          tooltip: context.s.moreOptions,
+                                          onPressed: () {
+                                            final box = buttonContext
+                                                .findRenderObject();
+                                            final anchor = box is RenderBox
+                                                ? box.localToGlobal(
+                                                    box.size.center(
+                                                      Offset.zero,
+                                                    ),
+                                                  )
+                                                : const Offset(320, 300);
+                                            showCollectionContextMenu(
+                                              context,
+                                              ref,
+                                              latest,
+                                              anchor: anchor,
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -753,7 +824,10 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                     (_page?.description.trim().isNotEmpty ??
                         false)) ...<Widget>[
                   SliverToBoxAdapter(
-                    child: _SectionTitle(context.s.aboutArtist),
+                    child: _SectionTitle(
+                      context.s.aboutArtist,
+                      entranceIndex: 5,
+                    ),
                   ),
                   SliverToBoxAdapter(
                     child: Padding(
@@ -764,14 +838,19 @@ class _ArtistPageState extends ConsumerState<ArtistPage> {
                         8,
                       ),
                       child: material
-                          ? MaterialGroupedBox(
-                              margin: EdgeInsets.zero,
-                              padding: const EdgeInsets.all(20),
-                              child: Text(
-                                _page!.description.trim(),
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  height: 1.5,
-                                  color: theme.colorScheme.onSurfaceVariant,
+                          ? MaterialEntrance(
+                              index: 5,
+                              id: 'artist-about-${item.id}',
+                              child: MaterialGroupedBox(
+                                radius: 20,
+                                margin: EdgeInsets.zero,
+                                padding: const EdgeInsets.all(20),
+                                child: Text(
+                                  _page!.description.trim(),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    height: 1.5,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             )
@@ -908,61 +987,68 @@ class _ArtistAction extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title, {this.onSeeAll});
+  const _SectionTitle(this.title, {this.onSeeAll, this.entranceIndex = 3});
 
   final String title;
   final VoidCallback? onSeeAll;
 
+  /// +139: orden de entrada escalonada en Material.
+  final int entranceIndex;
+
   @override
   Widget build(BuildContext context) {
     final material = isMaterialExpressive(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        material ? 20 : 20,
-        22,
-        material ? 16 : 12,
-        10,
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: material
-                  ? Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w700)
-                  : const TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
-                    ),
-            ),
-          ),
-          if (onSeeAll != null && material)
-            FilledButton.tonal(
-              onPressed: onSeeAll,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                shape: const StadiumBorder(),
-              ),
-              child: Text(context.s.viewAll),
-            )
-          else if (onSeeAll != null)
-            TextButton(
-              onPressed: onSeeAll,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(context.s.viewAll),
-                  const SizedBox(width: 2),
-                  const PocoyiIcon(CupertinoIcons.chevron_right, size: 14),
-                ],
+    return MaterialEntrance(
+      index: entranceIndex,
+      id: 'artist-section-title-$title',
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          material ? 20 : 20,
+          22,
+          material ? 16 : 12,
+          10,
+        ),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: material
+                    ? Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w700)
+                    : const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
               ),
             ),
-        ],
+            if (onSeeAll != null && material)
+              FilledButton.tonal(
+                onPressed: onSeeAll,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(context.s.viewAll),
+              )
+            else if (onSeeAll != null)
+              TextButton(
+                onPressed: onSeeAll,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(context.s.viewAll),
+                    const SizedBox(width: 2),
+                    const PocoyiIcon(CupertinoIcons.chevron_right, size: 14),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1012,6 +1098,10 @@ class _ArtistSectionAllPageState extends ConsumerState<_ArtistSectionAllPage> {
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(28),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant
+                      .withValues(alpha: 0.45),
+                ),
               ),
               sliver: SliverPadding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1038,7 +1128,41 @@ class _ArtistSectionAllPageState extends ConsumerState<_ArtistSectionAllPage> {
                       onPressed: () => Navigator.of(context).maybePop(),
                     ),
                   ),
-                  title: Text(title),
+                  title: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .secondaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${visible.length}',
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSecondaryContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
                   actions: <Widget>[
                     Padding(
                       padding: const EdgeInsets.only(right: 12),
@@ -1211,26 +1335,52 @@ class _ArtistShelfCard extends ConsumerWidget {
                                   glassSize: 38,
                                 )
                         : Builder(
-                            builder: (buttonContext) => GlassCircleButton(
-                              icon: CupertinoIcons.ellipsis,
-                              tooltip: context.s.moreOptions,
-                              size: 38,
-                              samplesBackdrop: false,
-                              onPressed: () {
-                                final box = buttonContext.findRenderObject();
-                                final anchor = box is RenderBox
-                                    ? box.localToGlobal(
-                                        box.size.center(Offset.zero),
-                                      )
-                                    : const Offset(320, 300);
-                                showCollectionContextMenu(
-                                  context,
-                                  ref,
-                                  item,
-                                  anchor: anchor,
-                                );
-                              },
-                            ),
+                            builder: (buttonContext) => material
+                                ? Material(
+                                    color:
+                                        theme.colorScheme.surfaceContainerHigh,
+                                    shape: const CircleBorder(),
+                                    child: IconButton(
+                                      icon: const Icon(Icons.more_vert),
+                                      tooltip: context.s.moreOptions,
+                                      onPressed: () {
+                                        final box = buttonContext
+                                            .findRenderObject();
+                                        final anchor = box is RenderBox
+                                            ? box.localToGlobal(
+                                                box.size.center(Offset.zero),
+                                              )
+                                            : const Offset(320, 300);
+                                        showCollectionContextMenu(
+                                          context,
+                                          ref,
+                                          item,
+                                          anchor: anchor,
+                                        );
+                                      },
+                                    ),
+                                  )
+                                : GlassCircleButton(
+                                    icon: CupertinoIcons.ellipsis,
+                                    tooltip: context.s.moreOptions,
+                                    size: 38,
+                                    samplesBackdrop: false,
+                                    onPressed: () {
+                                      final box = buttonContext
+                                          .findRenderObject();
+                                      final anchor = box is RenderBox
+                                          ? box.localToGlobal(
+                                              box.size.center(Offset.zero),
+                                            )
+                                          : const Offset(320, 300);
+                                      showCollectionContextMenu(
+                                        context,
+                                        ref,
+                                        item,
+                                        anchor: anchor,
+                                      );
+                                    },
+                                  ),
                           ),
                   ),
                 ],
@@ -1286,16 +1436,152 @@ class _ArtistPillAction extends StatelessWidget {
     if (selected) {
       return FilledButton.icon(
         onPressed: onPressed,
-        icon: PocoyiIcon(icon, size: 20),
-        label: Text(label),
+        icon: Icon(icon, size: 20),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
         style: style,
       );
     }
     return FilledButton.tonalIcon(
       onPressed: onPressed,
-      icon: PocoyiIcon(icon, size: 20),
-      label: Text(label),
+      icon: Icon(icon, size: 20),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       style: style,
+    );
+  }
+}
+
+/// Estadística del artista en Material (+139): baldosa
+/// tranquila tipo fact tile de Mornye 5.6.1 (surfaceContainerHigh,
+/// valor 16.5 w600, etiqueta 13, esquinas conectadas 26/6).
+class _ArtistStat extends StatelessWidget {
+  const _ArtistStat({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.tone,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+  final int tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    const outer = Radius.circular(26);
+    const inner = Radius.circular(6);
+    return Expanded(
+      child: Container(
+        margin: EdgeInsets.only(left: tone == 0 ? 0 : 3),
+        constraints: const BoxConstraints(minHeight: 70),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.only(
+            topLeft: tone == 0 ? outer : inner,
+            bottomLeft: tone == 0 ? outer : inner,
+            topRight: tone == 2 ? outer : inner,
+            bottomRight: tone == 2 ? outer : inner,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 16.5,
+                height: 22 / 16.5,
+                letterSpacing: -0.1,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                height: 18 / 13,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Grupo de botones expresivo (+139, lenguaje Mornye 5.6.1): al
+/// presionar una acción se ensancha un 15 % y las vecinas ceden,
+/// con resorte espacial corto. En vidrio o con movimiento
+/// reducido es una fila normal, sin tocar el diseño de vidrio.
+class _SquishRow extends StatefulWidget {
+  const _SquishRow({required this.material, required this.children});
+
+  final bool material;
+  final List<Widget> children;
+
+  @override
+  State<_SquishRow> createState() => _SquishRowState();
+}
+
+class _SquishRowState extends State<_SquishRow> {
+  int? _pressed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.material || MaterialMotion.reduced(context)) {
+      return Row(children: widget.children);
+    }
+    final children = widget.children;
+    // Índices de las acciones (los Expanded), en orden.
+    final actionIndices = <int>[
+      for (var i = 0; i < children.length; i++)
+        if (children[i] is Expanded) i,
+    ];
+    return Row(
+      children: <Widget>[
+        for (var i = 0; i < children.length; i++)
+          if (children[i] is Expanded)
+            _slot(i, children[i] as Expanded, actionIndices)
+          else
+            children[i],
+      ],
+    );
+  }
+
+  Widget _slot(int index, Expanded child, List<int> actionIndices) {
+    final order = actionIndices.indexOf(index);
+    final pressedOrder = _pressed == null
+        ? null
+        : actionIndices.indexOf(_pressed!);
+    final factor = pressedOrder == null
+        ? 1.0
+        : order == pressedOrder
+        ? 1.15
+        : (order - pressedOrder).abs() == 1
+        ? 0.85
+        : 1.0;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: child.flex * factor),
+      duration: const Duration(milliseconds: 280),
+      curve: const Cubic(0.34, 1.4, 0.64, 1),
+      builder: (context, flex, inner) =>
+          Expanded(flex: (flex * 100).round().clamp(1, 100000), child: inner!),
+      child: Listener(
+        onPointerDown: (_) => setState(() => _pressed = index),
+        onPointerUp: (_) => setState(() => _pressed = null),
+        onPointerCancel: (_) => setState(() => _pressed = null),
+        child: child.child,
+      ),
     );
   }
 }
