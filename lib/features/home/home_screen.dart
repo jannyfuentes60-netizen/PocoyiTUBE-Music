@@ -23,6 +23,7 @@ import '../downloads/download_sheet.dart';
 import 'visible_songs.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import '../../widgets/pocoyi_icon.dart';
+import '../../widgets/material_refresh.dart';
 
 /// Inicio fusionado BitChord + Mornye (fase 3.3).
 ///
@@ -279,7 +280,11 @@ class HomeScreen extends ConsumerWidget {
                       }
                       // Cada sección lleva su propio margen superior y su
                       // AnimatedSize (ver el doc de la clase).
-                      return widgets[index];
+                      return MaterialEntrance(
+                        index: index,
+                        id: 'home:${widgets[index].key}',
+                        child: widgets[index],
+                      );
                     },
                     childCount: widgets.length + 1,
                     // 1.0.8+92: las secciones fuera de pantalla no se
