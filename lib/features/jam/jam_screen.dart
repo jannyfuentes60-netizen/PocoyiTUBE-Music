@@ -14,7 +14,7 @@ import '../../widgets/material_refresh.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
 
-/// Jam +138, rediseño premium +139 (Unirse / Crear): escuchar con amigos en salas en tiempo real.
+/// Jam +138, rediseño premium +139, validación de sala +140 (Unirse / Crear): escuchar con amigos en salas en tiempo real.
 ///
 /// Sin tablas ni SQL: todo viaja por Realtime broadcast (estado de
 /// reproducción del anfitrión) y presencia (quién está en la sala)
@@ -102,6 +102,16 @@ int jamExpectedPositionMs({
 bool jamNeedsSeek({required int localMs, required int expectedMs}) =>
     (localMs - expectedMs).abs() > 2500;
 
+/// +140: una sala solo existe si su anfitrión está presente.
+/// Sin anfitrión, el código es inventado o la sala ya terminó y
+/// el invitado no entra a una sala fantasma.
+bool jamHasHost(List<JamMember> members, String selfId) =>
+    members.any((m) => m.isHost && m.id != selfId);
+
+const jamRoomNotFoundError =
+    'No existe una sala con ese código. Revisa el código o pide uno nuevo.';
+const jamHostWaitTimeout = Duration(seconds: 5);
+
 final jamProvider = NotifierProvider<JamController, JamState>(
   JamController.new,
 );
@@ -114,11 +124,14 @@ class JamController extends Notifier<JamState> {
   String _name = '';
   String _lastSignature = '';
   bool _applying = false;
+  JamRole _role = JamRole.none;
+  Completer<bool>? _hostFound;
+  int _joinGeneration = 0;
 
   @override
   JamState build() {
     ref.listen<PlayerState>(playerStateProvider, (previous, next) {
-      if (state.role == JamRole.host && state.connected) {
+      if (_role == JamRole.host && state.connected) {
         final signature =
             '${next.videoId}|${next.isPlaying}|${next.currentIndex}';
         if (signature != _lastSignature) {
@@ -161,6 +174,9 @@ class JamController extends Notifier<JamState> {
     state = state.copyWith(busy: true, clearError: true);
     try {
       await _leaveInternal();
+      final generation = ++_joinGeneration;
+      _role = role;
+      _hostFound = role == JamRole.guest ? Completer<bool>() : null;
       _name = name.trim().isEmpty
           ? (role == JamRole.host ? 'Anfitrión' : 'Invitado')
           : name.trim();
@@ -177,7 +193,7 @@ class JamController extends Notifier<JamState> {
           .onBroadcast(
             event: 'sync_request',
             callback: (_) {
-              if (state.role == JamRole.host) {
+              if (_role == JamRole.host) {
                 unawaited(_broadcastState(ref.read(playerStateProvider)));
               }
             },
@@ -186,15 +202,17 @@ class JamController extends Notifier<JamState> {
           .onPresenceJoin((_) => _refreshMembers())
           .onPresenceLeave((_) => _refreshMembers())
           .subscribe((status, error) async {
+            if (generation != _joinGeneration || _channel != channel) return;
             if (status == RealtimeSubscribeStatus.subscribed) {
               await channel.track(<String, dynamic>{
                 'id': _clientId,
                 'name': _name,
                 'host': role == JamRole.host,
               });
-              state = state.copyWith(connected: true, busy: false);
+              if (generation != _joinGeneration || _channel != channel) return;
               _refreshMembers();
               if (role == JamRole.host) {
+                state = state.copyWith(connected: true, busy: false);
                 _lastSignature = '';
                 await _broadcastState(ref.read(playerStateProvider));
                 _heartbeat?.cancel();
@@ -202,24 +220,50 @@ class JamController extends Notifier<JamState> {
                   unawaited(_broadcastState(ref.read(playerStateProvider)));
                 });
               } else {
+                // +140: no se entra hasta ver al anfitrión en
+                // presencia o recibir su estado. El anfitrión
+                // responde al sync_request y late cada 2 s.
                 await channel.sendBroadcastMessage(
                   event: 'sync_request',
                   payload: <String, dynamic>{'from': _clientId},
                 );
+                _refreshMembers();
+                final found = await _hostFound!.future.timeout(
+                  jamHostWaitTimeout,
+                  onTimeout: () => false,
+                );
+                if (generation != _joinGeneration || _channel != channel) {
+                  return;
+                }
+                if (!found) {
+                  await _leaveInternal();
+                  state = const JamState(error: jamRoomNotFoundError);
+                  return;
+                }
+                state = JamState(
+                  role: JamRole.guest,
+                  code: code,
+                  members: state.members,
+                  connected: true,
+                );
+                _refreshMembers();
               }
             } else if (status == RealtimeSubscribeStatus.channelError ||
                 status == RealtimeSubscribeStatus.timedOut) {
-              state = state.copyWith(
-                connected: false,
-                busy: false,
+              await _leaveInternal();
+              state = const JamState(
                 error: 'No se pudo conectar con la sala. Revisa tu conexión.',
               );
             }
           });
-      state = JamState(role: role, code: code, busy: true);
+      // El invitado sigue en el lobby (buscando) hasta validar al
+      // anfitrión; solo el anfitrión entra directo a su sala.
+      state = role == JamRole.host
+          ? JamState(role: role, code: code, busy: true)
+          : const JamState(busy: true);
     } catch (_) {
-      state = state.copyWith(
-        busy: false,
+      await _leaveInternal();
+      state = const JamState(
         error: 'No se pudo conectar con la sala. Revisa tu conexión.',
       );
     }
@@ -246,11 +290,16 @@ class JamController extends Notifier<JamState> {
       return a.name.compareTo(b.name);
     });
     state = state.copyWith(members: members);
+    if (_role == JamRole.guest &&
+        jamHasHost(members, _clientId) &&
+        !(_hostFound?.isCompleted ?? true)) {
+      _hostFound!.complete(true);
+    }
   }
 
   Future<void> _broadcastState(PlayerState player) async {
     final channel = _channel;
-    if (channel == null || state.role != JamRole.host) return;
+    if (channel == null || _role != JamRole.host) return;
     await channel.sendBroadcastMessage(
       event: 'state',
       payload: <String, dynamic>{
@@ -271,7 +320,12 @@ class JamController extends Notifier<JamState> {
   }
 
   Future<void> _onHostState(Map<String, dynamic> payload) async {
-    if (state.role != JamRole.guest || _applying) return;
+    if (_role != JamRole.guest) return;
+    if (payload['from'] != _clientId &&
+        !(_hostFound?.isCompleted ?? true)) {
+      _hostFound!.complete(true);
+    }
+    if (_applying) return;
     final videoId = payload['videoId'] as String? ?? '';
     final title = payload['title'] as String?;
     state = state.copyWith(hostTrackTitle: title);
@@ -346,6 +400,10 @@ class JamController extends Notifier<JamState> {
   }
 
   Future<void> _leaveInternal() async {
+    _joinGeneration++;
+    _role = JamRole.none;
+    if (!(_hostFound?.isCompleted ?? true)) _hostFound!.complete(false);
+    _hostFound = null;
     _heartbeat?.cancel();
     _heartbeat = null;
     final channel = _channel;
@@ -975,6 +1033,7 @@ class _JamScreenState extends ConsumerState<JamScreen> {
                   ? Icons.arrow_circle_right_rounded
                   : CupertinoIcons.arrow_right_circle_fill,
               label: 'Unirse a la sala',
+              busyLabel: 'Buscando la sala…',
               onPressed: () => unawaited(_join()),
             ),
           ],
@@ -1167,6 +1226,7 @@ class _JamScreenState extends ConsumerState<JamScreen> {
     required bool enabled,
     required IconData icon,
     required String label,
+    String busyLabel = 'Conectando…',
     required VoidCallback onPressed,
   }) {
     final theme = Theme.of(context);
@@ -1217,8 +1277,8 @@ class _JamScreenState extends ConsumerState<JamScreen> {
                 ),
               ),
               child: Text(
-                busy ? 'Conectando…' : label,
-                key: ValueKey<String>(busy ? 'jam-connecting' : label),
+                busy ? busyLabel : label,
+                key: ValueKey<String>(busy ? busyLabel : label),
               ),
             ),
           ],
