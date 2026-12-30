@@ -27,6 +27,7 @@ import 'features/desktop/desktop_shell.dart';
 import 'features/downloads/downloads_screen.dart';
 import 'features/home/edit_home_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/jam/jam_screen.dart';
 import 'features/onboarding/initial_setup_screen.dart';
 import 'features/player/player_screen.dart';
 import 'features/radio/radio_mix_page.dart';
@@ -348,6 +349,11 @@ class PocoyiTubeApp extends ConsumerWidget {
       path: '/library-albums',
       pageBuilder: (context, state) =>
           _libraryPage(context, state, const LibraryAlbumsPage()),
+    ),
+    GoRoute(
+      path: '/jam',
+      pageBuilder: (context, state) =>
+          _libraryPage(context, state, const JamScreen()),
     ),
     GoRoute(
       path: '/wrapped',
