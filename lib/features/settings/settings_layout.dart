@@ -6,6 +6,7 @@ import '../../widgets/collapsing_title.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import '../../widgets/pocoyi_icon.dart';
+import '../../widgets/material_refresh.dart';
 
 /// Sistema de layout compartido de Ajustes (fase 3.11).
 ///
@@ -115,13 +116,8 @@ class SettingsGroupCard extends StatelessWidget {
       // No muestrea el fondo: conserva tinte, borde y lente sin
       // pagar un blur completo por grupo al deslizar en gama baja.
       child: isMaterialExpressive(context)
-          ? Card(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              clipBehavior: Clip.antiAlias,
+          ? MaterialGroupedBox(
+              margin: EdgeInsets.zero,
               child: Column(mainAxisSize: MainAxisSize.min, children: rows),
             )
           : MornyeGlass.navigation(
@@ -172,8 +168,9 @@ class SettingsSectionHeader extends StatelessWidget {
         child: Text(
           isMaterialExpressive(context) ? title : title.toUpperCase(),
           style: isMaterialExpressive(context)
-              ? theme.textTheme.titleSmall?.copyWith(
+              ? theme.textTheme.titleMedium?.copyWith(
                   color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
                 )
               : theme.textTheme.labelLarge?.copyWith(
                   fontSize: 11,
@@ -288,11 +285,29 @@ class SettingsRow extends StatelessWidget {
             // primario del tema oscuro ES blanco y onSurfaceVariant
             // es gris clarito, y con eso el icono blanco se perdía
             // (cuadritos blancos sin nada dentro de cada sección).
-            PocoyiIcon(
-              icon,
-              size: SettingsLayout.rowIconSize,
-              color: scheme.onSurface,
-            ),
+            if (isMaterialExpressive(context))
+              AnimatedContainer(
+                duration: MaterialMotion.reduced(context)
+                    ? Duration.zero
+                    : MaterialMotion.fold,
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  icon,
+                  size: 22,
+                  color: scheme.onSecondaryContainer,
+                ),
+              )
+            else
+              PocoyiIcon(
+                icon,
+                size: SettingsLayout.rowIconSize,
+                color: scheme.onSurface,
+              ),
             const SizedBox(width: SettingsLayout.rowIconGap),
           ],
           Expanded(
@@ -351,7 +366,7 @@ class SettingsRow extends StatelessWidget {
     );
     if (onTap == null) return content;
     return isMaterialExpressive(context)
-        ? InkWell(onTap: onTap, child: content)
+        ? InkWell(onTap: onTap, borderRadius: BorderRadius.circular(20), child: content)
         : PocoyiPressable(onTap: onTap, pressedScale: 0.995, child: content);
   }
 }

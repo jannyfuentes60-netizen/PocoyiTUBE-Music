@@ -8,6 +8,7 @@ import '../../core/providers/providers.dart';
 import '../../widgets/bottom_clearance.dart';
 import 'settings_layout.dart';
 import '../../widgets/material_color_picker.dart';
+import '../../widgets/material_refresh.dart';
 import '../../widgets/pocoyi_icon.dart';
 
 /// Apariencia (5.4): solo ajustes reales.
@@ -40,6 +41,16 @@ class AppearanceScreen extends ConsumerWidget {
               title: s.languageCode == 'en' ? 'Design' : 'Diseño',
             ),
           ),
+          if (designStyle == DesignStyle.materialExpressive)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 16),
+                child: MaterialEntrance(
+                  index: 0,
+                  child: MaterialDesignPreview(),
+                ),
+              ),
+            ),
           SliverToBoxAdapter(
             child: SettingsGroupCard(
               children: <Widget>[
@@ -53,11 +64,11 @@ class AppearanceScreen extends ConsumerWidget {
                       ? 'Current design'
                       : 'Diseño actual',
                   trailing: designStyle == DesignStyle.glass
-                      ? PocoyiIcon(
+                      ? MaterialGlyphSwap(child: PocoyiIcon(
                           CupertinoIcons.checkmark,
                           color: Theme.of(context).colorScheme.primary,
                           size: 20,
-                        )
+                        ))
                       : const SizedBox(width: 20),
                   onTap: () => ref
                       .read(designStyleProvider.notifier)
@@ -71,21 +82,29 @@ class AppearanceScreen extends ConsumerWidget {
                       ? 'Chosen color on Android and iPhone'
                       : 'Color elegible en Android y iPhone',
                   trailing: designStyle == DesignStyle.materialExpressive
-                      ? PocoyiIcon(
+                      ? MaterialGlyphSwap(child: PocoyiIcon(
                           CupertinoIcons.checkmark,
                           color: Theme.of(context).colorScheme.primary,
                           size: 20,
-                        )
+                        ))
                       : const SizedBox(width: 20),
                   onTap: () => ref
                       .read(designStyleProvider.notifier)
                       .set(DesignStyle.materialExpressive),
                 ),
-                if (designStyle == DesignStyle.materialExpressive)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(20, 12, 20, 16),
-                    child: MaterialColorPicker(),
-                  ),
+                AnimatedSize(
+                  duration: MaterialMotion.reduced(context)
+                      ? Duration.zero
+                      : MaterialMotion.fold,
+                  curve: MaterialMotion.foldCurve,
+                  alignment: Alignment.topCenter,
+                  child: designStyle == DesignStyle.materialExpressive
+                      ? const Padding(
+                          padding: EdgeInsets.fromLTRB(20, 12, 20, 16),
+                          child: MaterialColorPicker(),
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ],
             ),
           ),
