@@ -163,9 +163,15 @@ class SongMenuButton extends ConsumerWidget {
 /// título, artista, E solo si YouTube la marca explícita y menú de
 /// tres puntos a la derecha; Descargar va dentro de ese menú.
 class SongRow extends ConsumerStatefulWidget {
-  /// Alto exacto de la fila (portada 56 + aire 7+7). Las listas lo
-  /// usan como extent fijo: el scroll no mide cada fila al entrar.
-  static const double height = 70;
+  /// Alto exacto de la fila. Las listas lo usan como extent fijo:
+  /// el scroll no mide cada fila al entrar.
+  ///
+  /// +139: 78, no 70. La fila Material mide portada 60 + aire
+  /// 8+8 = 76 y con extent 70 (72 en Biblioteca) las listas de
+  /// extent fijo la recortaban por arriba/abajo en el Meizu.
+  /// En vidrio la fila de 70 respira 4 dp por lado dentro del
+  /// extent nuevo; no cambia su portada ni su texto.
+  static const double height = 78;
 
   const SongRow({
     super.key,
@@ -278,6 +284,10 @@ class _SongRowState extends ConsumerState<SongRow> {
                   radius: item.isArtist ? 30 : (material ? 18 : 10),
                   otherRadius: item.isArtist ? 0 : 18,
                   imageUrl: item.thumbnailUrl,
+                  // +139: sin esto el vuelo Hero caía al ♪ cuando
+                  // la fila no traía thumbnailUrl aunque el id
+                  // sí es el videoId de YouTube.
+                  videoId: looksLikeYoutubeVideoId(item.id) ? item.id : null,
                   child: CoverImage.forItem(
                     item,
                     width: material ? 60 : 56,
@@ -297,10 +307,18 @@ class _SongRowState extends ConsumerState<SongRow> {
                         title: item.title,
                         explicit: item.explicit,
                         style: material
-                            ? theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600)
+                            ? theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                // +139: bodyLarge trae height 1.5
+                                // (24 dp por línea); con el subtítulo
+                                // la columna pedía más que la portada
+                                // y se cortaba en extent fijo.
+                                height: 1.25,
+                              )
                             : const TextStyle(
                                 fontSize: 16.5,
                                 fontWeight: FontWeight.w500,
+                                height: 1.25,
                               ),
                       ),
                       if (subtitleText.isNotEmpty)
@@ -324,6 +342,7 @@ class _SongRowState extends ConsumerState<SongRow> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 14.5,
+                              height: 1.25,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -358,12 +377,21 @@ class _SongRowState extends ConsumerState<SongRow> {
         ),
       ),
     );
-    if (!isDesktopPlatform) return row;
+    // +139: en Material la fila vive en extent fijo (78) en casi
+    // todas las listas; con la fuente del sistema muy agrandada
+    // las dos líneas (38 dp a escala 1) pasarían de la portada y
+    // se recortarían. Se acota la escala del texto de la fila a
+    // 1.6 (38 x 1.6 = 61, dentro de los 62 útiles); el resto de
+    // la pantalla sigue con la escala elegida por el usuario.
+    final scaledRow = material
+        ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1.6, child: row)
+        : row;
+    if (!isDesktopPlatform) return scaledRow;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: row,
+      child: scaledRow,
     );
   }
 }

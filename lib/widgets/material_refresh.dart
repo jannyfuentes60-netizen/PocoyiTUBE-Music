@@ -354,7 +354,10 @@ class MaterialFloatingNavBar extends StatelessWidget {
       maxLines: 1,
     )..layout();
     // 18 de aire por lado + icono 24 + hueco 8 + etiqueta.
-    return (36 + 24 + 8 + painter.width).clamp(104.0, 152.0);
+    // +139: sin tope corto que recorte «Biblioteca» con la
+    // fuente del sistema agrandada; si la pantalla no da, el
+    // ajuste de abajo aprieta primero los iconos solos.
+    return (36 + 24 + 8 + painter.width).clamp(104.0, 220.0);
   }
 
   @override
@@ -623,8 +626,9 @@ class MaterialGreeting extends StatelessWidget {
           header: true,
           child: Text(
             greeting,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            // +139: completo aunque la fuente venga agrandada;
+            // salta de línea en vez de cortarse con «…».
+            softWrap: true,
             style: theme.textTheme.displaySmall?.copyWith(
               fontSize: 34,
               fontWeight: FontWeight.w700,
@@ -636,8 +640,7 @@ class MaterialGreeting extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           en ? 'Your music, your way' : 'Tu música, a tu manera',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          softWrap: true,
           style: theme.textTheme.bodyLarge?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w500,
@@ -697,50 +700,71 @@ class MaterialExpressiveMosaic extends StatelessWidget {
         bottomRight: Radius.circular(14),
       ),
     ];
+    TextStyle labelStyle(int index, {required bool wide}) =>
+        Theme.of(context).textTheme.titleMedium!.copyWith(
+          color: tones[index].$2,
+          fontSize: wide ? 19 : 15,
+          fontWeight: FontWeight.w700,
+          height: 1.15,
+        );
     Widget tile(int index, {required bool wide}) {
       final item = items[index];
       final (background, foreground) = tones[index];
-      return Material(
-        color: background,
-        borderRadius: shapes[index],
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: item.onTap,
+      final iconChip = Container(
+        width: wide ? 46 : 34,
+        height: wide ? 46 : 34,
+        decoration: BoxDecoration(
+          color: foreground.withValues(alpha: 0.14),
+          shape: wide ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: wide ? null : BorderRadius.circular(12),
+        ),
+        child: Icon(item.icon, size: wide ? 26 : 20, color: foreground),
+      );
+      // La etiqueta va COMPLETA: sin ellipsis y con salto de
+      // línea si el ancho o la escala de texto lo piden; el alto
+      // del mosaico se mide abajo con el mismo texto, así que
+      // nunca queda recortada por la tarjeta.
+      final label = Text(
+        item.label,
+        softWrap: true,
+        style: labelStyle(index, wide: wide),
+      );
+      return Semantics(
+        button: true,
+        label: item.label,
+        child: Material(
+          color: background,
           borderRadius: shapes[index],
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(18, wide ? 18 : 12, 18, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: wide
-                  ? MainAxisAlignment.spaceBetween
-                  : MainAxisAlignment.center,
-              children: <Widget>[
-                Container(
-                  width: wide ? 46 : 38,
-                  height: wide ? 46 : 38,
-                  decoration: BoxDecoration(
-                    color: foreground.withValues(alpha: 0.14),
-                    shape: wide ? BoxShape.circle : BoxShape.rectangle,
-                    borderRadius: wide ? null : BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    item.icon,
-                    size: wide ? 26 : 22,
-                    color: foreground,
-                  ),
-                ),
-                if (wide) const SizedBox(height: 10),
-                Text(
-                  item.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: foreground,
-                    fontSize: wide ? 19 : 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: item.onTap,
+            borderRadius: shapes[index],
+            child: Padding(
+              padding: wide
+                  ? const EdgeInsets.fromLTRB(18, 16, 18, 14)
+                  : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: wide
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        iconChip,
+                        const SizedBox(height: 10),
+                        label,
+                      ],
+                    )
+                  // +139: las tarjetas chicas van en fila (icono +
+                  // etiqueta). En columna pedían ~84 dp
+                  // (relleno 26 + icono 38 + etiqueta) dentro de
+                  // los 60 dp que les dejaba el alto fijo de 132:
+                  // Biblioteca/Buscar salían cortadas en el Meizu.
+                  : Row(
+                      children: <Widget>[
+                        iconChip,
+                        const SizedBox(width: 9),
+                        Expanded(child: label),
+                      ],
+                    ),
             ),
           ),
         ),
@@ -749,26 +773,63 @@ class MaterialExpressiveMosaic extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: SizedBox(
-        height: 132,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Expanded(flex: 5, child: tile(0, wide: true)),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 4,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Expanded(child: tile(1, wide: false)),
-                  const SizedBox(height: 12),
-                  Expanded(child: tile(2, wide: false)),
-                ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Alto responsive de verdad: se mide cada etiqueta con
+          // el ancho real de su tarjeta y la escala de texto del
+          // sistema, y el mosaico crece lo que haga falta. Nada
+          // de alto fijo que recorte con fuente grande o pantalla
+          // angosta (Meizu 1264x2780 incluido).
+          final inner = (constraints.maxWidth - 12).clamp(0.0, double.infinity);
+          final wideWidth = inner * 5 / 9;
+          final smallWidth = inner * 4 / 9;
+          double labelHeight(int index, {required bool wide}) {
+            final available = wide ? wideWidth - 36 : smallWidth - 28 - 34 - 9;
+            final painter = TextPainter(
+              text: TextSpan(
+                text: items[index].label,
+                style: labelStyle(index, wide: wide),
               ),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout(maxWidth: available.clamp(24.0, double.infinity));
+            return painter.height;
+          }
+
+          final wideHeight = 16 + 46 + 10 + labelHeight(0, wide: true) + 14;
+          double smallHeight(int index) {
+            final label = labelHeight(index, wide: false);
+            return 20 + (label > 34 ? label : 34);
+          }
+
+          final stacked = smallHeight(1) + 12 + smallHeight(2);
+          final height = <double>[
+            132,
+            wideHeight,
+            stacked,
+          ].reduce((a, b) => a > b ? a : b);
+          return SizedBox(
+            height: height,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(flex: 5, child: tile(0, wide: true)),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 4,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Expanded(child: tile(1, wide: false)),
+                      const SizedBox(height: 12),
+                      Expanded(child: tile(2, wide: false)),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

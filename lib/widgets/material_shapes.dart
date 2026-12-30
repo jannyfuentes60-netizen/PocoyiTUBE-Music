@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 /// entran con un pop escalonado, flotan y giran despacio. Todo
 /// respeta el movimiento reducido del sistema (quedan quietas).
 
-enum MaterialShapeKind { blob, scallop, heart, star, diamond }
+enum MaterialShapeKind { blob, scallop, heart, star, diamond, gear, cookie }
 
 /// Una forma Material rellena, centrada en su caja.
 class MaterialShape extends StatelessWidget {
@@ -262,7 +262,13 @@ class _WavyProgressPainter extends CustomPainter {
       }
     }
     canvas.drawPath(path, wave);
-    canvas.drawCircle(Offset(doneX, midY), 3.2, Paint()..color = color);
+    // Punta con anillo: el «cabezal» que avanza sobre la onda.
+    canvas.drawCircle(Offset(doneX, midY), 5.2, Paint()..color = color);
+    canvas.drawCircle(
+      Offset(doneX, midY),
+      2.1,
+      Paint()..color = trackColor.withValues(alpha: 1),
+    );
   }
 
   @override
@@ -346,6 +352,29 @@ Path materialShapePath(MaterialShapeKind kind, Size size) {
         Offset(center.dx - r * 0.78, center.dy),
       ];
       return _roundedPolygon(points, 0.22);
+    case MaterialShapeKind.gear:
+      // Rueda dentada suave: 12 dientes redondeados, como el dial
+      // del selector de idioma de la configuración inicial.
+      final points = <Offset>[
+        for (var i = 0; i < 288; i++)
+          _polar(
+            center,
+            r * (0.9 + 0.1 * math.cos(i / 288 * math.pi * 2 * 12)),
+            i / 288 * math.pi * 2,
+          ),
+      ];
+      return Path()..addPolygon(points, true);
+    case MaterialShapeKind.cookie:
+      // Festón de lóbulos grandes (8), la «galleta» expresiva.
+      final points = <Offset>[
+        for (var i = 0; i < 192; i++)
+          _polar(
+            center,
+            r * (0.91 + 0.09 * math.sin(i / 192 * math.pi * 2 * 8)),
+            i / 192 * math.pi * 2,
+          ),
+      ];
+      return Path()..addPolygon(points, true);
   }
 }
 

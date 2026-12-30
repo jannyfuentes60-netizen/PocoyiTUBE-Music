@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -47,10 +49,9 @@ class CoverImage extends StatelessWidget {
     BoxFit fit = BoxFit.cover,
     double? decodeLogicalSize,
   }) {
-    final videoId = item.isLocal || item.browseId != null ? null : item.id;
     return CoverImage(
       url: item.thumbnailUrl,
-      videoId: videoId,
+      videoId: _videoIdForItem(item),
       width: width,
       height: height,
       borderRadius: borderRadius,
@@ -59,6 +60,61 @@ class CoverImage extends StatelessWidget {
       decodeLogicalSize: decodeLogicalSize,
     );
   }
+
+  /// VideoId real del ítem para el fallback de miniatura.
+  ///
+  /// +139: antes solo salía del id cuando no había `browseId`, y
+  /// un video/canción con browseId, una descarga (`local:<id>`)
+  /// o un ítem cuyo id no es el videoId pero su `webpageUrl` sí
+  /// lo trae caían al ♪ genérico aunque la miniatura de YouTube
+  /// existe. Ahora se busca, en orden, en el id (con prefijos de
+  /// descarga fuera), en la URL de la página y en la propia
+  /// miniatura `i.ytimg.com/vi/<id>/...`. Una colección cuyo id
+  /// no es videoId no inventa arte: devuelve null.
+  static String? _videoIdForItem(MediaItem item) {
+    final rawId = item.id.trim();
+    final bareId = rawId.contains(':') ? rawId.split(':').last : rawId;
+    if (looksLikeYoutubeVideoId(bareId) &&
+        (item.browseId == null || item.isSong || item.isLocal)) {
+      return bareId;
+    }
+    return extractYoutubeVideoId(item.webpageUrl) ??
+        extractYoutubeVideoId(item.thumbnailUrl);
+  }
+
+  /// Saca el videoId de una URL de YouTube (`watch?v=`,
+  /// `youtu.be/`, `shorts/`, `embed/`) o de una miniatura
+  /// `i.ytimg.com/vi/<id>/...`. Null si no hay ninguno válido.
+  @visibleForTesting
+  static String? extractYoutubeVideoId(String? url) {
+    final value = url?.trim();
+    if (value == null || value.isEmpty) return null;
+    final thumb = _ytimgIdPattern.firstMatch(value);
+    if (thumb != null) return thumb.group(1);
+    final uri = Uri.tryParse(value);
+    if (uri == null) return null;
+    final v = uri.queryParameters['v'];
+    if (v != null && looksLikeYoutubeVideoId(v)) return v;
+    final segments = uri.pathSegments;
+    for (var i = 0; i + 1 < segments.length; i++) {
+      if (segments[i] == 'shorts' ||
+          segments[i] == 'embed' ||
+          segments[i] == 'live' ||
+          segments[i] == 'v') {
+        final candidate = segments[i + 1];
+        if (looksLikeYoutubeVideoId(candidate)) return candidate;
+      }
+    }
+    if (uri.host == 'youtu.be' && segments.isNotEmpty) {
+      final candidate = segments.first;
+      if (looksLikeYoutubeVideoId(candidate)) return candidate;
+    }
+    return null;
+  }
+
+  static final _ytimgIdPattern = RegExp(
+    r'i\.ytimg\.com/vi(?:_webp)?/([A-Za-z0-9_-]{11})/',
+  );
 
   /// URL de la portada (puede ser http(s) o ruta local absoluta).
   final String? url;
@@ -113,13 +169,41 @@ class CoverImage extends StatelessWidget {
   String? _resolveUrlUncached(int bucket) {
     final trimmed = url?.trim();
     if (trimmed != null && trimmed.isNotEmpty) {
-      return sizedCoverUrl(trimmed, bucket);
+      return sizedCoverUrl(normalizeCoverUrl(trimmed), bucket);
     }
-    final id = videoId?.trim();
-    if (id != null && looksLikeYoutubeVideoId(id)) {
+    final id = _effectiveVideoId;
+    if (id != null) {
       return 'https://i.ytimg.com/vi/$id/${_ytimgSize(bucket)}.jpg';
     }
     return null;
+  }
+
+  /// El videoId utilizable: el dado o el que traiga la propia
+  /// URL de portada/página.
+  String? get _effectiveVideoId {
+    final id = videoId?.trim();
+    if (id != null && looksLikeYoutubeVideoId(id)) return id;
+    return extractYoutubeVideoId(url);
+  }
+
+  /// Normaliza una URL de portada de red: `//host/...` y
+  /// `http://` en hosts conocidos de YouTube/Google pasan a
+  /// `https://` (Android bloquea http en claro y el cargador no
+  /// resuelve URLs sin esquema: ambas caían al ♪ en el Meizu
+  /// aunque la portada existía).
+  @visibleForTesting
+  static String normalizeCoverUrl(String url) {
+    var value = url.trim();
+    if (value.startsWith('//')) value = 'https:$value';
+    if (value.startsWith('http://')) {
+      final host = Uri.tryParse(value)?.host ?? '';
+      if (host == 'i.ytimg.com' ||
+          host.endsWith('.googleusercontent.com') ||
+          host.endsWith('.ggpht.com')) {
+        value = 'https://${value.substring('http://'.length)}';
+      }
+    }
+    return value;
   }
 
   static String _ytimgSize(int bucket) => bucket <= 320
@@ -132,7 +216,10 @@ class CoverImage extends StatelessWidget {
   /// mostrado. URLs que no se reconocen se dejan como están.
   static String sizedCoverUrl(String url, int bucket) {
     final yt = _youtubeThumbPattern.firstMatch(url);
-    if (yt != null) return '${yt.group(1)}${_ytimgSize(bucket)}.jpg';
+    if (yt != null) {
+      final base = yt.group(1)!.replaceFirst('/vi_webp/', '/vi/');
+      return '$base${_ytimgSize(bucket)}.jpg';
+    }
     // Google: ...=w544-h544-l90-rj / ...=s176-c-k-c0x00ffffff-no-rj
     final wh = _googleWhPattern.firstMatch(url);
     if (wh != null) {
@@ -149,21 +236,49 @@ class CoverImage extends StatelessWidget {
     return url;
   }
 
-  /// Reintento si la pedida no existe: maxresdefault/mqdefault
-  /// bajan a hqdefault (existe siempre). Null en cualquier otro
-  /// caso.
-  static String? _fallbackFor(String resolved) {
+  /// Cadena de reintentos si la portada pedida falla (+139).
+  ///
+  /// Antes solo se reintentaba maxres/mq -> hq: si la URL
+  /// principal (googleusercontent caducada, http bloqueado,
+  /// tamaño reescrito que el servidor no da) fallaba, la fila
+  /// caía al ♪ genérico aunque la miniatura de YouTube del
+  /// video existe. Ahora se prueba, en orden: la hqdefault de
+  /// la misma miniatura, la URL original sin reescribir y la
+  /// miniatura `i.ytimg.com` del videoId. El ♪ solo sale si
+  /// todo eso falla o no hay arte de dónde sacarlo.
+  List<String> _fallbacksFor(String resolved) {
+    final fallbacks = <String>[];
+    void add(String? candidate) {
+      if (candidate == null || candidate.isEmpty) return;
+      if (candidate == resolved || fallbacks.contains(candidate)) return;
+      fallbacks.add(candidate);
+    }
+
     if (resolved.contains('/maxresdefault.jpg')) {
-      return resolved.replaceFirst('/maxresdefault.jpg', '/hqdefault.jpg');
+      add(resolved.replaceFirst('/maxresdefault.jpg', '/hqdefault.jpg'));
     }
     if (resolved.contains('/mqdefault.jpg')) {
-      return resolved.replaceFirst('/mqdefault.jpg', '/hqdefault.jpg');
+      add(resolved.replaceFirst('/mqdefault.jpg', '/hqdefault.jpg'));
     }
-    return null;
+    final original = url?.trim();
+    if (original != null &&
+        original.isNotEmpty &&
+        !original.startsWith('/') &&
+        !original.startsWith('file://')) {
+      add(normalizeCoverUrl(original));
+    }
+    final id = _effectiveVideoId;
+    if (id != null) {
+      add('https://i.ytimg.com/vi/$id/hqdefault.jpg');
+    }
+    return fallbacks;
   }
 
+  // +139: también con query (`?sqp=...`), en webp y bajo
+  // `vi_webp/`; antes esas no se ajustaban de tamaño y se
+  // bajaba la grande (placeholder ♪ un buen rato en listas).
   static final _youtubeThumbPattern = RegExp(
-    r'^(https://i\.ytimg\.com/vi/[^/]+/)[a-z0-9]+\.jpg$',
+    r'^(https://i\.ytimg\.com/vi(?:_webp)?/[^/]+/)[a-z0-9]+\.(?:jpg|webp)(?:\?.*)?$',
   );
   static final _googleWhPattern = RegExp(r'^(.*[=/-])w(\d+)-h(\d+)(.*)$');
   static final _googleSPattern = RegExp(r'^(.*[=/-])s(\d+)([-/].*)?$');
@@ -183,17 +298,39 @@ class CoverImage extends StatelessWidget {
     return buckets.last;
   }
 
-  Widget _placeholder(BuildContext context) {
+  static final Map<String, Uint8List?> _dataUriCache =
+      <String, Uint8List?>{};
+
+  static Uint8List? _decodeDataUri(String payload) {
+    if (_dataUriCache.containsKey(payload)) return _dataUriCache[payload];
+    Uint8List? bytes;
+    try {
+      bytes = base64Decode(payload);
+    } on FormatException {
+      bytes = null;
+    }
+    if (_dataUriCache.length > 24) _dataUriCache.clear();
+    _dataUriCache[payload] = bytes;
+    return bytes;
+  }
+
+  /// Hueco sin portada. Con [showIcon] es el ♪ final (no hay
+  /// arte o todo falló); sin él es solo la superficie mientras
+  /// la portada real carga (+139: antes el ♪ salía también
+  /// cargando y las listas se leían como portadas genéricas).
+  Widget _placeholder(BuildContext context, {bool showIcon = true}) {
     return Container(
       width: width,
       height: height,
       alignment: Alignment.center,
       color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      child: PocoyiIcon(
-        Icons.music_note,
-        size: iconSize,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
+      child: showIcon
+          ? PocoyiIcon(
+              Icons.music_note,
+              size: iconSize,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            )
+          : null,
     );
   }
 
@@ -270,6 +407,53 @@ class CoverImage extends StatelessWidget {
         ? (fixedListSize * dpr.clamp(1.0, 3.0)).round().clamp(64, 768).toInt()
         : decodeBucket((longestSide * dpr).ceil());
     final resolved = _resolvedUrlFor(cacheWidth);
+    final fadeInDuration =
+        fixedListSize != null ||
+            longestSide <= 160 ||
+            Scrollable.recommendDeferredLoadingForContext(context) ||
+            Scrollable.recommendDeferredLoadingForContext(
+              context,
+              axis: Axis.vertical,
+            )
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+    Widget networkCover(String primary, List<String> fallbacks) =>
+        _NetworkCoverImage(
+          url: primary,
+          fallbackUrls: fallbacks,
+          width: width,
+          height: height,
+          fit: fit,
+          placeholder: _placeholder,
+          loadingPlaceholder: (context) =>
+              _placeholder(context, showIcon: false),
+          memCacheWidth: cacheWidth,
+          // 5.10: en tarjetas/filas chicas no hay fade-in. Cada
+          // portada que entraba al scroll animaba su opacidad 180 ms
+          // (repintado por frame, decenas traslapadas en el medio de
+          // la lista). La grande del reproductor conserva el
+          // crossfade anti-parpadeo de la 5.5 al cambiar de rola.
+          // 1.0.3, como Mornye (`_fade` en cached_cover_image.dart):
+          // tampoco hay fade en la tarjeta grande que se construye
+          // mientras la lista va en fling — se pregunta al eje propio
+          // y al vertical, porque una estantería desliza de lado
+          // mientras la página baja. Sin capas de opacidad
+          // traslapadas en los frames del scroll.
+          fadeInDuration: fadeInDuration,
+        );
+    // +139: si la fuente principal no se puede cargar (archivo
+    // local borrado, content:// que Image no abre, data: roto),
+    // se cae a la miniatura de YouTube del videoId antes que
+    // al ♪ genérico.
+    Widget fallbackOrPlaceholder() {
+      final id = _effectiveVideoId;
+      if (id == null) return _placeholder(context);
+      return networkCover(
+        'https://i.ytimg.com/vi/$id/hqdefault.jpg',
+        const <String>[],
+      );
+    }
+
     Widget child;
     if (resolved == null) {
       child = _placeholder(context);
@@ -289,42 +473,36 @@ class CoverImage extends StatelessWidget {
         // Al cambiar de rola se conserva el frame anterior hasta
         // que la nueva portada decodifica: sin hueco en blanco.
         gaplessPlayback: true,
-        errorBuilder: (_, _, _) => _placeholder(context),
+        errorBuilder: (_, _, _) => fallbackOrPlaceholder(),
       );
+    } else if (resolved.startsWith('data:image/')) {
+      // Carátula incrustada como data URI: es arte real, se
+      // decodifica en vez de mandarla al cargador de red (que
+      // fallaba y dejaba el ♪).
+      final comma = resolved.indexOf(',');
+      final bytes = comma < 0
+          ? null
+          : _decodeDataUri(resolved.substring(comma + 1));
+      child = bytes == null
+          ? fallbackOrPlaceholder()
+          : Image.memory(
+              bytes,
+              width: width,
+              height: height,
+              fit: fit,
+              filterQuality: fixedListSize != null
+                  ? FilterQuality.low
+                  : FilterQuality.medium,
+              cacheWidth: cacheWidth,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => fallbackOrPlaceholder(),
+            );
+    } else if (resolved.startsWith('content://')) {
+      child = fallbackOrPlaceholder();
     } else {
-      // 4.2: con reintento (ver `_NetworkCoverImage`): la
-      // maxresdefault no existe en todos los videos y sin reintento
-      // caería al ♪ aunque la hqdefault sí exista.
-      child = _NetworkCoverImage(
-        url: resolved,
-        fallbackUrl: _fallbackFor(resolved),
-        width: width,
-        height: height,
-        fit: fit,
-        placeholder: _placeholder,
-        memCacheWidth: cacheWidth,
-        // 5.10: en tarjetas/filas chicas no hay fade-in. Cada
-        // portada que entraba al scroll animaba su opacidad 180 ms
-        // (repintado por frame, decenas traslapadas en el medio de
-        // la lista). La grande del reproductor conserva el
-        // crossfade anti-parpadeo de la 5.5 al cambiar de rola.
-        // 1.0.3, como Mornye (`_fade` en cached_cover_image.dart):
-        // tampoco hay fade en la tarjeta grande que se construye
-        // mientras la lista va en fling — se pregunta al eje propio
-        // y al vertical, porque una estantería desliza de lado
-        // mientras la página baja. Sin capas de opacidad
-        // traslapadas en los frames del scroll.
-        fadeInDuration:
-            fixedListSize != null ||
-                longestSide <= 160 ||
-                Scrollable.recommendDeferredLoadingForContext(context) ||
-                Scrollable.recommendDeferredLoadingForContext(
-                  context,
-                  axis: Axis.vertical,
-                )
-            ? Duration.zero
-            : const Duration(milliseconds: 180),
-      );
+      // 4.2/+139: con cadena de reintentos (ver
+      // `_NetworkCoverImage` y `_fallbacksFor`).
+      child = networkCover(resolved, _fallbacksFor(resolved));
     }
     if (borderRadius != BorderRadius.zero) {
       child = ClipRRect(borderRadius: borderRadius, child: child);
@@ -338,35 +516,39 @@ class CoverImage extends StatelessWidget {
   }
 }
 
-/// Portada de red con UN reintento (4.2).
+/// Portada de red con cadena de reintentos (4.2, +139).
 ///
-/// La URL principal es la miniatura grande (`maxresdefault`,
-/// 1280x720); no todos los videos la tienen (404). Si falla, se
-/// reintenta con la chica (`hqdefault`, 480x360) antes de rendirse
-/// al placeholder. Sin esto, pedir la grande directo dejaría con
-/// el ♪ a los videos sin maxresdefault aunque la chica sí exista.
+/// La URL principal puede ser la miniatura grande
+/// (`maxresdefault`, 1280x720, que no todos los videos tienen)
+/// o una de googleusercontent ya caducada. Si falla, se prueba
+/// cada URL de [fallbackUrls] en orden (hqdefault, la original
+/// sin reescribir, la miniatura del videoId) antes de rendirse
+/// al placeholder ♪. Sin esto, una sola URL muerta dejaba la
+/// fila con la portada genérica aunque el arte existe.
 class _NetworkCoverImage extends StatefulWidget {
   const _NetworkCoverImage({
     required this.url,
-    required this.fallbackUrl,
+    required this.fallbackUrls,
     required this.width,
     required this.height,
     required this.fit,
     required this.placeholder,
+    required this.loadingPlaceholder,
     required this.memCacheWidth,
     required this.fadeInDuration,
   });
 
   final String url;
-  final String? fallbackUrl;
+  final List<String> fallbackUrls;
   final double? width;
   final double? height;
   final BoxFit fit;
 
-  /// Constructor del placeholder: se construye solo si hace falta
-  /// (1.0.8+92: antes cada portada ya cargada construía su
-  /// Container+Icon en cada build del scroll).
+  /// Placeholder final con ♪: se construye solo si todo falla.
   final WidgetBuilder placeholder;
+
+  /// Superficie sin icono mientras la portada real carga.
+  final WidgetBuilder loadingPlaceholder;
 
   /// Tamaño de decodificación en memoria (5.0): el mostrado x
   /// densidad, no la resolución completa de la fuente.
@@ -382,6 +564,7 @@ class _NetworkCoverImage extends StatefulWidget {
 
 class _NetworkCoverImageState extends State<_NetworkCoverImage> {
   late String _current = widget.url;
+  int _fallbackIndex = 0;
   bool _failed = false;
 
   @override
@@ -389,6 +572,7 @@ class _NetworkCoverImageState extends State<_NetworkCoverImage> {
     super.didUpdateWidget(oldWidget);
     if (widget.url != oldWidget.url) {
       _current = widget.url;
+      _fallbackIndex = 0;
       _failed = false;
     }
   }
@@ -412,12 +596,15 @@ class _NetworkCoverImageState extends State<_NetworkCoverImage> {
       fadeInDuration: widget.fadeInDuration,
       fadeOutDuration: widget.fadeInDuration,
       placeholderFadeInDuration: Duration.zero,
-      placeholder: (context, _) => widget.placeholder(context),
+      placeholder: (context, _) => widget.loadingPlaceholder(context),
       errorWidget: (context, _, _) => widget.placeholder(context),
       errorListener: (_) {
-        final fallback = widget.fallbackUrl;
-        if (fallback != null && _current != fallback) {
-          setState(() => _current = fallback);
+        if (!mounted) return;
+        if (_fallbackIndex < widget.fallbackUrls.length) {
+          setState(() {
+            _current = widget.fallbackUrls[_fallbackIndex];
+            _fallbackIndex++;
+          });
         } else {
           setState(() => _failed = true);
         }
