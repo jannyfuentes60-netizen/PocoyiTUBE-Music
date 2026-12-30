@@ -46,6 +46,6 @@ void main() {
     // Crear sigue entrando directo como anfitrión.
     expect(source, contains('JamState(role: role, code: code, busy: true)'));
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 1.0.13+140'));
+    expect(pubspec, contains('version: 1.0.13+141'));
   });
 }
