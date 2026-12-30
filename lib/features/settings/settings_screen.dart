@@ -15,7 +15,6 @@ import '../../core/theme/mornye_motion.dart';
 import '../../widgets/bottom_clearance.dart';
 import '../../widgets/material_refresh.dart';
 import '../../widgets/mornye_chrome.dart';
-import '../jam/jam_screen.dart';
 import '../player/audio_output_sheet.dart';
 import '../player/equalizer_screen.dart';
 import '../../widgets/desktop_platform.dart';
@@ -280,13 +279,6 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                 ? const Color(0xFFFF453A)
                 : const Color(0xFFFF9F0A),
             page: const LosslessScreen(),
-          ),
-          _Category(
-            icon: CupertinoIcons.person_2,
-            color: Colors.pink,
-            title: 'Jam',
-            subtitle: 'Escucha con amigos en tiempo real',
-            page: const JamScreen(),
           ),
         ],
       ),

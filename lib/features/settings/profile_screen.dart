@@ -10,6 +10,7 @@ import '../../widgets/bottom_clearance.dart';
 import '../../core/theme/material_expressive_theme.dart';
 import '../../widgets/cover_image.dart';
 import '../../widgets/material_refresh.dart';
+import '../../widgets/material_shapes.dart';
 import 'connections_screen.dart' show AccountAvatar;
 import 'settings_layout.dart';
 import '../../widgets/pocoyi_icon.dart';
@@ -108,8 +109,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         Container(
                           padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
-                            color: scheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(28),
+                            color: scheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(24),
                           ),
                           child: AccountAvatar(
                             photoUrl: account.photoUrl,
@@ -123,7 +124,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         width: 72,
                         height: 72,
                         decoration: BoxDecoration(
-                          color: material ? scheme.primaryContainer : accent,
+                          color: material
+                              ? scheme.surfaceContainerHigh
+                              : accent,
                           shape: material
                               ? BoxShape.rectangle
                               : BoxShape.circle,
@@ -136,7 +139,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           CupertinoIcons.person,
                           size: 36,
                           color: material
-                              ? scheme.onPrimaryContainer
+                              ? scheme.onSurfaceVariant
                               : Colors.white,
                         ),
                       ),
@@ -209,45 +212,63 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           if (!account.connected)
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Material(
-                  color: material
-                      ? scheme.surfaceContainerLow
-                      : scheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(
-                    material ? 28 : SettingsLayout.groupRadius,
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                    child: TextField(
-                      controller: _nameController,
-                      focusNode: _nameFocus,
-                      textInputAction: TextInputAction.done,
-                      textCapitalization: TextCapitalization.words,
-                      onSubmitted: (_) {
-                        ref
-                            .read(profileNameProvider.notifier)
-                            .set(_nameController.text);
-                        _nameFocus.unfocus();
-                      },
-                      onTapOutside: (_) => _nameFocus.unfocus(),
-                      decoration: InputDecoration(
-                        labelText: context.s.profile,
-                        hintText: context.s.yourName,
-                        border: InputBorder.none,
-                        suffixIcon: material
-                            ? Padding(
-                                padding: const EdgeInsets.only(right: 4),
-                                child: FilledButton.tonal(
-                                  style: FilledButton.styleFrom(
-                                    minimumSize: const Size(0, 40),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
+              child: MaterialEntrance(
+                index: 1,
+                id: 'profile-name',
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Material(
+                    color: material
+                        ? scheme.surfaceContainerLow
+                        : scheme.surfaceContainer,
+                    borderRadius: BorderRadius.circular(
+                      material ? 28 : SettingsLayout.groupRadius,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                      child: TextField(
+                        controller: _nameController,
+                        focusNode: _nameFocus,
+                        textInputAction: TextInputAction.done,
+                        textCapitalization: TextCapitalization.words,
+                        onSubmitted: (_) {
+                          ref
+                              .read(profileNameProvider.notifier)
+                              .set(_nameController.text);
+                          _nameFocus.unfocus();
+                        },
+                        onTapOutside: (_) => _nameFocus.unfocus(),
+                        decoration: InputDecoration(
+                          labelText: context.s.profile,
+                          hintText: context.s.yourName,
+                          border: InputBorder.none,
+                          suffixIcon: material
+                              ? Padding(
+                                  padding: const EdgeInsets.only(right: 4),
+                                  child: FilledButton.tonal(
+                                    style: FilledButton.styleFrom(
+                                      minimumSize: const Size(0, 40),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                      ),
+                                      shape: const StadiumBorder(),
                                     ),
-                                    shape: const StadiumBorder(),
+                                    onPressed: () {
+                                      HapticFeedback.selectionClick();
+                                      ref
+                                          .read(profileNameProvider.notifier)
+                                          .set(_nameController.text);
+                                      _nameFocus.unfocus();
+                                    },
+                                    child: Text(context.s.save),
                                   ),
+                                )
+                              : IconButton(
+                                  icon: const PocoyiIcon(
+                                    CupertinoIcons.checkmark,
+                                  ),
+                                  tooltip: context.s.save,
                                   onPressed: () {
                                     HapticFeedback.selectionClick();
                                     ref
@@ -255,22 +276,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                         .set(_nameController.text);
                                     _nameFocus.unfocus();
                                   },
-                                  child: Text(context.s.save),
                                 ),
-                              )
-                            : IconButton(
-                                icon: const PocoyiIcon(
-                                  CupertinoIcons.checkmark,
-                                ),
-                                tooltip: context.s.save,
-                                onPressed: () {
-                                  HapticFeedback.selectionClick();
-                                  ref
-                                      .read(profileNameProvider.notifier)
-                                      .set(_nameController.text);
-                                  _nameFocus.unfocus();
-                                },
-                              ),
+                        ),
                       ),
                     ),
                   ),
@@ -281,41 +288,63 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: SettingsSectionHeader(title: context.s.yourCollection),
           ),
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Material(
-                color: material
-                    ? scheme.surfaceContainerLow
-                    : scheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(
-                  material ? 28 : SettingsLayout.groupRadius,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: material ? 12 : 0,
-                    vertical: material ? 12 : 16,
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      _StatCell(
-                        value: '${completed.length}',
-                        label: context.s.downloaded,
-                        tone: 0,
+            child: MaterialEntrance(
+              index: 2,
+              id: 'profile-stats',
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: material
+                    ? Row(
+                        children: <Widget>[
+                          _StatCell(
+                            icon: Icons.download_done_outlined,
+                            value: '${completed.length}',
+                            label: context.s.downloaded,
+                            tone: 0,
+                          ),
+                          _StatCell(
+                            icon: Icons.people_outline,
+                            value: '$artists',
+                            label: context.s.artists,
+                            tone: 1,
+                          ),
+                          _StatCell(
+                            icon: Icons.downloading_outlined,
+                            value: '${inProgress.length}',
+                            label: context.s.inProgress,
+                            tone: 2,
+                          ),
+                        ],
+                      )
+                    : Material(
+                        color: scheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(
+                          SettingsLayout.groupRadius,
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Row(
+                            children: <Widget>[
+                              _StatCell(
+                                value: '${completed.length}',
+                                label: context.s.downloaded,
+                                tone: 0,
+                              ),
+                              _StatCell(
+                                value: '$artists',
+                                label: context.s.artists,
+                                tone: 1,
+                              ),
+                              _StatCell(
+                                value: '${inProgress.length}',
+                                label: context.s.inProgress,
+                                tone: 2,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      _StatCell(
-                        value: '$artists',
-                        label: context.s.artists,
-                        tone: 1,
-                      ),
-                      _StatCell(
-                        value: '${inProgress.length}',
-                        label: context.s.inProgress,
-                        tone: 2,
-                      ),
-                    ],
-                  ),
-                ),
               ),
             ),
           ),
@@ -329,23 +358,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             // + portada 48 + gap 12): empieza donde empieza el
             // texto, no bajo la portada.
             SliverToBoxAdapter(
-              child: SettingsGroupCard(
-                dividerIndent: 76,
-                children: <Widget>[
-                  for (final item in completed.take(5))
-                    _RecentDownloadRow(
-                      download: item,
-                      onTap: () => _playLocal(ref, item),
-                    ),
-                ],
+              child: MaterialEntrance(
+                index: 3,
+                id: 'profile-recent',
+                child: SettingsGroupCard(
+                  dividerIndent: 76,
+                  children: <Widget>[
+                    for (final item in completed.take(5))
+                      _RecentDownloadRow(
+                        download: item,
+                        onTap: () => _playLocal(ref, item),
+                      ),
+                  ],
+                ),
               ),
             ),
           ],
           SliverToBoxAdapter(
-            child: SettingsNote(
-              text: account.connected
-                  ? context.s.profileNoteConnected
-                  : context.s.profileNote,
+            child: MaterialEntrance(
+              index: 4,
+              id: 'profile-note',
+              child: SettingsNote(
+                text: account.connected
+                    ? context.s.profileNoteConnected
+                    : context.s.profileNote,
+              ),
             ),
           ),
           const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
@@ -395,27 +432,22 @@ class _ProfileHeaderBox extends StatelessWidget {
           child: Stack(
             children: <Widget>[
               Positioned(
-                top: -64,
+                top: -58,
                 right: -40,
-                child: Container(
-                  width: 160,
-                  height: 160,
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    shape: BoxShape.circle,
-                  ),
+                child: MaterialShape(
+                  kind: MaterialShapeKind.blob,
+                  color: scheme.primaryContainer.withValues(alpha: 0.45),
+                  size: 164,
+                  rotation: 0.4,
                 ),
               ),
               Positioned(
-                bottom: -72,
-                left: -44,
-                child: Container(
-                  width: 170,
-                  height: 170,
-                  decoration: BoxDecoration(
-                    color: scheme.tertiaryContainer,
-                    borderRadius: BorderRadius.circular(60),
-                  ),
+                bottom: -66,
+                left: -46,
+                child: MaterialShape(
+                  kind: MaterialShapeKind.scallop,
+                  color: scheme.tertiaryContainer.withValues(alpha: 0.35),
+                  size: 172,
                 ),
               ),
               Padding(padding: const EdgeInsets.all(20), child: child),
@@ -427,60 +459,102 @@ class _ProfileHeaderBox extends StatelessWidget {
   }
 }
 
-/// Una cifra de la colección: número grande + etiqueta tenue.
+/// Una cifra de la colección. En Material es un fact tile
+/// tranquilo de Mornye 5.6.1 (surfaceContainerHigh, valor 16.5
+/// w600, etiqueta 13, esquinas conectadas 26/6, hueco de 3); en
+/// vidrio, número y etiqueta sueltos como siempre.
 class _StatCell extends StatelessWidget {
-  const _StatCell({required this.value, required this.label, this.tone = 0});
+  const _StatCell({
+    required this.value,
+    required this.label,
+    this.tone = 0,
+    this.icon,
+  });
 
   final String value;
   final String label;
 
-  /// Tono expresivo de la celda en Material (primario, secundario
-  /// o terciario); en vidrio no se usa.
+  /// Posición en la fila Material: 0 primera, 2 última.
   final int tone;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final material = isMaterialExpressive(context);
-    final (background, foreground) = switch (tone % 3) {
-      1 => (scheme.secondaryContainer, scheme.onSecondaryContainer),
-      2 => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
-      _ => (scheme.primaryContainer, scheme.onPrimaryContainer),
-    };
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Text(
-          value,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: material ? foreground : null,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: material ? foreground : scheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-    return Expanded(
-      child: material
-          ? Container(
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              decoration: BoxDecoration(
-                color: background,
-                borderRadius: BorderRadius.circular(20),
+    if (!material) {
+      return Expanded(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              value,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
-              child: content,
-            )
-          : content,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    const outer = Radius.circular(26);
+    const inner = Radius.circular(6);
+    return Expanded(
+      child: Container(
+        margin: EdgeInsets.only(left: tone == 0 ? 0 : 3),
+        constraints: const BoxConstraints(minHeight: 70),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.only(
+            topLeft: tone == 0 ? outer : inner,
+            bottomLeft: tone == 0 ? outer : inner,
+            topRight: tone == 2 ? outer : inner,
+            bottomRight: tone == 2 ? outer : inner,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (icon != null) ...<Widget>[
+              Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+              const SizedBox(height: 4),
+            ],
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 16.5,
+                height: 22 / 16.5,
+                letterSpacing: -0.1,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                height: 18 / 13,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -517,6 +591,13 @@ class _RecentDownloadRow extends StatelessWidget {
       ),
       title: download.title,
       subtitle: download.channel,
+      trailing: material
+          ? IconButton.filledTonal(
+              icon: const Icon(Icons.play_arrow, size: 20),
+              tooltip: context.s.play,
+              onPressed: onTap,
+            )
+          : null,
       onTap: onTap,
     );
   }

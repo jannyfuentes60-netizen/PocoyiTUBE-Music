@@ -9,7 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/discord/discord_presence.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
+import '../../core/theme/material_expressive_theme.dart';
 import '../../widgets/bottom_clearance.dart';
+import '../../widgets/material_refresh.dart';
+import '../../widgets/material_shapes.dart';
 import '../../widgets/mornye_chrome.dart';
 import 'settings_layout.dart';
 import '../../widgets/pocoyi_icon.dart';
@@ -27,6 +30,8 @@ class AccountIntegrationsScreen extends ConsumerWidget {
     final s = context.s;
     final account = ref.watch(youTubeAccountProvider);
     final theme = Theme.of(context);
+    final material = isMaterialExpressive(context);
+    final en = Localizations.localeOf(context).languageCode == 'en';
     return Scaffold(
       body: CustomScrollView(
         slivers: <Widget>[
@@ -37,80 +42,134 @@ class AccountIntegrationsScreen extends ConsumerWidget {
               children: <Widget>[
                 const _ProfileInfoSection(),
                 const SettingsSectionHeader(title: 'YouTube'),
-                SettingsGroupCard(
-                  children: <Widget>[
-                    Padding(
-                      padding: SettingsLayout.rowPadding,
-                      child: Row(
-                        children: <Widget>[
-                          _AccountAvatar(photoUrl: account.photoUrl, size: 56),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  account.connected
-                                      ? (account.name ?? 'YouTube')
-                                      : 'YouTube',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                MaterialEntrance(
+                  index: 1,
+                  id: 'connections-youtube',
+                  child: SettingsGroupCard(
+                    children: <Widget>[
+                      Padding(
+                        padding: SettingsLayout.rowPadding,
+                        child: Row(
+                          children: <Widget>[
+                            _AccountAvatar(
+                              photoUrl: account.photoUrl,
+                              size: 56,
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    account.connected
+                                        ? (account.name ?? 'YouTube')
+                                        : 'YouTube',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w600),
                                   ),
-                                ),
-                                Text(
-                                  account.connected
-                                      ? (account.handle ?? s.youtubeConnected)
-                                      : account.error == 'expired'
-                                      ? 'Sesión vencida. Vuelve a conectar.'
-                                      : account.error != null &&
-                                            account.error != 'waiting'
-                                      ? account.error!
-                                      : s.youtubeNotConnected,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                  Text(
+                                    account.connected
+                                        ? (account.handle ?? s.youtubeConnected)
+                                        : account.error == 'expired'
+                                        ? 'Sesión vencida. Vuelve a conectar.'
+                                        : account.error != null &&
+                                              account.error != 'waiting'
+                                        ? account.error!
+                                        : s.youtubeNotConnected,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
+                            ),
+                            if (material)
+                              _StatusPill(
+                                connected: account.connected,
+                                label: account.connected
+                                    ? (en ? 'Connected' : 'Conectado')
+                                    : (en ? 'Not connected' : 'Sin conectar'),
+                              )
+                            else if (account.connected)
+                              PocoyiIcon(
+                                CupertinoIcons.checkmark_circle_fill,
+                                color: theme.colorScheme.primary,
+                                size: 24,
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (material)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: MaterialPillButton(
+                              tonal: account.connected,
+                              icon: account.connected
+                                  ? Icons.link_off
+                                  : Icons.link,
+                              label: account.connected
+                                  ? s.disconnectYouTube
+                                  : s.connectYouTube,
+                              onPressed: () => unawaited(
+                                account.connected
+                                    ? _disconnect(context, ref)
+                                    : _connect(context, ref),
+                              ),
                             ),
                           ),
-                          if (account.connected)
-                            PocoyiIcon(
-                              CupertinoIcons.checkmark_circle_fill,
-                              color: theme.colorScheme.primary,
-                              size: 24,
-                            ),
-                        ],
-                      ),
-                    ),
-                    SettingsRow(
-                      icon: account.connected
-                          ? CupertinoIcons.xmark_circle
-                          : CupertinoIcons.person_crop_circle_badge_plus,
-                      title: account.connected
-                          ? s.disconnectYouTube
-                          : s.connectYouTube,
-                      onTap: () => unawaited(
-                        account.connected
-                            ? _disconnect(context, ref)
-                            : _connect(context, ref),
-                      ),
-                    ),
-                  ],
+                        )
+                      else
+                        SettingsRow(
+                          icon: account.connected
+                              ? CupertinoIcons.xmark_circle
+                              : CupertinoIcons.person_crop_circle_badge_plus,
+                          title: account.connected
+                              ? s.disconnectYouTube
+                              : s.connectYouTube,
+                          onTap: () => unawaited(
+                            account.connected
+                                ? _disconnect(context, ref)
+                                : _connect(context, ref),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
                 if (!account.connected) ...<Widget>[
                   const SizedBox(height: 12),
-                  SettingsGroupCard(
-                    children: <Widget>[
-                      SettingsRow(
-                        icon: CupertinoIcons.doc_on_clipboard,
-                        title: s.pasteYouTubeCookie,
-                        onTap: () => unawaited(_pasteCookie(context, ref)),
-                      ),
-                    ],
+                  MaterialEntrance(
+                    index: 2,
+                    id: 'connections-cookie',
+                    child: SettingsGroupCard(
+                      children: <Widget>[
+                        if (material)
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: MaterialPillButton(
+                                tonal: true,
+                                icon: Icons.content_paste_outlined,
+                                label: s.pasteYouTubeCookie,
+                                onPressed: () =>
+                                    unawaited(_pasteCookie(context, ref)),
+                              ),
+                            ),
+                          )
+                        else
+                          SettingsRow(
+                            icon: CupertinoIcons.doc_on_clipboard,
+                            title: s.pasteYouTubeCookie,
+                            onTap: () => unawaited(_pasteCookie(context, ref)),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
                 SettingsNote(text: s.youtubeLoginHint),
@@ -220,6 +279,100 @@ class _ProfileInfoSection extends ConsumerWidget {
     final name = account.connected && (account.name?.trim().isNotEmpty ?? false)
         ? account.name!.trim()
         : localName;
+    final material = isMaterialExpressive(context);
+    if (material) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const SettingsSectionHeader(title: 'Perfil'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _ExpressiveBox(
+              entranceIndex: 0,
+              entranceId: 'connections-profile',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: _AccountAvatar(
+                          photoUrl: account.photoUrl,
+                          size: 64,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              name.isEmpty ? s.noName : name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.secondaryContainer,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                account.connected &&
+                                        (account.handle?.trim().isNotEmpty ??
+                                            false)
+                                    ? account.handle!.trim()
+                                    : completed > 0
+                                    ? s.downloadedCount(completed)
+                                    : s.noDownloadsProfile,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: theme.colorScheme.onSecondaryContainer,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: <Widget>[
+                      _FactStat(
+                        icon: Icons.download_done_outlined,
+                        value: '$completed',
+                        label: s.downloaded,
+                        first: true,
+                      ),
+                      _FactStat(
+                        icon: Icons.people_outline,
+                        value: '$artists',
+                        label: s.artists,
+                        last: true,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -287,82 +440,132 @@ class _DiscordSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final discord = ref.watch(discordPresenceProvider);
     final theme = Theme.of(context);
+    final material = isMaterialExpressive(context);
+    final en = Localizations.localeOf(context).languageCode == 'en';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         const SettingsSectionHeader(title: 'Discord'),
-        SettingsGroupCard(
-          children: <Widget>[
-            Padding(
-              padding: SettingsLayout.rowPadding,
-              child: Row(
-                children: <Widget>[
-                  _AccountAvatar(photoUrl: discord.avatarUrl, size: 56),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          discord.connected
-                              ? (discord.username ?? 'Discord')
-                              : 'Discord',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+        MaterialEntrance(
+          index: 3,
+          id: 'connections-discord',
+          child: SettingsGroupCard(
+            children: <Widget>[
+              Padding(
+                padding: SettingsLayout.rowPadding,
+                child: Row(
+                  children: <Widget>[
+                    _AccountAvatar(photoUrl: discord.avatarUrl, size: 56),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            discord.connected
+                                ? (discord.username ?? 'Discord')
+                                : 'Discord',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        Text(
-                          discord.status,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                          Text(
+                            discord.status,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  if (discord.connected)
-                    PocoyiIcon(
-                      CupertinoIcons.checkmark_circle_fill,
-                      color: theme.colorScheme.primary,
-                      size: 24,
-                    ),
-                ],
-              ),
-            ),
-            SettingsRow(
-              icon: discord.connected
-                  ? CupertinoIcons.xmark_circle
-                  : CupertinoIcons.person_crop_circle_badge_plus,
-              title: discord.connected
-                  ? 'Desconectar Discord'
-                  : 'Conectar Discord',
-              subtitle: discord.busy ? 'Conectando con Discord…' : null,
-              onTap: discord.busy
-                  ? null
-                  : () => unawaited(
-                      discord.connected
-                          ? ref
-                                .read(discordPresenceProvider.notifier)
-                                .disconnect()
-                          : _connect(context, ref),
-                    ),
-            ),
-            SettingsRow(
-              icon: CupertinoIcons.music_note_2,
-              title: 'Rich Presence',
-              subtitle: 'Canción, portada y tiempo en tu perfil',
-              trailing: Ios27Switch(
-                value: discord.enabled,
-                onChanged: (value) => unawaited(
-                  ref.read(discordPresenceProvider.notifier).setEnabled(value),
+                    if (material)
+                      _StatusPill(
+                        connected: discord.connected,
+                        label: discord.connected
+                            ? (en ? 'Connected' : 'Conectado')
+                            : (en ? 'Not connected' : 'Sin conectar'),
+                      )
+                    else if (discord.connected)
+                      PocoyiIcon(
+                        CupertinoIcons.checkmark_circle_fill,
+                        color: theme.colorScheme.primary,
+                        size: 24,
+                      ),
+                  ],
                 ),
               ),
-            ),
-          ],
+              if (material)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: MaterialPillButton(
+                      tonal: discord.connected,
+                      icon: discord.connected ? Icons.link_off : Icons.link,
+                      label: discord.busy
+                          ? 'Conectando con Discord…'
+                          : discord.connected
+                          ? 'Desconectar Discord'
+                          : 'Conectar Discord',
+                      onPressed: discord.busy
+                          ? null
+                          : () => unawaited(
+                              discord.connected
+                                  ? ref
+                                        .read(discordPresenceProvider.notifier)
+                                        .disconnect()
+                                  : _connect(context, ref),
+                            ),
+                    ),
+                  ),
+                )
+              else
+                SettingsRow(
+                  icon: discord.connected
+                      ? CupertinoIcons.xmark_circle
+                      : CupertinoIcons.person_crop_circle_badge_plus,
+                  title: discord.connected
+                      ? 'Desconectar Discord'
+                      : 'Conectar Discord',
+                  subtitle: discord.busy ? 'Conectando con Discord…' : null,
+                  onTap: discord.busy
+                      ? null
+                      : () => unawaited(
+                          discord.connected
+                              ? ref
+                                    .read(discordPresenceProvider.notifier)
+                                    .disconnect()
+                              : _connect(context, ref),
+                        ),
+                ),
+              SettingsRow(
+                icon: CupertinoIcons.music_note_2,
+                title: 'Rich Presence',
+                subtitle: 'Canción, portada y tiempo en tu perfil',
+                trailing: material
+                    ? Switch(
+                        value: discord.enabled,
+                        onChanged: (value) => unawaited(
+                          ref
+                              .read(discordPresenceProvider.notifier)
+                              .setEnabled(value),
+                        ),
+                      )
+                    : Ios27Switch(
+                        value: discord.enabled,
+                        onChanged: (value) => unawaited(
+                          ref
+                              .read(discordPresenceProvider.notifier)
+                              .setEnabled(value),
+                        ),
+                      ),
+              ),
+            ],
+          ),
         ),
         const SettingsNote(
           text:
@@ -499,9 +702,8 @@ class _YouTubeLoginPageState extends ConsumerState<_YouTubeLoginPage> {
         'waiting' || null => context.s.youtubeLoginFailed,
         final other => 'No quedó la sesión: $other',
       };
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(reason)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(reason)));
     }
   }
 
@@ -516,11 +718,18 @@ class _YouTubeLoginPageState extends ConsumerState<_YouTubeLoginPage> {
               padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
               child: Row(
                 children: <Widget>[
-                  IconButton(
-                    icon: const PocoyiIcon(CupertinoIcons.xmark),
-                    tooltip: s.close,
-                    onPressed: () => Navigator.of(context).pop(false),
-                  ),
+                  if (isMaterialExpressive(context))
+                    IconButton.filledTonal(
+                      icon: const Icon(Icons.close),
+                      tooltip: s.close,
+                      onPressed: () => Navigator.of(context).pop(false),
+                    )
+                  else
+                    IconButton(
+                      icon: const PocoyiIcon(CupertinoIcons.xmark),
+                      tooltip: s.close,
+                      onPressed: () => Navigator.of(context).pop(false),
+                    ),
                   Expanded(
                     child: Text(
                       s.connectYouTube,
@@ -528,16 +737,33 @@ class _YouTubeLoginPageState extends ConsumerState<_YouTubeLoginPage> {
                           ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
-                  TextButton(
-                    onPressed: _checking ? null : _done,
-                    child: _checking
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CupertinoActivityIndicator(radius: 9),
-                          )
-                        : Text(s.done),
-                  ),
+                  if (isMaterialExpressive(context))
+                    FilledButton(
+                      onPressed: _checking ? null : _done,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: _checking
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                              ),
+                            )
+                          : Text(s.done),
+                    )
+                  else
+                    TextButton(
+                      onPressed: _checking ? null : _done,
+                      child: _checking
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CupertinoActivityIndicator(radius: 9),
+                            )
+                          : Text(s.done),
+                    ),
                 ],
               ),
             ),
@@ -651,11 +877,18 @@ class _DiscordLoginPageState extends ConsumerState<_DiscordLoginPage> {
               padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
               child: Row(
                 children: <Widget>[
-                  IconButton(
-                    icon: const PocoyiIcon(CupertinoIcons.xmark),
-                    tooltip: s.close,
-                    onPressed: () => Navigator.of(context).pop(false),
-                  ),
+                  if (isMaterialExpressive(context))
+                    IconButton.filledTonal(
+                      icon: const Icon(Icons.close),
+                      tooltip: s.close,
+                      onPressed: () => Navigator.of(context).pop(false),
+                    )
+                  else
+                    IconButton(
+                      icon: const PocoyiIcon(CupertinoIcons.xmark),
+                      tooltip: s.close,
+                      onPressed: () => Navigator.of(context).pop(false),
+                    ),
                   Expanded(
                     child: Text(
                       'Conectar Discord',
@@ -663,16 +896,33 @@ class _DiscordLoginPageState extends ConsumerState<_DiscordLoginPage> {
                           ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
-                  TextButton(
-                    onPressed: _checking ? null : _done,
-                    child: _checking
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CupertinoActivityIndicator(radius: 9),
-                          )
-                        : Text(s.done),
-                  ),
+                  if (isMaterialExpressive(context))
+                    FilledButton(
+                      onPressed: _checking ? null : _done,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: _checking
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                              ),
+                            )
+                          : Text(s.done),
+                    )
+                  else
+                    TextButton(
+                      onPressed: _checking ? null : _done,
+                      child: _checking
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CupertinoActivityIndicator(radius: 9),
+                            )
+                          : Text(s.done),
+                    ),
                 ],
               ),
             ),
@@ -710,6 +960,177 @@ class _DiscordLoginPageState extends ConsumerState<_DiscordLoginPage> {
                     ),
             ),
             const BottomClearanceSpace(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Cabecera expresiva tranquila Material (+139, Mornye 5.6.1):
+/// caja surfaceContainerLow radio 28 con una forma tonal suave
+/// por esquina y entrada escalonada. Solo se usa en Material.
+class _ExpressiveBox extends StatelessWidget {
+  const _ExpressiveBox({
+    required this.entranceIndex,
+    required this.entranceId,
+    required this.child,
+  });
+
+  final int entranceIndex;
+  final String entranceId;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return MaterialEntrance(
+      index: entranceIndex,
+      id: entranceId,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: scheme.surfaceContainerLow),
+          child: Stack(
+            children: <Widget>[
+              Positioned(
+                top: -52,
+                right: -36,
+                child: MaterialShape(
+                  kind: MaterialShapeKind.blob,
+                  color: scheme.primaryContainer.withValues(alpha: 0.45),
+                  size: 148,
+                  rotation: 0.4,
+                ),
+              ),
+              Positioned(
+                bottom: -60,
+                left: -42,
+                child: MaterialShape(
+                  kind: MaterialShapeKind.scallop,
+                  color: scheme.tertiaryContainer.withValues(alpha: 0.35),
+                  size: 156,
+                ),
+              ),
+              Padding(padding: const EdgeInsets.all(20), child: child),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pastilla de estado de conexión en Material: tonal tranquila
+/// con punto de estado, sin colores saturados.
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.connected, required this.label});
+
+  final bool connected;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: connected
+            ? scheme.secondaryContainer
+            : scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: connected ? scheme.primary : scheme.onSurfaceVariant,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: connected
+                  ? scheme.onSecondaryContainer
+                  : scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fact tile tranquilo (Mornye 5.6.1): surfaceContainerHigh,
+/// valor 16.5 w600, etiqueta 13, esquinas conectadas 26/6.
+class _FactStat extends StatelessWidget {
+  const _FactStat({
+    required this.icon,
+    required this.value,
+    required this.label,
+    this.first = false,
+    this.last = false,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+  final bool first;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    const outer = Radius.circular(26);
+    const inner = Radius.circular(6);
+    return Expanded(
+      child: Container(
+        margin: EdgeInsets.only(left: first ? 0 : 3),
+        constraints: const BoxConstraints(minHeight: 70),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.only(
+            topLeft: first ? outer : inner,
+            bottomLeft: first ? outer : inner,
+            topRight: last ? outer : inner,
+            bottomRight: last ? outer : inner,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 16.5,
+                height: 22 / 16.5,
+                letterSpacing: -0.1,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                height: 18 / 13,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
       ),

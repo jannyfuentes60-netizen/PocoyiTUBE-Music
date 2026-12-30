@@ -6,7 +6,6 @@ import '../../widgets/collapsing_title.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import '../../widgets/pocoyi_icon.dart';
-import '../../widgets/material_refresh.dart';
 
 /// Sistema de layout compartido de Ajustes (fase 3.11).
 ///
@@ -103,6 +102,39 @@ class SettingsGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final material = isMaterialExpressive(context);
+    if (material) {
+      // Lista conectada Mornye 5.6: cada fila es su propia
+      // superficie tranquila, separada por 2 dp; los extremos del
+      // grupo llevan el radio grande y las esquinas internas van
+      // cerradas. Sin divisores ni bordes: el hueco separa.
+      final scheme = Theme.of(context).colorScheme;
+      final last = children.length - 1;
+      return Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: SettingsLayout.pageMargin,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (var i = 0; i < children.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(height: 2),
+              Material(
+                color: scheme.surfaceContainer,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(i == 0 ? 24 : 4),
+                    bottom: Radius.circular(i == last ? 24 : 4),
+                  ),
+                ),
+                child: children[i],
+              ),
+            ],
+          ],
+        ),
+      );
+    }
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) rows.add(SettingsRowDivider(indent: dividerIndent));
@@ -115,20 +147,15 @@ class SettingsGroupCard extends StatelessWidget {
       // Botones/grupos de Ajustes con liquid glass real de Mornye.
       // No muestrea el fondo: conserva tinte, borde y lente sin
       // pagar un blur completo por grupo al deslizar en gama baja.
-      child: isMaterialExpressive(context)
-          ? MaterialGroupedBox(
-              margin: EdgeInsets.zero,
-              child: Column(mainAxisSize: MainAxisSize.min, children: rows),
-            )
-          : MornyeGlass.navigation(
-              radius: SettingsLayout.groupRadius,
-              blurEnabled: true,
-              samplesBackdrop: false,
-              child: Material(
-                type: MaterialType.transparency,
-                child: Column(mainAxisSize: MainAxisSize.min, children: rows),
-              ),
-            ),
+      child: MornyeGlass.navigation(
+        radius: SettingsLayout.groupRadius,
+        blurEnabled: true,
+        samplesBackdrop: false,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+        ),
+      ),
     );
   }
 }
@@ -141,12 +168,22 @@ class SettingsRowDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    if (isMaterialExpressive(context)) {
+      return Divider(
+        height: 1,
+        thickness: 1,
+        indent: indent,
+        endIndent: 16,
+        color: scheme.outlineVariant.withValues(alpha: 0.55),
+      );
+    }
     return Divider(
       height: 1,
       thickness: 0.5,
       indent: indent,
       endIndent: SettingsLayout.dividerEndIndent,
-      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.10),
+      color: scheme.onSurface.withValues(alpha: 0.10),
     );
   }
 }
@@ -161,14 +198,17 @@ class SettingsSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final material = isMaterialExpressive(context);
     return Padding(
-      padding: SettingsLayout.sectionHeaderPadding,
+      padding: material
+          ? const EdgeInsets.fromLTRB(32, 24, 32, 8)
+          : SettingsLayout.sectionHeaderPadding,
       child: Semantics(
         header: true,
         child: Text(
-          isMaterialExpressive(context) ? title : title.toUpperCase(),
-          style: isMaterialExpressive(context)
-              ? theme.textTheme.titleMedium?.copyWith(
+          material ? title : title.toUpperCase(),
+          style: material
+              ? theme.textTheme.titleSmall?.copyWith(
                   color: theme.colorScheme.primary,
                   fontWeight: FontWeight.w700,
                 )
@@ -194,16 +234,21 @@ class SettingsNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final material = isMaterialExpressive(context);
     return Padding(
       padding: SettingsLayout.notePadding,
       child: Text(
         text,
-        style: theme.textTheme.bodySmall?.copyWith(
-          fontSize: 14,
-          height: 1.3,
-          letterSpacing: -0.2,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
+        style: material
+            ? theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              )
+            : theme.textTheme.bodySmall?.copyWith(
+                fontSize: 14,
+                height: 1.3,
+                letterSpacing: -0.2,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
       ),
     );
   }
@@ -262,22 +307,27 @@ class SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final material = isMaterialExpressive(context);
     final trailingWidget =
         trailing ??
         (onTap != null
             ? PocoyiIcon(
                 CupertinoIcons.forward,
                 size: SettingsLayout.chevronSize,
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                color: material
+                    ? scheme.onSurfaceVariant
+                    : scheme.onSurfaceVariant.withValues(alpha: 0.7),
               )
             : null);
     final content = Padding(
-      padding: SettingsLayout.rowPadding,
+      padding: material
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
+          : SettingsLayout.rowPadding,
       child: Row(
         children: <Widget>[
           if (leading != null) ...<Widget>[
             leading!,
-            const SizedBox(width: SettingsLayout.rowIconGap),
+            SizedBox(width: material ? 16 : SettingsLayout.rowIconGap),
           ] else if (icon != null) ...<Widget>[
             // Cuadrito sólido de color con icono blanco, como los
             // Ajustes de iOS (32 dp, radio 9, degradado sutil). El
@@ -285,22 +335,11 @@ class SettingsRow extends StatelessWidget {
             // primario del tema oscuro ES blanco y onSurfaceVariant
             // es gris clarito, y con eso el icono blanco se perdía
             // (cuadritos blancos sin nada dentro de cada sección).
-            if (isMaterialExpressive(context))
-              AnimatedContainer(
-                duration: MaterialMotion.reduced(context)
-                    ? Duration.zero
-                    : MaterialMotion.fold,
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: scheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  icon,
-                  size: 22,
-                  color: scheme.onSecondaryContainer,
-                ),
+            if (material)
+              PocoyiIcon(
+                icon,
+                size: 24,
+                color: iconColor ?? scheme.onSurfaceVariant,
               )
             else
               PocoyiIcon(
@@ -324,12 +363,16 @@ class SettingsRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style:
                             titleStyle ??
-                            theme.textTheme.bodyLarge?.copyWith(
-                              fontSize: 16,
-                              height: 1.2,
-                              letterSpacing: 0.2,
-                              fontWeight: FontWeight.w400,
-                            ),
+                            (material
+                                ? theme.textTheme.bodyLarge?.copyWith(
+                                    fontWeight: FontWeight.w500,
+                                  )
+                                : theme.textTheme.bodyLarge?.copyWith(
+                                    fontSize: 16,
+                                    height: 1.2,
+                                    letterSpacing: 0.2,
+                                    fontWeight: FontWeight.w400,
+                                  )),
                       ),
                     ),
                     if (titleSuffix != null) ...<Widget>[
@@ -346,12 +389,16 @@ class SettingsRow extends StatelessWidget {
                     overflow: subtitleMaxLines == null
                         ? null
                         : TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 14,
-                      height: 1.25,
-                      letterSpacing: 0.3,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    style: material
+                        ? theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          )
+                        : theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 14,
+                            height: 1.25,
+                            letterSpacing: 0.3,
+                            color: scheme.onSurfaceVariant,
+                          ),
                   ),
                 ],
               ],
@@ -365,8 +412,12 @@ class SettingsRow extends StatelessWidget {
       ),
     );
     if (onTap == null) return content;
-    return isMaterialExpressive(context)
-        ? InkWell(onTap: onTap, borderRadius: BorderRadius.circular(20), child: content)
+    return material
+        ? InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(24),
+            child: content,
+          )
         : PocoyiPressable(onTap: onTap, pressedScale: 0.995, child: content);
   }
 }
@@ -403,6 +454,12 @@ class _BitChordSettingsHeaderState extends State<BitChordSettingsHeader> {
           ? IconButton.filledTonal(
               icon: const Icon(Icons.arrow_back),
               tooltip: 'Volver',
+              style: IconButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
               onPressed: widget.onBack ?? () => Navigator.maybePop(context),
             )
           : MornyeGlass.navigation(

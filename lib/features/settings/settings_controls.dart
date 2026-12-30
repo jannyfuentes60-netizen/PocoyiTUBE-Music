@@ -9,6 +9,8 @@ import '../../core/channels/host_channel.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/theme/material_expressive_theme.dart';
+import '../../widgets/material_refresh.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import 'settings_layout.dart';
@@ -31,16 +33,37 @@ class LanguageChoices extends ConsumerWidget {
       (AppLanguage.spanish, s.spanish),
       (AppLanguage.english, s.english),
     ];
+    final material = isMaterialExpressive(context);
+    final scheme = Theme.of(context).colorScheme;
     return SettingsGroupCard(
       children: <Widget>[
         for (final (language, label) in options)
           SettingsRow(
             icon: CupertinoIcons.globe,
             title: label,
-            trailing: selected == language
+            titleStyle: material && selected == language
+                ? Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  )
+                : null,
+            trailing: material
+                ? MaterialGlyphSwap(
+                    child: Icon(
+                      selected == language
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      key: ValueKey<bool>(selected == language),
+                      color: selected == language
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                      size: 24,
+                    ),
+                  )
+                : selected == language
                 ? PocoyiIcon(
                     CupertinoIcons.checkmark,
-                    color: Theme.of(context).colorScheme.primary,
+                    color: scheme.primary,
                     size: 20,
                   )
                 : const SizedBox(width: 20),
@@ -76,10 +99,12 @@ class DownloadFolderControl extends ConsumerWidget {
           subtitle: subtitle,
           subtitleMaxLines: null,
           trailing: folderAsync.isLoading
-              ? const SizedBox(
+              ? SizedBox(
                   width: 24,
                   height: 24,
-                  child: CupertinoActivityIndicator(radius: 9),
+                  child: isMaterialExpressive(context)
+                      ? const CircularProgressIndicator(strokeWidth: 2.5)
+                      : const CupertinoActivityIndicator(radius: 9),
                 )
               : null,
         ),
@@ -131,7 +156,8 @@ class DownloadFolderControl extends ConsumerWidget {
   }
 }
 
-/// Opción segmentada liquid glass iOS 26 para Descargas.
+/// Opción de Descargas: chip Material real (pastilla con marca
+/// al elegir) en Material; segmentada liquid glass en vidrio.
 Widget _choiceRow(
   BuildContext context, {
   required String label,
@@ -139,6 +165,64 @@ Widget _choiceRow(
   required VoidCallback onSelected,
 }) {
   final scheme = Theme.of(context).colorScheme;
+  if (isMaterialExpressive(context)) {
+    // Chip de elección Mornye 5.6: radio cerrado, relleno que se
+    // tiñe al elegir (contenedor primario) sin marca ni borde.
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: selected ? 1 : 0),
+        duration: MaterialMotion.reduced(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, _) {
+          final fill = Color.lerp(
+            scheme.surfaceContainerHigh,
+            scheme.primaryContainer,
+            t,
+          )!;
+          final fg = Color.lerp(
+            scheme.onSurfaceVariant,
+            scheme.onPrimaryContainer,
+            t,
+          )!;
+          return Material(
+            color: fill,
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onSelected();
+              },
+              borderRadius: BorderRadius.circular(16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                      color: fg,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
   return PocoyiPressable(
     pressedScale: 0.96,
     borderRadius: BorderRadius.circular(999),
@@ -172,7 +256,13 @@ Widget _choiceRow(
   );
 }
 
-Widget _glassChoiceGroup(List<Widget> children) {
+Widget _choiceGroup(BuildContext context, List<Widget> children) {
+  if (isMaterialExpressive(context)) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Wrap(spacing: 8, runSpacing: 8, children: children),
+    );
+  }
   return Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16),
     child: MornyeGlass.navigation(
@@ -207,7 +297,7 @@ class DownloadDefaultsControls extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         SettingsSectionHeader(title: s.defaultFormat),
-        _glassChoiceGroup(<Widget>[
+        _choiceGroup(context, <Widget>[
           for (final format in DownloadDefaults.formats)
             _choiceRow(
               context,
@@ -219,7 +309,7 @@ class DownloadDefaultsControls extends ConsumerWidget {
             ),
         ]),
         SettingsSectionHeader(title: s.defaultQuality),
-        _glassChoiceGroup(_qualityChips(context, ref, defaults)),
+        _choiceGroup(context, _qualityChips(context, ref, defaults)),
       ],
     );
   }
@@ -306,6 +396,7 @@ class PermissionControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final theme = Theme.of(context);
+    final material = isMaterialExpressive(context);
     return SettingsGroupCard(
       children: <Widget>[
         SettingsRow(
@@ -313,13 +404,26 @@ class PermissionControl extends StatelessWidget {
           title: showTitle ? title : hint,
           subtitle: showTitle ? hint : null,
           subtitleMaxLines: null,
-          trailing: PocoyiIcon(
-            granted
-                ? CupertinoIcons.checkmark_circle_fill
-                : CupertinoIcons.exclamationmark_circle,
-            color: granted ? Colors.green : theme.colorScheme.onSurfaceVariant,
-            size: 24,
-          ),
+          trailing: material
+              ? MaterialGlyphSwap(
+                  child: Icon(
+                    granted ? Icons.check_circle : Icons.error_outline,
+                    key: ValueKey<bool>(granted),
+                    color: granted
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurfaceVariant,
+                    size: 24,
+                  ),
+                )
+              : PocoyiIcon(
+                  granted
+                      ? CupertinoIcons.checkmark_circle_fill
+                      : CupertinoIcons.exclamationmark_circle,
+                  color: granted
+                      ? Colors.green
+                      : theme.colorScheme.onSurfaceVariant,
+                  size: 24,
+                ),
         ),
         SettingsRow(
           title: granted ? s.permissionGranted : s.permissionNotGranted,
@@ -330,6 +434,12 @@ class PermissionControl extends StatelessWidget {
           SettingsRow(
             icon: CupertinoIcons.lock_open,
             title: buttonLabel,
+            titleStyle: material
+                ? theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.primary,
+                  )
+                : null,
             onTap: () => unawaited(onRequest()),
           ),
       ],
@@ -388,9 +498,13 @@ class _PermissionsControlsState extends ConsumerState<PermissionsControls> {
   Widget build(BuildContext context) {
     final s = context.s;
     if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(child: CupertinoActivityIndicator(radius: 13)),
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: isMaterialExpressive(context)
+              ? const CircularProgressIndicator()
+              : const CupertinoActivityIndicator(radius: 13),
+        ),
       );
     }
     return Column(
