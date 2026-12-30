@@ -17,7 +17,7 @@ import '../../widgets/pocoyi_icon.dart';
 /// Material You, acentos, claridad, contornos y fuente: se guardaban
 /// pero no se aplicaban a toda la app. Lo que sí funciona y se
 /// guarda es el modo de vidrio FULL/FROST/OFF, con el arranque por
-/// gama de Mornye como valor inicial.
+/// gama del equipo como valor inicial.
 class AppearanceScreen extends ConsumerWidget {
   const AppearanceScreen({super.key});
 
@@ -63,13 +63,12 @@ class AppearanceScreen extends ConsumerWidget {
                   subtitle: s.languageCode == 'en'
                       ? 'Current design'
                       : 'Diseño actual',
-                  trailing: designStyle == DesignStyle.glass
-                      ? MaterialGlyphSwap(child: PocoyiIcon(
-                          CupertinoIcons.checkmark,
-                          color: Theme.of(context).colorScheme.primary,
-                          size: 20,
-                        ))
-                      : const SizedBox(width: 20),
+                  trailing: _OptionTrailing(
+                    preview: designStyle == DesignStyle.materialExpressive
+                        ? const _DesignPreview(material: false)
+                        : null,
+                    selected: designStyle == DesignStyle.glass,
+                  ),
                   onTap: () => ref
                       .read(designStyleProvider.notifier)
                       .set(DesignStyle.glass),
@@ -81,13 +80,12 @@ class AppearanceScreen extends ConsumerWidget {
                   subtitle: s.languageCode == 'en'
                       ? 'Chosen color on Android and iPhone'
                       : 'Color elegible en Android y iPhone',
-                  trailing: designStyle == DesignStyle.materialExpressive
-                      ? MaterialGlyphSwap(child: PocoyiIcon(
-                          CupertinoIcons.checkmark,
-                          color: Theme.of(context).colorScheme.primary,
-                          size: 20,
-                        ))
-                      : const SizedBox(width: 20),
+                  trailing: _OptionTrailing(
+                    preview: designStyle == DesignStyle.materialExpressive
+                        ? const _DesignPreview(material: true)
+                        : null,
+                    selected: designStyle == DesignStyle.materialExpressive,
+                  ),
                   onTap: () => ref
                       .read(designStyleProvider.notifier)
                       .set(DesignStyle.materialExpressive),
@@ -121,13 +119,10 @@ class AppearanceScreen extends ConsumerWidget {
                       iconColor: color,
                       title: title,
                       subtitle: subtitle,
-                      trailing: glassMode == mode
-                          ? PocoyiIcon(
-                              CupertinoIcons.checkmark,
-                              color: Theme.of(context).colorScheme.primary,
-                              size: 20,
-                            )
-                          : const SizedBox(width: 20),
+                      trailing: _OptionTrailing(
+                        preview: null,
+                        selected: glassMode == mode,
+                      ),
                       onTap: () {
                         HapticFeedback.selectionClick();
                         ref.read(glassModeProvider.notifier).set(mode);
@@ -139,6 +134,123 @@ class AppearanceScreen extends ConsumerWidget {
             SliverToBoxAdapter(child: SettingsNote(text: s.glassNote)),
           ],
           const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Vista previa + marca de elegido a la derecha de cada opción
+/// principal de Apariencia.
+class _OptionTrailing extends StatelessWidget {
+  const _OptionTrailing({required this.preview, required this.selected});
+
+  /// Vista previa solo en Material; en vidrio la fila va como
+  /// siempre, solo con la marca de elegido.
+  final Widget? preview;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (preview != null) ...<Widget>[preview!, const SizedBox(width: 10)],
+        SizedBox(
+          width: 20,
+          child: selected
+              ? MaterialGlyphSwap(
+                  child: PocoyiIcon(
+                    CupertinoIcons.checkmark,
+                    color: Theme.of(context).colorScheme.primary,
+                    size: 20,
+                  ),
+                )
+              : null,
+        ),
+      ],
+    );
+  }
+}
+
+/// Miniatura del diseño: vidrio translúcido con brillo, o caja
+/// agrupada Material con filas tonales y pastilla de navegación.
+class _DesignPreview extends StatelessWidget {
+  const _DesignPreview({required this.material});
+
+  final bool material;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    if (!material) {
+      return Container(
+        width: 54,
+        height: 40,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[
+              Colors.purple.withValues(alpha: 0.55),
+              Colors.cyan.withValues(alpha: 0.35),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: scheme.onSurface.withValues(alpha: 0.18)),
+        ),
+        child: Center(
+          child: Container(
+            width: 34,
+            height: 14,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        ),
+      );
+    }
+    return Container(
+      width: 54,
+      height: 40,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(5),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Container(
+                width: 20,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: scheme.onSurface.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          Container(
+            height: 10,
+            decoration: BoxDecoration(
+              color: scheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
         ],
       ),
     );

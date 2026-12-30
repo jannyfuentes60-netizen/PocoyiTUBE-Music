@@ -7,16 +7,16 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/models/media.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/bottom_clearance.dart';
+import '../../core/theme/material_expressive_theme.dart';
 import '../../widgets/cover_image.dart';
+import '../../widgets/material_refresh.dart';
 import 'connections_screen.dart' show AccountAvatar;
 import 'settings_layout.dart';
 import '../../widgets/pocoyi_icon.dart';
 
 /// Perfil (fase 3.4): nombre + estadísticas REALES.
 ///
-/// Mornye (`lib/screens/settings/profile_settings_page.dart` +
-/// `profile_sections.dart` + `providers/profile_overview_provider.dart`)
-/// muestra tiempo de escucha, rolas, artistas, racha, gustos, décadas,
+/// La referencia muestra tiempo de escucha, rolas, artistas, racha, gustos, décadas,
 /// calidad, colección, hábitos (gráfica lun–dom), día favorito,
 /// artistas destacados y top álbumes — TODO derivado del historial de
 /// reproducción.
@@ -87,13 +87,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         .where((d) => d.status == 'DOWNLOADING' || d.status == 'QUEUED')
         .toList();
     final artists = completed.map((d) => d.channel).toSet().length;
+    final material = isMaterialExpressive(context);
     return Scaffold(
       body: CustomScrollView(
         slivers: <Widget>[
-          // Encabezado (fase 3.6): sin el cuadro del top — Mornye no
-          // usa `SliverAppBar.large` en sus páginas de ajustes: la
-          // página dentro de una hoja usa `MornyePageSheetHeader`
-          // (botón redondo de vidrio + título centrado 17 w600).
+          // Encabezado (fase 3.6): sin el cuadro del top.
           BitChordSettingsHeaderSliver(title: context.s.profile),
           // Aire entre el encabezado y el avatar (8, como en las
           // subpáginas de `_SubPage`).
@@ -101,54 +99,111 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Row(
-                children: <Widget>[
-                  if (account.connected)
-                    AccountAvatar(photoUrl: account.photoUrl, size: 72)
-                  else
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        color: accent,
-                        shape: BoxShape.circle,
+              child: _ProfileHeaderBox(
+                material: material,
+                child: Row(
+                  children: <Widget>[
+                    if (account.connected)
+                      if (material)
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: scheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(28),
+                          ),
+                          child: AccountAvatar(
+                            photoUrl: account.photoUrl,
+                            size: 72,
+                          ),
+                        )
+                      else
+                        AccountAvatar(photoUrl: account.photoUrl, size: 72)
+                    else
+                      Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: material ? scheme.primaryContainer : accent,
+                          shape: material
+                              ? BoxShape.rectangle
+                              : BoxShape.circle,
+                          borderRadius: material
+                              ? BorderRadius.circular(24)
+                              : null,
+                        ),
+                        alignment: Alignment.center,
+                        child: PocoyiIcon(
+                          CupertinoIcons.person,
+                          size: 36,
+                          color: material
+                              ? scheme.onPrimaryContainer
+                              : Colors.white,
+                        ),
                       ),
-                      alignment: Alignment.center,
-                      child: const PocoyiIcon(
-                        CupertinoIcons.person,
-                        size: 36,
-                        color: Colors.white,
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            displayName.isEmpty
+                                ? context.s.noName
+                                : displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          if (material)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scheme.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  account.connected &&
+                                          (account.handle?.trim().isNotEmpty ??
+                                              false)
+                                      ? account.handle!.trim()
+                                      : completed.isEmpty
+                                      ? context.s.noDownloadsProfile
+                                      : context.s.downloadedCount(
+                                          completed.length,
+                                        ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: scheme.onSecondaryContainer,
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            Text(
+                              account.connected &&
+                                      (account.handle?.trim().isNotEmpty ??
+                                          false)
+                                  ? account.handle!.trim()
+                                  : completed.isEmpty
+                                  ? context.s.noDownloadsProfile
+                                  : context.s.downloadedCount(completed.length),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          displayName.isEmpty ? context.s.noName : displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          account.connected &&
-                                  (account.handle?.trim().isNotEmpty ?? false)
-                              ? account.handle!.trim()
-                              : completed.isEmpty
-                              ? context.s.noDownloadsProfile
-                              : context.s.downloadedCount(completed.length),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -157,9 +212,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Material(
-                  color: scheme.surfaceContainer,
+                  color: material
+                      ? scheme.surfaceContainerLow
+                      : scheme.surfaceContainer,
                   borderRadius: BorderRadius.circular(
-                    SettingsLayout.groupRadius,
+                    material ? 28 : SettingsLayout.groupRadius,
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: Padding(
@@ -180,17 +237,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         labelText: context.s.profile,
                         hintText: context.s.yourName,
                         border: InputBorder.none,
-                        suffixIcon: IconButton(
-                          icon: const PocoyiIcon(CupertinoIcons.checkmark),
-                          tooltip: context.s.save,
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            ref
-                                .read(profileNameProvider.notifier)
-                                .set(_nameController.text);
-                            _nameFocus.unfocus();
-                          },
-                        ),
+                        suffixIcon: material
+                            ? Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: FilledButton.tonal(
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(0, 40),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    ref
+                                        .read(profileNameProvider.notifier)
+                                        .set(_nameController.text);
+                                    _nameFocus.unfocus();
+                                  },
+                                  child: Text(context.s.save),
+                                ),
+                              )
+                            : IconButton(
+                                icon: const PocoyiIcon(
+                                  CupertinoIcons.checkmark,
+                                ),
+                                tooltip: context.s.save,
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  ref
+                                      .read(profileNameProvider.notifier)
+                                      .set(_nameController.text);
+                                  _nameFocus.unfocus();
+                                },
+                              ),
                       ),
                     ),
                   ),
@@ -204,21 +284,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Material(
-                color: scheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(SettingsLayout.groupRadius),
+                color: material
+                    ? scheme.surfaceContainerLow
+                    : scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(
+                  material ? 28 : SettingsLayout.groupRadius,
+                ),
                 clipBehavior: Clip.antiAlias,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: material ? 12 : 0,
+                    vertical: material ? 12 : 16,
+                  ),
                   child: Row(
                     children: <Widget>[
                       _StatCell(
                         value: '${completed.length}',
                         label: context.s.downloaded,
+                        tone: 0,
                       ),
-                      _StatCell(value: '$artists', label: context.s.artists),
+                      _StatCell(
+                        value: '$artists',
+                        label: context.s.artists,
+                        tone: 1,
+                      ),
                       _StatCell(
                         value: '${inProgress.length}',
                         label: context.s.inProgress,
+                        tone: 2,
                       ),
                     ],
                   ),
@@ -280,35 +373,114 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 }
 
+/// Cabecera de perfil Material: caja agrupada radio 28 con
+/// formas tonales en las esquinas. En vidrio, la fila va suelta
+/// como siempre.
+class _ProfileHeaderBox extends StatelessWidget {
+  const _ProfileHeaderBox({required this.material, required this.child});
+
+  final bool material;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!material) return child;
+    final scheme = Theme.of(context).colorScheme;
+    return MaterialEntrance(
+      index: 0,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: scheme.surfaceContainerLow),
+          child: Stack(
+            children: <Widget>[
+              Positioned(
+                top: -64,
+                right: -40,
+                child: Container(
+                  width: 160,
+                  height: 160,
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: -72,
+                left: -44,
+                child: Container(
+                  width: 170,
+                  height: 170,
+                  decoration: BoxDecoration(
+                    color: scheme.tertiaryContainer,
+                    borderRadius: BorderRadius.circular(60),
+                  ),
+                ),
+              ),
+              Padding(padding: const EdgeInsets.all(20), child: child),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Una cifra de la colección: número grande + etiqueta tenue.
 class _StatCell extends StatelessWidget {
-  const _StatCell({required this.value, required this.label});
+  const _StatCell({required this.value, required this.label, this.tone = 0});
 
   final String value;
   final String label;
 
+  /// Tono expresivo de la celda en Material (primario, secundario
+  /// o terciario); en vidrio no se usa.
+  final int tone;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final material = isMaterialExpressive(context);
+    final (background, foreground) = switch (tone % 3) {
+      1 => (scheme.secondaryContainer, scheme.onSecondaryContainer),
+      2 => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
+      _ => (scheme.primaryContainer, scheme.onPrimaryContainer),
+    };
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          value,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: material ? foreground : null,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: material ? foreground : scheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
     return Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Text(
-            value,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
+      child: material
+          ? Container(
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              decoration: BoxDecoration(
+                color: background,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: content,
+            )
+          : content,
     );
   }
 }
@@ -325,10 +497,11 @@ class _RecentDownloadRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final material = isMaterialExpressive(context);
     return SettingsRow(
       leading: RepaintBoundary(
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(material ? 14 : 8),
           child: Container(
             width: 48,
             height: 48,

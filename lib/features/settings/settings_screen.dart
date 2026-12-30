@@ -10,8 +10,10 @@ import '../../core/addons/lossless_addon.dart';
 import '../../core/addons/lossless_addons_provider.dart';
 import '../../core/providers/providers.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/theme/material_expressive_theme.dart';
 import '../../core/theme/mornye_motion.dart';
 import '../../widgets/bottom_clearance.dart';
+import '../../widgets/material_refresh.dart';
 import '../../widgets/mornye_chrome.dart';
 import '../player/audio_output_sheet.dart';
 import '../player/equalizer_screen.dart';
@@ -25,47 +27,14 @@ import 'settings_layout.dart';
 import '../../widgets/pocoyi_pressable.dart';
 import '../../widgets/pocoyi_icon.dart';
 
-/// Ajustes estilo Mornye (fase 3.5, frente 4).
-///
-/// Espejo de la lista de teléfono de Mornye (clon fresco 2026-12-09):
-/// - Hoja: título "Ajustes" + botón X circular que cierra
-///   (`mornye_page_sheet.dart:550`, `_SheetGlassButton` con
-///   `Navigator.maybePop`).
-/// - Filas como `SettingsItem` de Mornye (`settings_group.dart`):
-///   icono PLANO 24 del color de la categoría (sin baldosa: la baldosa
-///   `_CategoryIcon` 24×24 es solo de la lista de escritorio),
-///   título `bodyLarge`, subtítulo `bodySmall`, chevron
-///   `CupertinoIcons.forward`, divisor entre filas (indent 52 =
-///   `rowIconDividerIndent` compacto, `app_tokens.dart:92`).
-/// - Color del icono como `_iconColorFor` (`settings_tab.dart`):
-///   tono 300 en oscuro, 800 en claro.
-/// - Grupos como `SettingsGroup` (`settings_group.dart`):
-///   `surfaceContainer`, radio 28; gap 16 entre grupos
-///   (`settings_tab.dart`, `_buildCategoryList`: `mornye ? 16 : 12`).
-/// - Tarjeta de perfil como `_buildList` (`settings_tab.dart`):
-///   avatar 64, título `titleLarge`; sin nombre, "Configura tu perfil".
-/// - Buscador que filtra destinos por título/subtítulo
-///   (`_Destination.matches` en `settings_tab.dart`); sin resultados,
-///   mensaje honesto.
-///
-/// ADAPTADO a lo que la app realmente tiene: lo que NO existe NO se
-/// muestra como si existiera. Fuera: "Apoya el desarrollo" (Mornye
-/// trae su meta de donación por remote config con 53,3%; aquí no hay
-/// backend de donaciones), Podcasts and audiobooks, Librería local,
-/// Almacenamiento en red, Mornye on your computer (Beta), Extensiones,
-/// Archivos y carpetas, Metadatos, Aplicación, Teclado, Copia de
-/// seguridad y Restauración.
-///
-/// Los ajustes ya NO son una pestaña de la barra inferior: se abren con
-/// el icono de personita del encabezado del inicio, en una hoja
-/// deslizante estilo Mornye (la misma hoja de "A continuación"). Las
-/// subpáginas (Apariencia, Perfil, …) se abren con navegación local
-/// ([_openSettingsPage], deslizamiento desde la derecha) dentro del
-/// flujo de la hoja, sin agregar rutas en `app.dart`: al volver se ve
-/// la hoja debajo.
-/// Página de Ajustes estilo BitChord: pantalla completa normal,
-/// no hoja deslizante Mornye. Título grande + buscador plano +
-/// cuenta + grupos planos; subpáginas con fade de 180 ms.
+/// Ajustes: título grande, buscador, cuenta y grupos de opciones
+/// reales. En Material los grupos van en cajas agrupadas radio 28
+/// con vista previa en cada opción principal y las subpáginas
+/// entran con la transición del tema; en vidrio se conserva el
+/// deslizamiento de siempre. Lo que la app no tiene no se muestra
+/// como si existiera. Las subpáginas se abren con navegación
+/// local dentro del flujo de Ajustes, sin rutas nuevas: al volver
+/// se ve la lista principal debajo.
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -126,32 +95,38 @@ class _SettingsPageState extends State<SettingsPage> {
 /// rutas en `app.dart` y sin salir de Ajustes.
 void _openSettingsPage(BuildContext context, Widget page) {
   HapticFeedback.selectionClick();
+  final material = isMaterialExpressive(context);
   unawaited(
     Navigator.of(context).push<void>(
-      // 1.0.8+92: desliza con steady-start, sin fundido de página
-      // entera (saveLayer sobre el vidrio cada frame).
-      SteadyPageRoute<void>(
-        transitionDuration: const Duration(milliseconds: 300),
-        reverseTransitionDuration: const Duration(milliseconds: 260),
-        pageBuilder: (context, animation, secondaryAnimation) => page,
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return MornyeSlideTransition(
-            animation: animation,
-            begin: const Offset(0.08, 0),
-            child: ColoredBox(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              child: child,
+      // En Material manda la transición del tema (fundido +
+      // deslizamiento + escala suave); en vidrio, el deslizamiento
+      // steady-start de siempre, sin fundido de página entera
+      // (saveLayer sobre el vidrio cada frame).
+      material
+          ? MaterialPageRoute<void>(builder: (context) => page)
+          : SteadyPageRoute<void>(
+              transitionDuration: const Duration(milliseconds: 300),
+              reverseTransitionDuration: const Duration(milliseconds: 260),
+              pageBuilder: (context, animation, secondaryAnimation) => page,
+              transitionsBuilder:
+                  (context, animation, secondaryAnimation, child) {
+                    return MornyeSlideTransition(
+                      animation: animation,
+                      begin: const Offset(0.08, 0),
+                      child: ColoredBox(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        child: child,
+                      ),
+                    );
+                  },
             ),
-          );
-        },
-      ),
     ),
   );
 }
 
 /// Una categoría de ajustes: icono + título + subtítulo +
-/// la subpágina que abre. El color es el `MaterialColor` de Mornye
-/// (`settings_tab.dart`, `_groups`); el tono se elige por brillo en
+/// la subpágina que abre. El color es un `MaterialColor` por
+/// categoría; el tono se elige por brillo en
 /// [_categoryIconColor].
 class _Category {
   const _Category({
@@ -174,8 +149,7 @@ class _Category {
   final Color? statusColor;
 }
 
-/// Color del icono de categoría como en Mornye (`settings_tab.dart`,
-/// `_iconColorFor`): tono 300 en oscuro, 800 en claro.
+/// Color del icono de categoría: tono vivo sólido.
 Color _categoryIconColor(BuildContext context, MaterialColor color) {
   // Tono vivo sólido del cuadrito iOS (el icono va blanco encima);
   // el 300 pastel de antes se lavaba y el 800 se veía apagado.
@@ -287,7 +261,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
     };
     // 5.6 diseño propio: tres secciones con título y aire entre
     // ellas (Personaliza / Tu música / La app), no una lista
-    // amontonada copiada de Mornye. Solo ajustes reales.
+    // amontonada. Solo ajustes reales.
     final groups = <({String title, List<_Category> categories})>[
       (
         title: context.s.connections,
@@ -407,6 +381,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
         )
         .where((group) => group.categories.isNotEmpty)
         .toList();
+    final material = isMaterialExpressive(context);
     final showProfile =
         _query.isEmpty ||
         'cuenta y integraciones'.contains(_query.toLowerCase()) ||
@@ -428,7 +403,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
                 // Buscador liquid glass sin muestrear fondo al deslizar.
                 child: MornyeGlass.navigation(
-                  radius: 18,
+                  radius: material ? 999 : 18,
                   blurEnabled: true,
                   samplesBackdrop: false,
                   child: SizedBox(
@@ -446,7 +421,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                           color: scheme.onSurfaceVariant,
                         ),
                         prefixIcon: PocoyiIcon(
-                          CupertinoIcons.search,
+                          material ? Icons.search : CupertinoIcons.search,
                           size: 20,
                           color: scheme.onSurfaceVariant,
                         ),
@@ -468,15 +443,21 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                           height: 46,
                         ),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(11),
+                          borderRadius: BorderRadius.circular(
+                            material ? 999 : 11,
+                          ),
                           borderSide: BorderSide.none,
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(11),
+                          borderRadius: BorderRadius.circular(
+                            material ? 999 : 11,
+                          ),
                           borderSide: BorderSide.none,
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(11),
+                          borderRadius: BorderRadius.circular(
+                            material ? 999 : 11,
+                          ),
                           borderSide: BorderSide.none,
                         ),
                         filled: true,
@@ -500,7 +481,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                     horizontal: SettingsLayout.pageMargin,
                   ),
                   child: MornyeGlass.navigation(
-                    radius: SettingsLayout.groupRadius,
+                    radius: material ? 28 : SettingsLayout.groupRadius,
                     blurEnabled: true,
                     samplesBackdrop: false,
                     child: Material(
@@ -522,9 +503,8 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                             ),
                             child: Row(
                               children: <Widget>[
-                                // Como en la captura del Mornye original: círculo
-                                // oscuro con la personita en rojo. Sin foto real
-                                // que mostrar (no hay selector de foto en la app).
+                                // Avatar de la cuenta conectada, o la
+                                // personita si no hay foto que mostrar.
                                 AccountAvatar(
                                   photoUrl: youTubeAccount.photoUrl,
                                   size: 52,
@@ -569,6 +549,27 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
                                               color: scheme.onSurfaceVariant,
                                             ),
                                       ),
+                                      if (material) ...<Widget>[
+                                        const SizedBox(height: 8),
+                                        const Wrap(
+                                          spacing: 6,
+                                          runSpacing: 6,
+                                          children: <Widget>[
+                                            _PreviewPill(
+                                              label: 'Perfil',
+                                              tone: 0,
+                                            ),
+                                            _PreviewPill(
+                                              label: 'YouTube',
+                                              tone: 1,
+                                            ),
+                                            _PreviewPill(
+                                              label: 'Discord',
+                                              tone: 2,
+                                            ),
+                                          ],
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -591,14 +592,18 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
               for (var g = 0; g < visibleGroups.length; g++) ...<Widget>[
                 if (g > 0) const SizedBox(height: SettingsLayout.groupGap),
                 SettingsSectionHeader(title: visibleGroups[g].title),
-                SettingsGroupCard(
-                  children: <Widget>[
-                    for (final category in visibleGroups[g].categories)
-                      _CategoryRow(
-                        category: category,
-                        onTap: () => _openSettingsPage(context, category.page),
-                      ),
-                  ],
+                MaterialEntrance(
+                  index: g + 1,
+                  child: SettingsGroupCard(
+                    children: <Widget>[
+                      for (final category in visibleGroups[g].categories)
+                        _CategoryRow(
+                          category: category,
+                          onTap: () =>
+                              _openSettingsPage(context, category.page),
+                        ),
+                    ],
+                  ),
                 ),
               ],
               if (_query.isNotEmpty && visibleGroups.isEmpty && !showProfile)
@@ -623,8 +628,7 @@ class _SettingsContentState extends ConsumerState<SettingsContent> {
   }
 }
 
-/// Una categoría de la lista, como el `SettingsItem` de Mornye en su
-/// tema (`settings_group.dart`): icono plano 24 del color de la
+/// Una categoría de la lista: icono del color de la
 /// categoría (sin baldosa), título `bodyLarge`, subtítulo `bodySmall`
 /// `onSurfaceVariant`, chevron `forward` 20. El divisor entre filas
 /// lo pone la tarjeta ([SettingsGroupCard]), no la fila.
@@ -636,33 +640,39 @@ class _CategoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final material = isMaterialExpressive(context);
+    final scheme = Theme.of(context).colorScheme;
+    Widget chevron() => PocoyiIcon(
+      material ? Icons.chevron_right : CupertinoIcons.forward,
+      size: SettingsLayout.chevronSize,
+      color: scheme.onSurfaceVariant.withValues(alpha: 0.45),
+    );
     return SettingsRow(
       icon: category.icon,
       iconColor: _categoryIconColor(context, category.color),
       title: category.title,
       subtitle: category.subtitle,
-      trailing: category.statusColor == null
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    color: category.statusColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                PocoyiIcon(
-                  CupertinoIcons.forward,
-                  size: SettingsLayout.chevronSize,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant
-                      .withValues(alpha: 0.45),
-                ),
-              ],
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (material) ...<Widget>[
+            _CategoryPreview(category: category),
+            const SizedBox(width: 10),
+          ],
+          if (category.statusColor != null) ...<Widget>[
+            Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(
+                color: category.statusColor,
+                shape: BoxShape.circle,
+              ),
             ),
+            const SizedBox(width: 8),
+          ],
+          chevron(),
+        ],
+      ),
       onTap: onTap,
     );
   }
@@ -670,10 +680,8 @@ class _CategoryRow extends StatelessWidget {
 
 // ---- Subpáginas (navegación local, sin rutas en app.dart) ----
 
-/// Página de ajustes (Mornye `MornyePageSheetHeader`): botón redondo
-/// de vidrio + título centrado 17 w600, contenido en lista. El
-/// `SliverAppBar.large` era el cuadro del top que Mornye no tiene
-/// (fase 3.6). El `SliverPadding` superior (8) es el aire entre el
+/// Página de ajustes: encabezado con botón de volver y título,
+/// contenido en lista. El `SliverPadding` superior (8) es el aire entre el
 /// encabezado y el primer grupo o encabezado de sección: todas las
 /// subpáginas empiezan igual.
 class _SubPage extends StatelessWidget {
@@ -803,10 +811,12 @@ class _UpdatesSettingsPage extends ConsumerWidget {
               subtitle: '$installedLabel\n$resultLabel',
               onTap: checking ? null : check,
               trailing: checking
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 24,
                       height: 24,
-                      child: CupertinoActivityIndicator(radius: 9),
+                      child: isMaterialExpressive(context)
+                          ? const CircularProgressIndicator(strokeWidth: 3)
+                          : const CupertinoActivityIndicator(radius: 9),
                     )
                   : const PocoyiIcon(CupertinoIcons.forward, size: 20),
             ),
@@ -935,19 +945,34 @@ class _PlaybackSettingsPage extends ConsumerWidget {
                     const SizedBox(height: 4),
                     Padding(
                       padding: const EdgeInsets.only(left: 36),
-                      child: CupertinoSlider(
-                        value: autoMix.seconds.toDouble(),
-                        min: 0,
-                        max: 16,
-                        divisions: 16,
-                        onChanged: (value) {
-                          unawaited(
-                            ref
-                                .read(autoMixProvider.notifier)
-                                .setSeconds(value.round()),
-                          );
-                        },
-                      ),
+                      child: isMaterialExpressive(context)
+                          ? Slider(
+                              value: autoMix.seconds.toDouble(),
+                              min: 0,
+                              max: 16,
+                              divisions: 16,
+                              label: '${autoMix.seconds} s',
+                              onChanged: (value) {
+                                unawaited(
+                                  ref
+                                      .read(autoMixProvider.notifier)
+                                      .setSeconds(value.round()),
+                                );
+                              },
+                            )
+                          : CupertinoSlider(
+                              value: autoMix.seconds.toDouble(),
+                              min: 0,
+                              max: 16,
+                              divisions: 16,
+                              onChanged: (value) {
+                                unawaited(
+                                  ref
+                                      .read(autoMixProvider.notifier)
+                                      .setSeconds(value.round()),
+                                );
+                              },
+                            ),
                     ),
                   ],
                 ),
@@ -1242,7 +1267,7 @@ class _LogsSettingsPage extends ConsumerWidget {
   }
 }
 
-/// Acerca de: versión real + atribución Mornye LGPL-3.0-only.
+/// Acerca de: versión real y licencia.
 class _AboutSettingsPage extends ConsumerWidget {
   const _AboutSettingsPage();
 
@@ -1279,28 +1304,146 @@ class _DownloadStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final material = isMaterialExpressive(context);
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          '$value',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.4,
+            color: material ? scheme.onPrimaryContainer : null,
+          ),
+        ),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13,
+            color: material
+                ? scheme.onPrimaryContainer
+                : scheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
     return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            '$value',
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
+      child: material
+          ? Container(
+              margin: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: content,
+            )
+          : content,
+    );
+  }
+}
+
+/// Vista previa miniatura de una opción principal de Ajustes:
+/// caja tonal con el icono de la categoría y dos líneas, en una
+/// forma expresiva que rota según la categoría.
+class _CategoryPreview extends StatelessWidget {
+  const _CategoryPreview({required this.category});
+
+  final _Category category;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final background = dark
+        ? category.color[900]!.withValues(alpha: 0.55)
+        : category.color[100]!;
+    final foreground = dark ? category.color[100]! : category.color[800]!;
+    final variant = category.icon.codePoint % 3;
+    final radius = switch (variant) {
+      1 => const BorderRadius.only(
+        topLeft: Radius.circular(16),
+        topRight: Radius.circular(16),
+        bottomLeft: Radius.circular(16),
+        bottomRight: Radius.circular(6),
+      ),
+      2 => BorderRadius.circular(999),
+      _ => BorderRadius.circular(14),
+    };
+    return ExcludeSemantics(
+      child: AnimatedContainer(
+        duration: MaterialMotion.reduced(context)
+            ? Duration.zero
+            : MaterialMotion.fold,
+        width: 54,
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(color: background, borderRadius: radius),
+        child: Row(
+          children: <Widget>[
+            PocoyiIcon(category.icon, size: 16, color: foreground),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Container(
+                    width: 18,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: foreground.withValues(alpha: 0.75),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: 12,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: foreground.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Pastilla de vista previa en la tarjeta de cuenta.
+class _PreviewPill extends StatelessWidget {
+  const _PreviewPill({required this.label, required this.tone});
+
+  final String label;
+  final int tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (background, foreground) = switch (tone % 3) {
+      1 => (scheme.secondaryContainer, scheme.onSecondaryContainer),
+      2 => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
+      _ => (scheme.primaryContainer, scheme.onPrimaryContainer),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium
+            ?.copyWith(color: foreground),
       ),
     );
   }
