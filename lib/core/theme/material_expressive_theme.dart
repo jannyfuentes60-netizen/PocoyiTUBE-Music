@@ -23,22 +23,22 @@ abstract final class MaterialExpressiveTheme {
       splashFactory: InkSparkle.splashFactory,
       visualDensity: VisualDensity.standard,
       appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surface,
+        backgroundColor: scheme.surface.withValues(alpha: 0.85),
         foregroundColor: scheme.onSurface,
         elevation: 0,
-        scrolledUnderElevation: 2,
+        scrolledUnderElevation: 0,
         surfaceTintColor: scheme.surfaceTint,
         centerTitle: false,
         titleTextStyle: text.headlineSmall,
         iconTheme: IconThemeData(color: scheme.onSurface, size: 24),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 80,
+        height: 64,
         backgroundColor: scheme.surfaceContainer,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         indicatorColor: scheme.secondaryContainer,
-        indicatorShape: const StadiumBorder(),
+        indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (s) => text.labelMedium?.copyWith(
             fontWeight: s.contains(WidgetState.selected)
@@ -73,7 +73,7 @@ abstract final class MaterialExpressiveTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: scheme.onSurfaceVariant,
@@ -82,7 +82,7 @@ abstract final class MaterialExpressiveTheme {
         subtitleTextStyle: text.bodyMedium?.copyWith(
           color: scheme.onSurfaceVariant,
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
         minTileHeight: 64,
       ),
@@ -244,7 +244,7 @@ abstract final class MaterialExpressiveTheme {
         dragHandleColor: scheme.onSurfaceVariant,
         dragHandleSize: const Size(32, 4),
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
         ),
       ),
       menuTheme: MenuThemeData(
