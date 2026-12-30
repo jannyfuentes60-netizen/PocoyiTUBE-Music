@@ -2478,12 +2478,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       : SliderTheme.of(context),
                   child: MornyeVolumeSlider(
                     value: player.volume.clamp(0.0, 1.0),
-                    onChanged: (value) {
-                      host.setVolume(value);
-                      if (value <= 0 && player.isPlaying) {
-                        host.pausePlayback();
-                      }
-                    },
+                    // +141: el host pausa en 0 y reanuda al
+                    // subir; no pausar aquí o parecería manual.
+                    onChanged: (value) => host.setVolume(value),
                   ),
                 ),
               ),
