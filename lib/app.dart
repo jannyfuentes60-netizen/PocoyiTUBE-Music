@@ -40,7 +40,6 @@ import 'features/radio/radio_mix_page.dart';
 import 'features/radio/radio_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/settings/settings_screen.dart';
-import 'features/tiktok_live/tiktok_live_screen.dart';
 import 'features/transitions/transition_editor.dart';
 import 'features/wrapped/wrapped_screen.dart';
 import 'features/update/update_controller.dart';
@@ -361,11 +360,6 @@ class PocoyiTubeApp extends ConsumerWidget {
       path: '/jam',
       pageBuilder: (context, state) =>
           _libraryPage(context, state, const JamScreen()),
-    ),
-    GoRoute(
-      path: '/tiktok-live',
-      pageBuilder: (context, state) =>
-          _libraryPage(context, state, const TikTokLiveScreen()),
     ),
     GoRoute(
       path: '/wrapped',
