@@ -111,6 +111,9 @@ import java.util.UUID
  */
 class MainActivity : FlutterFragmentActivity() {
 
+    // +144: señal del hint de rendimiento (FrameBoost, Mornye).
+    private val frameBoost = FrameBoostSignal(this)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestMaxRefreshRate()
@@ -300,6 +303,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        frameBoost.start(flutterEngine)
 
         // Canal de métodos: Dart pide, el host responde.
         val channel = MethodChannel(
@@ -395,6 +399,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "playStream" -> playStream(call, result)
                 "switchCurrentTrack" -> switchCurrentTrack(call, result)
                 "playNext" -> playNext(call, result)
+                "addToQueue" -> addToQueue(call, result)
                 "stopRadio" -> runPlayerOp(result) { playerHost().stopRadio() }
                 "retryRadio" -> runPlayerOp(result) { playerHost().retryRadio() }
                 "loadMoreRadio" -> runPlayerOp(result) {
@@ -681,6 +686,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        frameBoost.stop()
         djVoice?.shutdown()
         hostScope.cancel()
         super.onDestroy()
@@ -1554,6 +1560,24 @@ class MainActivity : FlutterFragmentActivity() {
             else result.error(
                 "PLAY_NEXT_FAILED",
                 message ?: "No se pudo poner como siguiente",
+                null
+            )
+        }
+    }
+
+    // +143 Live TikTok: pedido del chat al final de la cola.
+    private fun addToQueue(call: MethodCall, result: MethodChannel.Result) {
+        val args = callArgs(call)
+        val media = mediaFromJson(args)
+        if (media.browseId != null) {
+            result.error("BROWSE", "Es una lista, no una canción", null)
+            return
+        }
+        playerHost().addToQueue(media) { ok, message ->
+            if (ok) result.success(true)
+            else result.error(
+                "ADD_TO_QUEUE_FAILED",
+                message ?: "No se pudo agregar a la cola",
                 null
             )
         }
