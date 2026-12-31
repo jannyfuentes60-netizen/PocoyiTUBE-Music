@@ -28,6 +28,75 @@ abstract final class JamConfig {
 
 enum JamRole { none, host, guest }
 
+/// +142: quién puede agregar canciones a la cola Jam.
+/// Lo elige el anfitrión y se sincroniza a toda la sala.
+enum JamAddPermission { everyone, selected, hostOnly }
+
+extension JamAddPermissionLabel on JamAddPermission {
+  String get label => switch (this) {
+    JamAddPermission.everyone => 'Todos',
+    JamAddPermission.selected => 'Personas seleccionadas',
+    JamAddPermission.hostOnly => 'Solo el anfitrión',
+  };
+  String get wire => name;
+  static JamAddPermission fromWire(Object? v) =>
+      JamAddPermission.values.firstWhere(
+        (e) => e.name == v,
+        orElse: () => JamAddPermission.everyone,
+      );
+}
+
+/// +142: ¿puede esta persona agregar a la cola Jam?
+bool jamCanAdd({
+  required JamAddPermission permission,
+  required bool isHost,
+  required String memberId,
+  required Set<String> selectedIds,
+}) {
+  if (isHost) return true;
+  return switch (permission) {
+    JamAddPermission.everyone => true,
+    JamAddPermission.selected => selectedIds.contains(memberId),
+    JamAddPermission.hostOnly => false,
+  };
+}
+
+/// +142: foto de la cola personal del usuario antes de entrar a
+/// la sala. La cola Jam vive aparte y al salir se restaura esta.
+class JamPersonalSnapshot {
+  const JamPersonalSnapshot({
+    required this.queue,
+    required this.currentIndex,
+    required this.positionMs,
+    required this.isPlaying,
+  });
+  final List<PlayerTrack> queue;
+  final int currentIndex;
+  final int positionMs;
+  final bool isPlaying;
+  PlayerTrack? get current =>
+      currentIndex >= 0 && currentIndex < queue.length
+      ? queue[currentIndex]
+      : null;
+}
+
+JamPersonalSnapshot jamSnapshotFromPlayer(PlayerState player) =>
+    JamPersonalSnapshot(
+      queue: List<PlayerTrack>.unmodifiable(player.queue),
+      currentIndex: player.currentIndex,
+      positionMs: player.positionMs,
+      isPlaying: player.isPlaying,
+    );
+
+/// Cola Jam tras agregar: sin duplicar la que ya sigue.
+List<PlayerTrack> jamQueueAfterAdd(
+  List<PlayerTrack> queue,
+  PlayerTrack track,
+) {
+  if (track.videoId.isEmpty) return queue;
+  return <PlayerTrack>[...queue, track];
+}
+
 class JamMember {
   const JamMember({required this.id, required this.name, required this.isHost});
   final String id;
@@ -44,6 +113,11 @@ class JamState {
     this.busy = false,
     this.error,
     this.hostTrackTitle,
+    this.jamQueue = const <PlayerTrack>[],
+    this.jamIndex = -1,
+    this.personalQueue = const <PlayerTrack>[],
+    this.addPermission = JamAddPermission.everyone,
+    this.selectedAdders = const <String>{},
   });
   final JamRole role;
   final String code;
@@ -52,6 +126,15 @@ class JamState {
   final bool busy;
   final String? error;
   final String? hostTrackTitle;
+
+  /// Cola de la sala, aparte de la cola personal del usuario.
+  final List<PlayerTrack> jamQueue;
+  final int jamIndex;
+
+  /// Cola personal guardada al entrar; se restaura al salir.
+  final List<PlayerTrack> personalQueue;
+  final JamAddPermission addPermission;
+  final Set<String> selectedAdders;
   bool get inRoom => role != JamRole.none;
   JamState copyWith({
     JamRole? role,
@@ -62,6 +145,11 @@ class JamState {
     String? error,
     bool clearError = false,
     String? hostTrackTitle,
+    List<PlayerTrack>? jamQueue,
+    int? jamIndex,
+    List<PlayerTrack>? personalQueue,
+    JamAddPermission? addPermission,
+    Set<String>? selectedAdders,
   }) => JamState(
     role: role ?? this.role,
     code: code ?? this.code,
@@ -70,6 +158,11 @@ class JamState {
     busy: busy ?? this.busy,
     error: clearError ? null : (error ?? this.error),
     hostTrackTitle: hostTrackTitle ?? this.hostTrackTitle,
+    jamQueue: jamQueue ?? this.jamQueue,
+    jamIndex: jamIndex ?? this.jamIndex,
+    personalQueue: personalQueue ?? this.personalQueue,
+    addPermission: addPermission ?? this.addPermission,
+    selectedAdders: selectedAdders ?? this.selectedAdders,
   );
 }
 
@@ -127,13 +220,18 @@ class JamController extends Notifier<JamState> {
   JamRole _role = JamRole.none;
   Completer<bool>? _hostFound;
   int _joinGeneration = 0;
+  JamPersonalSnapshot? _personal;
+  JamAddPermission _addPermission = JamAddPermission.everyone;
+  Set<String> _selectedAdders = <String>{};
 
   @override
   JamState build() {
     ref.listen<PlayerState>(playerStateProvider, (previous, next) {
       if (_role == JamRole.host && state.connected) {
         final signature =
-            '${next.videoId}|${next.isPlaying}|${next.currentIndex}';
+            '${next.videoId}|${next.isPlaying}|${next.currentIndex}|'
+            '${next.queue.map((t) => t.videoId).join(',')}';
+        state = state.copyWith(jamQueue: next.queue, jamIndex: next.currentIndex);
         if (signature != _lastSignature) {
           _lastSignature = signature;
           unawaited(_broadcastState(next));
@@ -173,6 +271,9 @@ class JamController extends Notifier<JamState> {
     if (state.busy) return;
     state = state.copyWith(busy: true, clearError: true);
     try {
+      // +142: guarda la cola personal antes de tocar el
+      // reproductor; la Jam usa la suya y al salir se restaura.
+      _personal ??= jamSnapshotFromPlayer(ref.read(playerStateProvider));
       await _leaveInternal();
       final generation = ++_joinGeneration;
       _role = role;
@@ -190,6 +291,7 @@ class JamController extends Notifier<JamState> {
       _channel = channel;
       channel
           .onBroadcast(event: 'state', callback: _onHostState)
+          .onBroadcast(event: 'queue_add', callback: _onQueueAdd)
           .onBroadcast(
             event: 'sync_request',
             callback: (_) {
@@ -212,7 +314,16 @@ class JamController extends Notifier<JamState> {
               if (generation != _joinGeneration || _channel != channel) return;
               _refreshMembers();
               if (role == JamRole.host) {
-                state = state.copyWith(connected: true, busy: false);
+                final player = ref.read(playerStateProvider);
+                state = state.copyWith(
+                  connected: true,
+                  busy: false,
+                  jamQueue: player.queue,
+                  jamIndex: player.currentIndex,
+                  personalQueue: _personal?.queue ?? const <PlayerTrack>[],
+                  addPermission: _addPermission,
+                  selectedAdders: _selectedAdders,
+                );
                 _lastSignature = '';
                 await _broadcastState(ref.read(playerStateProvider));
                 _heartbeat?.cancel();
@@ -237,6 +348,7 @@ class JamController extends Notifier<JamState> {
                 }
                 if (!found) {
                   await _leaveInternal();
+                  await _restorePersonal();
                   state = const JamState(error: jamRoomNotFoundError);
                   return;
                 }
@@ -245,6 +357,11 @@ class JamController extends Notifier<JamState> {
                   code: code,
                   members: state.members,
                   connected: true,
+                  jamQueue: state.jamQueue,
+                  jamIndex: state.jamIndex,
+                  personalQueue: _personal?.queue ?? const <PlayerTrack>[],
+                  addPermission: state.addPermission,
+                  selectedAdders: state.selectedAdders,
                 );
                 _refreshMembers();
               }
@@ -314,6 +431,8 @@ class JamController extends Notifier<JamState> {
         'isPlaying': player.isPlaying,
         'currentIndex': player.currentIndex,
         'queue': player.queue.map((t) => t.toJson()).toList(),
+        'addPermission': _addPermission.wire,
+        'selectedAdders': _selectedAdders.toList(),
         'sentAt': DateTime.now().millisecondsSinceEpoch,
       },
     );
@@ -328,7 +447,29 @@ class JamController extends Notifier<JamState> {
     if (_applying) return;
     final videoId = payload['videoId'] as String? ?? '';
     final title = payload['title'] as String?;
-    state = state.copyWith(hostTrackTitle: title);
+    final jamQueue = ((payload['queue'] as List<dynamic>?) ?? const [])
+        .whereType<Map<dynamic, dynamic>>()
+        .map(
+          (e) => PlayerTrack.fromJson(
+            e.map((k, v) => MapEntry(k.toString(), v)),
+          ),
+        )
+        .where((t) => t.videoId.isNotEmpty)
+        .toList();
+    _addPermission = JamAddPermissionLabel.fromWire(
+      payload['addPermission'],
+    );
+    _selectedAdders = ((payload['selectedAdders'] as List<dynamic>?) ??
+            const [])
+        .whereType<String>()
+        .toSet();
+    state = state.copyWith(
+      hostTrackTitle: title,
+      jamQueue: jamQueue,
+      jamIndex: (payload['currentIndex'] as num?)?.toInt() ?? -1,
+      addPermission: _addPermission,
+      selectedAdders: _selectedAdders,
+    );
     if (videoId.isEmpty) return;
     _applying = true;
     try {
@@ -342,15 +483,7 @@ class JamController extends Notifier<JamState> {
         nowEpochMs: DateTime.now().millisecondsSinceEpoch,
       );
       if (local.videoId != videoId) {
-        final queue = ((payload['queue'] as List<dynamic>?) ?? const [])
-            .whereType<Map<dynamic, dynamic>>()
-            .map(
-              (e) => PlayerTrack.fromJson(
-                e.map((k, v) => MapEntry(k.toString(), v)),
-              ).toMediaItem(),
-            )
-            .where((m) => m.id.isNotEmpty)
-            .toList();
+        final queue = jamQueue.map((t) => t.toMediaItem()).toList();
         final media = MediaItem(
           id: videoId,
           title: title ?? '',
@@ -394,8 +527,107 @@ class JamController extends Notifier<JamState> {
     }
   }
 
+  bool get canAddToJamQueue => jamCanAdd(
+    permission: _addPermission,
+    isHost: _role == JamRole.host,
+    memberId: _clientId,
+    selectedIds: _selectedAdders,
+  );
+
+  /// Anfitrión: cambia quién puede agregar y lo sincroniza ya.
+  Future<void> setAddPermission(JamAddPermission permission) async {
+    if (_role != JamRole.host) return;
+    _addPermission = permission;
+    state = state.copyWith(addPermission: permission);
+    await _broadcastState(ref.read(playerStateProvider));
+  }
+
+  /// Anfitrión: marca o desmarca a una persona autorizada.
+  Future<void> toggleSelectedAdder(String memberId) async {
+    if (_role != JamRole.host) return;
+    _selectedAdders = <String>{..._selectedAdders};
+    if (!_selectedAdders.remove(memberId)) _selectedAdders.add(memberId);
+    state = state.copyWith(selectedAdders: _selectedAdders);
+    await _broadcastState(ref.read(playerStateProvider));
+  }
+
+  /// Agrega una canción a la cola Jam (colaborativa según el
+  /// permiso del anfitrión). No toca la cola personal guardada.
+  Future<bool> addToJamQueue(PlayerTrack track) async {
+    if (!state.inRoom || !canAddToJamQueue || track.videoId.isEmpty) {
+      return false;
+    }
+    if (_role == JamRole.host) {
+      return ref.read(hostChannelProvider).playNext(track.toMediaItem());
+    }
+    final channel = _channel;
+    if (channel == null) return false;
+    await channel.sendBroadcastMessage(
+      event: 'queue_add',
+      payload: <String, dynamic>{
+        'from': _clientId,
+        'track': track.toJson(),
+      },
+    );
+    return true;
+  }
+
+  Future<void> _onQueueAdd(Map<String, dynamic> payload) async {
+    if (_role != JamRole.host) return;
+    final from = payload['from'] as String? ?? '';
+    if (!jamCanAdd(
+      permission: _addPermission,
+      isHost: false,
+      memberId: from,
+      selectedIds: _selectedAdders,
+    )) {
+      return;
+    }
+    final raw = payload['track'];
+    if (raw is! Map<dynamic, dynamic>) return;
+    final track = PlayerTrack.fromJson(
+      raw.map((k, v) => MapEntry(k.toString(), v)),
+    );
+    if (track.videoId.isEmpty) return;
+    await ref.read(hostChannelProvider).playNext(track.toMediaItem());
+    await _broadcastState(ref.read(playerStateProvider));
+  }
+
+  /// +142: al salir, vuelve la cola personal tal como estaba
+  /// (canción, cola, segundo y pausa), no la de la sala.
+  Future<void> _restorePersonal() async {
+    final snapshot = _personal;
+    _personal = null;
+    if (snapshot == null) return;
+    final host = ref.read(hostChannelProvider);
+    final current = snapshot.current;
+    try {
+      if (current == null || current.videoId.isEmpty) {
+        await host.pausePlayback();
+        return;
+      }
+      await host.playStream(
+        current.toMediaItem(),
+        isVideo: current.isVideo,
+        queue: snapshot.queue.map((t) => t.toMediaItem()).toList(),
+        orderedCollection: true,
+      );
+      if (snapshot.positionMs > 3000) {
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
+        await host.seekTo(snapshot.positionMs);
+      }
+      if (!snapshot.isPlaying) {
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        await host.pausePlayback();
+      }
+    } catch (_) {}
+  }
+
   Future<void> leave() async {
     await _leaveInternal();
+    await _restorePersonal();
+    _addPermission = JamAddPermission.everyone;
+    _selectedAdders = <String>{};
     state = const JamState();
   }
 
@@ -501,11 +733,43 @@ class _JamScreenState extends ConsumerState<JamScreen> {
     final material =
         ref.watch(designStyleProvider) == DesignStyle.materialExpressive;
     final reduced = MaterialMotion.reduced(context);
+    // +142 vidrio: sin AppBar sólido (el rectángulo feo arriba).
+    // Fondo continuo y encabezado flotante de vidrio; Material
+    // conserva su barra.
     return Scaffold(
-      appBar: AppBar(title: const Text('Jam')),
+      backgroundColor: material
+          ? null
+          : Theme.of(context).scaffoldBackgroundColor,
+      appBar: material ? AppBar(title: const Text('Jam')) : null,
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 140),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          material ? 12 : MediaQuery.paddingOf(context).top + 12,
+          20,
+          140,
+        ),
         children: <Widget>[
+          if (!material) ...<Widget>[
+            Row(
+              children: <Widget>[
+                MornyeGlassPanel(
+                  radius: 22,
+                  child: IconButton(
+                    tooltip: 'Atrás',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(CupertinoIcons.chevron_back),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  'Jam',
+                  style: Theme.of(context).textTheme.headlineMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+          ],
           _JamReveal(index: 0, child: _hero(context, jam, material)),
           const SizedBox(height: 22),
           AnimatedSwitcher(
@@ -746,9 +1010,14 @@ class _JamScreenState extends ConsumerState<JamScreen> {
                   onChanged: _selectTab,
                 ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         _JamReveal(
           index: 3,
+          child: _jamQueueBox(context, jam, material),
+        ),
+        const SizedBox(height: 18),
+        _JamReveal(
+          index: 4,
           child: AnimatedSize(
             duration: reduced
                 ? Duration.zero
@@ -1683,6 +1952,216 @@ class _JamScreenState extends ConsumerState<JamScreen> {
           ),
         ),
       ],
+    );
+  }
+
+
+  /// +142: cola de la sala (aparte de la personal), permiso de
+  /// agregar elegido por el anfitrión y canciones de tu cola
+  /// guardada para sumar a la Jam.
+  Widget _jamQueueBox(BuildContext context, JamState jam, bool material) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final host = jam.role == JamRole.host;
+    final controller = ref.read(jamProvider.notifier);
+    final canAdd = controller.canAddToJamQueue;
+    return _box(
+      material: material,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(
+                  material
+                      ? Icons.queue_music_rounded
+                      : CupertinoIcons.music_note_list,
+                  size: 21,
+                  color: material
+                      ? scheme.primary
+                      : const Color(0xFFFF6482),
+                ),
+                const SizedBox(width: 9),
+                Text(
+                  'Cola de la sala',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Es una cola aparte: tu cola personal se guarda y vuelve cuando salgas.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (jam.jamQueue.isEmpty)
+              Text(
+                'Todavía no hay canciones en la cola de la sala.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              )
+            else
+              for (var i = 0; i < jam.jamQueue.length; i++)
+                _jamTrackRow(
+                  context,
+                  jam.jamQueue[i],
+                  material,
+                  current: i == jam.jamIndex,
+                ),
+            const SizedBox(height: 16),
+            Text(
+              'Quién puede agregar canciones',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (host)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (final option in JamAddPermission.values)
+                    ChoiceChip(
+                      label: Text(option.label),
+                      selected: jam.addPermission == option,
+                      onSelected: (_) =>
+                          unawaited(controller.setAddPermission(option)),
+                    ),
+                ],
+              )
+            else
+              Text(
+                switch (jam.addPermission) {
+                  JamAddPermission.everyone =>
+                    'Todos pueden agregar canciones.',
+                  JamAddPermission.selected =>
+                    canAdd
+                        ? 'El anfitrión te autorizó a agregar canciones.'
+                        : 'Solo las personas seleccionadas por el anfitrión pueden agregar.',
+                  JamAddPermission.hostOnly =>
+                    'Solo el anfitrión puede agregar canciones.',
+                },
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            if (host &&
+                jam.addPermission == JamAddPermission.selected) ...<Widget>[
+              const SizedBox(height: 10),
+              for (final member in jam.members.where((m) => !m.isHost))
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(member.name),
+                  subtitle: const Text('Puede agregar canciones'),
+                  value: jam.selectedAdders.contains(member.id),
+                  onChanged: (_) =>
+                      unawaited(controller.toggleSelectedAdder(member.id)),
+                ),
+              if (jam.members.where((m) => !m.isHost).isEmpty)
+                Text(
+                  'Cuando entre alguien podrás seleccionarlo aquí.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
+            if (jam.personalQueue.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 16),
+              Text(
+                'Agregar desde tu cola guardada',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final track in jam.personalQueue)
+                _jamTrackRow(
+                  context,
+                  track,
+                  material,
+                  trailing: IconButton.filledTonal(
+                    tooltip: canAdd
+                        ? 'Agregar a la cola de la sala'
+                        : 'No tienes permiso para agregar',
+                    onPressed: canAdd
+                        ? () => unawaited(controller.addToJamQueue(track))
+                        : null,
+                    icon: Icon(
+                      material
+                          ? Icons.playlist_add_rounded
+                          : CupertinoIcons.add,
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _jamTrackRow(
+    BuildContext context,
+    PlayerTrack track,
+    bool material, {
+    bool current = false,
+    Widget? trailing,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            current
+                ? (material
+                      ? Icons.graphic_eq_rounded
+                      : CupertinoIcons.waveform)
+                : (material
+                      ? Icons.music_note_rounded
+                      : CupertinoIcons.music_note),
+            size: 20,
+            color: current
+                ? (material ? scheme.primary : const Color(0xFFFF6482))
+                : scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: current ? FontWeight.w800 : FontWeight.w600,
+                  ),
+                ),
+                if (track.channel.isNotEmpty)
+                  Text(
+                    track.channel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
     );
   }
 
