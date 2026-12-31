@@ -20,6 +20,6 @@ void main() {
         File('lib/features/player/player_screen.dart').readAsStringSync();
     expect(screen, isNot(contains('value <= 0 && player.isPlaying')));
     expect(File('pubspec.yaml').readAsStringSync(),
-        contains('version: 1.0.13+142'));
+        contains('version: 1.0.13+144'));
   });
 }
