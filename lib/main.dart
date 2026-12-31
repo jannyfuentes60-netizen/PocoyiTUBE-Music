@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'core/providers/providers.dart';
 import 'core/session/session_restore.dart';
+import 'core/perf/adaptive_perf.dart';
 import 'core/providers/runtime_profile_provider.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/pocoyi_font.dart';
@@ -105,40 +106,44 @@ Future<void> main() async {
     () => LiquidGlassWidgets.initialize(enablePerformanceMonitor: false),
     Priority.idle,
   );
+  final container = ProviderContainer(
+    overrides: [
+      lowEndDeviceProvider.overrideWithValue(tier.lowEnd),
+      deviceSupportsBackdropBlurProvider.overrideWithValue(
+        tier.enableBackdropBlur,
+      ),
+      deviceSupportsLiquidGlassProvider.overrideWithValue(
+        tier.enableBackdropBlur,
+      ),
+      glassModeProvider.overrideWith(() => GlassModeNotifier(savedGlass)),
+      designStyleProvider.overrideWith(() => DesignStyleNotifier(savedDesign)),
+      materialSeedProvider.overrideWith(() => MaterialSeedNotifier(savedSeed)),
+      materialColorModeProvider.overrideWith(
+        () => MaterialColorModeNotifier(savedColorMode),
+      ),
+      appLanguageProvider.overrideWith(() => AppLanguageNotifier(language)),
+      initialSetupCompletedProvider.overrideWith(
+        () => InitialSetupNotifier(setupCompleted),
+      ),
+      downloadDefaultsProvider.overrideWith(
+        () => DownloadDefaultsNotifier(downloadDefaults),
+      ),
+      audioProcessingProvider.overrideWith(
+        () => AudioProcessingNotifier(audioProcessing),
+      ),
+    ],
+  );
   runApp(
-    ProviderScope(
-      overrides: [
-        lowEndDeviceProvider.overrideWithValue(tier.lowEnd),
-        deviceSupportsBackdropBlurProvider.overrideWithValue(
-          tier.enableBackdropBlur,
-        ),
-        deviceSupportsLiquidGlassProvider.overrideWithValue(
-          tier.enableBackdropBlur,
-        ),
-        glassModeProvider.overrideWith(() => GlassModeNotifier(savedGlass)),
-        designStyleProvider.overrideWith(
-          () => DesignStyleNotifier(savedDesign),
-        ),
-        materialSeedProvider.overrideWith(
-          () => MaterialSeedNotifier(savedSeed),
-        ),
-        materialColorModeProvider.overrideWith(
-          () => MaterialColorModeNotifier(savedColorMode),
-        ),
-        appLanguageProvider.overrideWith(() => AppLanguageNotifier(language)),
-        initialSetupCompletedProvider.overrideWith(
-          () => InitialSetupNotifier(setupCompleted),
-        ),
-        downloadDefaultsProvider.overrideWith(
-          () => DownloadDefaultsNotifier(downloadDefaults),
-        ),
-        audioProcessingProvider.overrideWith(
-          () => AudioProcessingNotifier(audioProcessing),
-        ),
-      ],
+    UncontrolledProviderScope(
+      container: container,
       child: const PocoyiTubeApp(),
     ),
   );
+  // +143: medir frames reales tras el primer frame y ajustar el
+  // costo del vidrio al presupuesto del panel (144 Hz = 6.9 ms).
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    container.read(adaptivePerfProvider.notifier).start();
+  });
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(
       Future<void>.delayed(const Duration(milliseconds: 700), PocoyiFont.load),
