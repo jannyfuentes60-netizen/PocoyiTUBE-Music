@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_strings.dart';
+import '../../core/perf/adaptive_perf.dart';
 import '../../core/providers/providers.dart';
 import '../../widgets/bottom_clearance.dart';
 import 'settings_layout.dart';
@@ -132,6 +133,12 @@ class AppearanceScreen extends ConsumerWidget {
               ),
             ),
             SliverToBoxAdapter(child: SettingsNote(text: s.glassNote)),
+            // +143: diagnóstico real del gobernador de frames.
+            SliverToBoxAdapter(
+              child: SettingsNote(
+                text: ref.watch(adaptivePerfProvider).diagnostic,
+              ),
+            ),
           ],
           const SliverToBoxAdapter(child: BottomClearanceSpace(extra: 24)),
         ],
