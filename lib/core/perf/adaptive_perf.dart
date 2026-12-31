@@ -35,6 +35,10 @@ class PerfStats {
     required this.p90Ms,
     required this.jankRatio,
     required this.samples,
+    this.fps = 0,
+    this.buildP90Ms = 0,
+    this.rasterP90Ms = 0,
+    this.worstMs = 0,
   });
 
   final PerfLevel level;
@@ -47,6 +51,14 @@ class PerfStats {
   final double jankRatio;
   final int samples;
 
+  /// +145 fps real: cuadros presentados por segundo según el
+  /// intervalo entre vsync (totalSpan), no build+raster sumados
+  /// (van en pipeline y sumarlos duplica el costo).
+  final double fps;
+  final double buildP90Ms;
+  final double rasterP90Ms;
+  final double worstMs;
+
   double get budgetMs => refreshRate > 0 ? 1000 / refreshRate : 16.7;
 
   String get levelLabel => switch (level) {
@@ -57,8 +69,12 @@ class PerfStats {
 
   String get diagnostic =>
       'Rendimiento adaptativo: $levelLabel · '
+      '${fps > 0 ? '${fps.round()} fps reales de ' : ''}'
       '${refreshRate.round()} Hz · p90 ${p90Ms.toStringAsFixed(1)} ms '
-      'de ${budgetMs.toStringAsFixed(1)} ms · '
+      'de ${budgetMs.toStringAsFixed(1)} ms '
+      '(build ${buildP90Ms.toStringAsFixed(1)} · '
+      'raster ${rasterP90Ms.toStringAsFixed(1)} · '
+      'peor ${worstMs.toStringAsFixed(0)}) · '
       'frames tardíos ${(jankRatio * 100).round()}%';
 }
 
@@ -79,6 +95,13 @@ class PerfGovernor {
   int totalSamples = 0;
   double lastP90Ms = 0;
   double lastJankRatio = 0;
+  double lastFps = 0;
+  double lastBuildP90Ms = 0;
+  double lastRasterP90Ms = 0;
+  double lastWorstMs = 0;
+  final List<double> _buildWindow = <double>[];
+  final List<double> _rasterWindow = <double>[];
+  final List<double> _spanWindow = <double>[];
 
   double get budgetMs => refreshRate > 0 ? 1000 / refreshRate : 16.7;
 
@@ -98,6 +121,25 @@ class PerfGovernor {
     return megapixelsPerSecond > 240 ? PerfLevel.balanced : PerfLevel.premium;
   }
 
+  /// +145: alimenta build/raster/span reales. El costo que manda
+  /// es max(build, raster) por pipeline; el fps sale del span.
+  bool feedTiming({
+    required double buildMs,
+    required double rasterMs,
+    required double spanMs,
+  }) {
+    _buildWindow.add(buildMs);
+    _rasterWindow.add(rasterMs);
+    if (spanMs > 0 && spanMs < 250) _spanWindow.add(spanMs);
+    return feed(buildMs > rasterMs ? buildMs : rasterMs);
+  }
+
+  static double _p90(List<double> values) {
+    if (values.isEmpty) return 0;
+    final sorted = List<double>.of(values)..sort();
+    return sorted[(sorted.length * 0.9).floor().clamp(0, sorted.length - 1)];
+  }
+
   /// Alimenta un frame. Devuelve true si el nivel cambió.
   bool feed(double frameMs) {
     if (frameMs <= 0 || frameMs > 250) return false;
@@ -109,6 +151,20 @@ class PerfGovernor {
     lastP90Ms =
         sorted[(sorted.length * 0.9).floor().clamp(0, sorted.length - 1)];
     lastJankRatio = sorted.where((ms) => ms > budgetMs).length / sorted.length;
+    lastWorstMs = sorted.last;
+    lastBuildP90Ms = _p90(_buildWindow);
+    lastRasterP90Ms = _p90(_rasterWindow);
+    if (_spanWindow.isNotEmpty) {
+      final avgSpan = _spanWindow.reduce((a, b) => a + b) / _spanWindow.length;
+      // Span medio menor que el presupuesto = vsync alcanzado;
+      // fps real nunca pasa del panel.
+      lastFps = avgSpan > 0
+          ? (1000 / avgSpan).clamp(0, refreshRate).toDouble()
+          : 0;
+    }
+    _buildWindow.clear();
+    _rasterWindow.clear();
+    _spanWindow.clear();
     final overloaded = lastJankRatio > 0.25 || lastP90Ms > budgetMs * 1.6;
     final clean = lastJankRatio < 0.05 && lastP90Ms < budgetMs * 0.85;
     if (overloaded && level != PerfLevel.saver) {
@@ -136,6 +192,10 @@ class PerfGovernor {
     p90Ms: lastP90Ms,
     jankRatio: lastJankRatio,
     samples: totalSamples,
+    fps: lastFps,
+    buildP90Ms: lastBuildP90Ms,
+    rasterP90Ms: lastRasterP90Ms,
+    worstMs: lastWorstMs,
   );
 }
 
@@ -183,9 +243,13 @@ class AdaptivePerfNotifier extends Notifier<PerfStats> {
     }
     var changed = false;
     for (final timing in timings) {
-      final ms =
-          (timing.buildDuration + timing.rasterDuration).inMicroseconds / 1000;
-      changed = governor.feed(ms) || changed;
+      changed =
+          governor.feedTiming(
+            buildMs: timing.buildDuration.inMicroseconds / 1000,
+            rasterMs: timing.rasterDuration.inMicroseconds / 1000,
+            spanMs: timing.totalSpan.inMicroseconds / 1000,
+          ) ||
+          changed;
     }
     // Actualizar el diagnóstico por ventana, no por frame.
     if (changed || governor.totalSamples % PerfGovernor.windowSize == 0) {
