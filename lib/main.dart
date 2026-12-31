@@ -11,6 +11,7 @@ import 'app.dart';
 import 'core/providers/providers.dart';
 import 'core/session/session_restore.dart';
 import 'core/perf/adaptive_perf.dart';
+import 'core/perf/frame_boost.dart';
 import 'core/providers/runtime_profile_provider.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/pocoyi_font.dart';
@@ -39,6 +40,8 @@ import 'core/theme/pocoyi_font.dart';
 /// el arranque. Sin tope de fps: vsync manda (90/120/144 Hz).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // +144: hint de rendimiento ADPF como Mornye, antes de runApp.
+  startFrameBoost();
   // 1.0.6+61 arranque: el nivel por RAM se lee SÍNCRONO (un archivo
   // chico de /proc, microsegundos) y la única espera antes del
   // primer frame es SharedPreferences. Antes tier y prefs eran dos
