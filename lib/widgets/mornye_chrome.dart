@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pocoyitube_music/core/providers/runtime_profile_provider.dart';
+
+import '../core/perf/adaptive_perf.dart';
+
 import 'package:pocoyitube_music/core/theme/material_expressive_theme.dart';
 import 'package:pocoyitube_music/core/theme/mornye_theme.dart';
 import 'package:pocoyitube_music/core/theme/mornye_tokens.dart';
@@ -388,11 +391,21 @@ class MornyeGlass extends ConsumerWidget {
     // At low clarity the tint obscures almost all detail. In particular, 10%
     // must not suddenly enable backdrop sampling on a mid-range GPU.
     final blurThreshold = level == MornyeGlassLevel.frosted ? 0.5 : 0.2;
+    // +143 capas: en equilibrado/ahorro las superficies agrupadas
+    // (filas de una lista, no la focal) dejan de muestrear el
+    // fondo: conservan tinte, borde y sombra, pero ya no pagan
+    // una pasada de blur por superficie sobre contenido que se
+    // desliza. Una sola capa compartida (la focal) muestrea.
+    final perfLevel = ref.watch(
+      adaptivePerfProvider.select((stats) => stats.level),
+    );
+    final focalSurface = firstInGroup && lastInGroup;
     final sampleBackdrop =
         translucent &&
         samplesBackdrop &&
         !insideGlass &&
-        clarity > blurThreshold;
+        clarity > blurThreshold &&
+        (perfLevel == PerfLevel.premium || focalSurface);
     // 1.0.3: el vidrio NO se degrada al deslizar. Antes, mientras
     // había scroll, la lente premium se apagaba y quedaba un blur
     // plano sin borde 3D; al soltar volvía la lente y el brillo

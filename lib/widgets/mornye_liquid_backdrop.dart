@@ -2,12 +2,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pocoyitube_music/core/perf/adaptive_perf.dart';
 import 'package:pocoyitube_music/core/theme/mornye_theme.dart';
 import 'package:pocoyitube_music/widgets/glass_window_space.dart';
 
 /// One bounded surface of the glass package at its premium quality. Callers
 /// decide whether the device and the user's settings allow it.
-class MornyeLiquidBackdrop extends StatelessWidget {
+class MornyeLiquidBackdrop extends ConsumerWidget {
   const MornyeLiquidBackdrop({
     super.key,
     required this.borderRadius,
@@ -36,10 +38,22 @@ class MornyeLiquidBackdrop extends StatelessWidget {
 
   /// The package keeps Windows and Linux off its refracting shaders, which
   /// their graphics layers compile slowly or not at all.
-  static GlassQuality get quality => switch (defaultTargetPlatform) {
-    TargetPlatform.windows || TargetPlatform.linux => GlassQuality.standard,
-    _ => GlassQuality.premium,
-  };
+  ///
+  /// +143: en Android el nivel adaptativo manda. Premium solo si
+  /// los frames sobran para el presupuesto del panel; equilibrado
+  /// y ahorro usan el shader ligero, que el paquete mide 5-10x
+  /// más barato. La lente de interacción (chica, bajo el dedo)
+  /// conserva premium: es la superficie focal.
+  static GlassQuality qualityFor(PerfLevel level, {required bool interaction}) {
+    if (defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux) {
+      return GlassQuality.standard;
+    }
+    if (interaction || level == PerfLevel.premium) {
+      return GlassQuality.premium;
+    }
+    return GlassQuality.standard;
+  }
 
   final BorderRadius borderRadius;
 
@@ -76,8 +90,11 @@ class MornyeLiquidBackdrop extends StatelessWidget {
   final double highlightIntensity;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (interaction && progress <= 0) return child;
+    final perfLevel = ref.watch(
+      adaptivePerfProvider.select((stats) => stats.level),
+    );
     final effect = interaction ? progress.clamp(0.0, 1.0) : 1.0;
     final base = interaction
         ? LiquidGlassSettings.ios27Indicator
@@ -97,11 +114,16 @@ class MornyeLiquidBackdrop extends StatelessWidget {
           // The adaptive body keeps the backdrop's brightness under a
           // tint, which would undo the dimming that keeps labels readable.
           bodyMode: tint == null ? base.bodyMode : GlassBodyMode.clear,
-          blur: (blurSigma ?? base.blur) * scale,
+          blur:
+              (blurSigma ?? base.blur) *
+              scale *
+              (perfLevel == PerfLevel.saver && !interaction ? 0.6 : 1),
           frost: base.frost * density * scale,
           thickness: base.thickness * scale * refractionDepth / 0.30,
           refractiveIndex: refractiveIndex,
-          chromaticAberration: chromaticAberration,
+          chromaticAberration: perfLevel == PerfLevel.saver && !interaction
+              ? 0
+              : chromaticAberration,
           rimLight: base.rimLight * rim,
           rimShade: base.rimShade * rim,
           // The caller draws one shadow for every glass level.
@@ -112,7 +134,7 @@ class MornyeLiquidBackdrop extends StatelessWidget {
           reduceMotion: MornyeTheme.glassReduceMotionOf(context),
           reduceTransparency: false,
           child: AdaptiveGlass(
-            quality: quality,
+            quality: qualityFor(perfLevel, interaction: interaction),
             shape: smoothCorners
                 ? LiquidRoundedSuperellipse(borderRadius: radius)
                 : LiquidRoundedRectangle(borderRadius: radius),
