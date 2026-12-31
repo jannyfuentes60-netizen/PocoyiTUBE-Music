@@ -96,3 +96,5 @@ flutter:
     - assets/shaders/mornye_selection_mask.frag
   assets:
     - assets/dj/
+
+# Prueba +144 fluidez (redisparo CI Android+iOS)
