@@ -174,28 +174,31 @@ class RuntimeTier {
     enableBackdropBlur: false,
     // 5.8: frost, no off — liquid glass también en gama baja.
     initialGlassMode: GlassMode.frost,
-    imageCacheMaximumSize: 80,
-    imageCacheMaximumSizeBytes: 16 << 20,
+    imageCacheMaximumSize: 500,
+    imageCacheMaximumSizeBytes: 24 << 20,
   );
   static const standard = RuntimeTier(
     lowEnd: false,
     enableBackdropBlur: false,
     initialGlassMode: GlassMode.frost,
-    // 5.10: 160 entradas expulsaban portadas ya vistas al deslizar
+    // +145 caché como Mornye (runtime_profile: 500/24, 800/60,
+    // 1000/80): el límite es bytes, no conteo; 256 entradas en
+    // gama alta expulsaban portadas y al volver se re-decodificaban
+    // en pleno scroll. 5.10: 160 entradas expulsaban portadas ya vistas al deslizar
     // Inicio (cada sección trae ~10 y hay muchas secciones): al
     // volver, la portada se re-decodificaba como si cargara otra
     // vez, el trabón en el medio de la lista. 320 entradas / 48 MB
     // retienen el recorrido completo de Inicio en un A07 (4 GB)
     // sin competir con el resto de la app.
-    imageCacheMaximumSize: 320,
-    imageCacheMaximumSizeBytes: 48 << 20,
+    imageCacheMaximumSize: 800,
+    imageCacheMaximumSizeBytes: 60 << 20,
   );
   static const high = RuntimeTier(
     lowEnd: false,
     enableBackdropBlur: true,
     initialGlassMode: GlassMode.full,
-    imageCacheMaximumSize: 256,
-    imageCacheMaximumSizeBytes: 64 << 20,
+    imageCacheMaximumSize: 1000,
+    imageCacheMaximumSizeBytes: 80 << 20,
   );
 
   /// Nivel por RAM total (5.8). Puro y testeable: <=3.2 GB gama baja
