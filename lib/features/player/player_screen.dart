@@ -19,6 +19,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/material_expressive_theme.dart';
 import '../../core/theme/mornye_motion.dart';
 import '../../core/theme/mornye_tokens.dart';
+import '../../widgets/cover_image.dart';
 import '../../widgets/desktop_platform.dart';
 import '../../widgets/mornye_menu.dart';
 import '../../widgets/mornye_sheet.dart';
@@ -3886,11 +3887,19 @@ class _MaterialPlayerBackdrop extends StatelessWidget {
             switchOutCurve: Curves.easeInCubic,
             child: SizedBox.expand(
               key: ValueKey<String>(videoId),
+              // +143 capas: bajo un velo del 72% y blur, decodificar
+              // la portada a tamaño completo y desenfocarla a sigma
+              // 56 era una capa de pantalla completa carísima que
+              // casi no se ve. Portada chica + sigma 32, mismo look.
               child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 56, sigmaY: 56),
+                imageFilter: ImageFilter.blur(sigmaX: 32, sigmaY: 32),
                 child: Transform.scale(
                   scale: 1.25,
-                  child: MixingCoverImage(url: thumbnailUrl, videoId: videoId),
+                  child: CoverImage(
+                    url: thumbnailUrl,
+                    videoId: videoId,
+                    decodeLogicalSize: 96,
+                  ),
                 ),
               ),
             ),
