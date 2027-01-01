@@ -980,7 +980,10 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             // Mantener estable el grupo de blur de la pastilla y las
             // pestañas durante el pliegue. Las cápsulas laterales se
             // unen cuando ya están fuera del reproductor.
+            // +147: unirse al grupo hoisted del shell, no crear
+            // otro grupo con sus propias copias de fondo.
             final tree = GlassBackdropGroup(
+              joinEnclosing: true,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
