@@ -30,7 +30,7 @@ void main() {
   test('+146 versión y sombra apagada en Ahorro', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 1.0.13+146'),
+      contains('version: 1.0.13+147'),
     );
     final chrome = File('lib/widgets/mornye_chrome.dart').readAsStringSync();
     expect(chrome, contains('rasterMode == GlassRasterMode.lens'));

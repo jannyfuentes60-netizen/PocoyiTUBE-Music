@@ -84,6 +84,6 @@ void main() {
         .readAsStringSync();
     expect(player, contains('decodeLogicalSize: 96'));
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 1.0.13+146'));
+    expect(pubspec, contains('version: 1.0.13+147'));
   });
 }

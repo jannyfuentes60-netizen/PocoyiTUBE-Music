@@ -32,7 +32,7 @@ void main() {
 
   test('+144 paquete de vidrio como Mornye y versión', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 1.0.13+146'));
+    expect(pubspec, contains('version: 1.0.13+147'));
     // Mornye corre liquid_glass_widgets 1.32.1; nosotros 1.23.0.
     expect(pubspec, contains('liquid_glass_widgets: 1.32.1'));
     expect(pubspec, contains('ffi:'));
