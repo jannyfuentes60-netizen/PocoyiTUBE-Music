@@ -400,12 +400,17 @@ class MornyeGlass extends ConsumerWidget {
       adaptivePerfProvider.select((stats) => stats.level),
     );
     final focalSurface = firstInGroup && lastInGroup;
+    final rasterMode = glassRasterMode(
+      perfLevel,
+      focal: focalSurface,
+      interaction: false,
+    );
     final sampleBackdrop =
         translucent &&
         samplesBackdrop &&
         !insideGlass &&
         clarity > blurThreshold &&
-        (perfLevel == PerfLevel.premium || focalSurface);
+        rasterMode != GlassRasterMode.tintOnly;
     // 1.0.3: el vidrio NO se degrada al deslizar. Antes, mientras
     // había scroll, la lente premium se apagaba y quedaba un blur
     // plano sin borde 3D; al soltar volvía la lente y el brillo
@@ -413,6 +418,7 @@ class MornyeGlass extends ConsumerWidget {
     // el gesto: la lente, su borde y su brillo son los mismos
     // deslizando y en reposo, con los valores exactos de Mornye.
     final useLens =
+        rasterMode == GlassRasterMode.lens &&
         refracts &&
         sampleBackdrop &&
         firstInGroup &&
@@ -421,7 +427,8 @@ class MornyeGlass extends ConsumerWidget {
         shaderFiltersSupported;
     // Clear glass softens the backdrop less. Keep the mid-range fallback at
     // its small blur budget, and reuse these filters in the lens renderer too.
-    final filterIndex = level == MornyeGlassLevel.frosted
+    final filterIndex =
+        perfLevel == PerfLevel.saver || level == MornyeGlassLevel.frosted
         ? 1
         : clarity >= 0.9
         ? 0
@@ -452,14 +459,19 @@ class MornyeGlass extends ConsumerWidget {
     );
     // Sombra exacta de Mornye: negro 0.14 oscuro / 0.08 claro,
     // blur 8, offset (0, 2).
-    final ownShadows = [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: dark ? 0.14 : 0.08),
-        blurRadius: 8,
-        blurStyle: BlurStyle.outer,
-        offset: const Offset(0, 2),
-      ),
-    ];
+    // +146: sombra outer con blur por superficie es raster puro;
+    // en Ahorro se apaga y en Equilibrado se acorta. El borde
+    // rim conserva la definición premium.
+    final ownShadows = perfLevel == PerfLevel.saver
+        ? const <BoxShadow>[]
+        : [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.14 : 0.08),
+              blurRadius: perfLevel == PerfLevel.balanced ? 4 : 8,
+              blurStyle: BlurStyle.outer,
+              offset: const Offset(0, 2),
+            ),
+          ];
     // The lens takes its material's shadow, which the dark material lacks.
     final shadows = !firstInGroup || !lastInGroup
         ? null
@@ -541,6 +553,8 @@ class MornyeGlass extends ConsumerWidget {
                 highlightIntensity: highlightIntensity * reveal,
               )
             : null,
+        // +146: la lente ya recorta su forma; un ClipRRect encima
+        // forzaba saveLayer por superficie y por frame.
         child: lens != null
             ? backdrop
             : squircle
