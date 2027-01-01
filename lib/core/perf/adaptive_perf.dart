@@ -15,6 +15,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// que eligió el usuario: mide frames reales y ajusta solo el
 /// costo del shader de vidrio y cuántas superficies muestrean el
 /// fondo a la vez. Si los frames sobran, vuelve solo a premium.
+/// +146: cómo rasteriza una superficie de vidrio según nivel.
+/// En Meizu, Ahorro seguía a 50 fps con raster p90 18.9 ms:
+/// cada superficie focal pagaba lente shader. En Ahorro las
+/// focales en reposo pasan a blur agrupado (una captura
+/// compartida) y solo la lente de interacción bajo el dedo
+/// conserva el shader premium focal.
+enum GlassRasterMode { lens, groupedBlur, tintOnly }
+
+GlassRasterMode glassRasterMode(
+  PerfLevel level, {
+  required bool focal,
+  required bool interaction,
+}) {
+  if (interaction) return GlassRasterMode.lens;
+  if (!focal) {
+    return level == PerfLevel.premium
+        ? GlassRasterMode.groupedBlur
+        : GlassRasterMode.tintOnly;
+  }
+  return level == PerfLevel.saver
+      ? GlassRasterMode.groupedBlur
+      : GlassRasterMode.lens;
+}
+
 enum PerfLevel {
   /// Shader premium completo en todas las superficies de vidrio.
   premium,
