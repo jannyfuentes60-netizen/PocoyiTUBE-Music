@@ -20,6 +20,6 @@ void main() {
     expect(settings, isNot(contains('JamScreen')));
     expect(settings, isNot(contains("title: 'Jam'")));
     expect(app, contains("path: '/jam'"));
-    expect(pubspec, contains('version: 1.0.13+145'));
+    expect(pubspec, contains('version: 1.0.13+146'));
   });
 }

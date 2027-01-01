@@ -94,7 +94,7 @@ void main() {
 
   test('+142 versión y sincronía de permisos en el código', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 1.0.13+145'));
+    expect(pubspec, contains('version: 1.0.13+146'));
     final jam = File('lib/features/jam/jam_screen.dart').readAsStringSync();
     expect(jam, contains("'addPermission': _addPermission.wire"));
     expect(jam, contains("'queue_add'"));

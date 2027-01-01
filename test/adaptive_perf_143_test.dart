@@ -79,11 +79,11 @@ void main() {
   test('+143 capas: agrupadas no muestrean y fondo Material chico', () {
     final chrome = File('lib/widgets/mornye_chrome.dart').readAsStringSync();
     expect(chrome, contains('focalSurface'));
-    expect(chrome, contains('perfLevel == PerfLevel.premium || focalSurface'));
+    expect(chrome, contains('glassRasterMode('));
     final player = File('lib/features/player/player_screen.dart')
         .readAsStringSync();
     expect(player, contains('decodeLogicalSize: 96'));
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 1.0.13+145'));
+    expect(pubspec, contains('version: 1.0.13+146'));
   });
 }
